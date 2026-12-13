@@ -130,10 +130,12 @@ private val sections: List<Section> get() = listOf(
     Section(L.t("About & backup"), L.t("Feedback, updates, permissions, backup"), Icons.Rounded.Info, Color(0xFF9CA4BF)),
     // (last in the list so every number above stays the same, but shown first: see sectionOrder)
     Section(L.t("Basics"), L.t("Language and units"), Icons.Rounded.Tune, Color(0xFF34A853)),
+    // (also last, for the same reason, but shown in Device after Android Auto: see sectionOrder)
+    Section(L.t("Driver's display"), L.t("The map in the instrument cluster: detail, 3D objects, card and arrow"), Icons.Rounded.Navigation, Color(0xFF9CA4BF)),
 )
 
 /** The order the sections are shown in the list. Basics is number 18 so that no other section's number changed (SettingsIndex, the saved page and the "open Settings at..." shortcuts all use them). */
-private val sectionOrder = listOf(18, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
+private val sectionOrder = listOf(18, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 19, 15, 16, 17)
 
 /** Lets a row in one page open another page (and light up the setting there): the page number, and the setting's title. */
 internal val LocalSettingsGo = androidx.compose.runtime.compositionLocalOf<(Int, String?) -> Unit> { { _, _ -> } }
@@ -345,6 +347,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                         15 -> PerformanceSection(prefs)
                         16 -> KeysSection(prefs, engine)
                         17 -> AboutSection(prefs, engine)
+                        19 -> DriverDisplaySection(prefs)
                         else -> BasicsSection(prefs, engine)
                     }
                 }
@@ -1695,6 +1698,55 @@ private fun AndroidAutoSection(prefs: Prefs) {
             SSlider(L.t("Navigation arrow size"), prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).toFloat(), 30f..180f, "%", reset = 100f) { prefs.put(PreferenceKeys.CAR_ARROW_SIZE, it) }
             SSlider(L.t("Road name size"), prefs.i(PreferenceKeys.CAR_ROAD_NAME_SIZE, 100).toFloat(), 70f..200f, "%", sub = L.t("The name of the road you're on, under your arrow"), steps = 12, reset = 100f) { prefs.put(PreferenceKeys.CAR_ROAD_NAME_SIZE, it) }
         }
+    }
+}
+
+// ------------------------------------------------------------------ Driver's display
+
+/**
+ * The instrument cluster map (Active Info Display and the like), the same controls as the car screen's Settings, on the
+ * same preferences: set them here on the phone before connecting. The cluster reads them as its map is made, so a change
+ * shows after Android Auto reconnects (the arrow sizes are read as the map moves, so those apply straight away).
+ */
+@Composable
+private fun DriverDisplaySection(prefs: Prefs) {
+    val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
+    val clusterFull = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
+    SGroup(L.t("Active Info Display"), footer = L.t("Changes apply when Android Auto reconnects, except the arrow sizes below")) {
+        SToggle(prefs, L.t("Map on the driver's display"), PreferenceKeys.CLUSTER_MAP, true, L.t("On cars that offer it"))
+        if (cluster) {
+            SChoice(L.t("Driver's display text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
+                prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
+            // where the turn card sits on the driver's display, clear of the car's own pictures; 1% steps
+            SSlider(L.t("Driver's display card"), prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100).toFloat(), 0f..100f, "%",
+                sub = L.t("Top to bottom"), steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, it) }
+            SToggle(prefs, L.t("Same look on the driver's display"), PreferenceKeys.CLUSTER_SAME_LOOK, true,
+                L.t("The main screen's map and colours, kept flat. Off gives Mapbox's plain driving map, lighter for the phone"))
+            // (stored as "full"/"lite", not a boolean, so a switch of its own rather than SToggle)
+            SItem(L.t("Full detail on the driver's display"),
+                L.t("The main screen's detail, with the 3D objects below. Heavier for the phone to draw; off keeps the light flat map"),
+                onClick = { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (clusterFull) "lite" else "full") }) {
+                Switch(clusterFull, { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") })
+            }
+            // the driver's display's own 3D objects, with full detail on: trim them here without touching
+            // the main screen's settings
+            if (clusterFull) {
+                SToggle(prefs, L.t("3D buildings on the driver's display"), PreferenceKeys.CLUSTER_BUILDINGS, true, L.t("Buildings with height, as on the main screen"))
+                SToggle(prefs, L.t("Trees on the driver's display"), PreferenceKeys.CLUSTER_TREES, true)
+                SToggle(prefs, L.t("Street lamps on the driver's display"), PreferenceKeys.CLUSTER_LAMPS, true)
+                SToggle(prefs, L.t("Map extras on the driver's display"), PreferenceKeys.CLUSTER_EXTRAS, true,
+                    L.t("Facades, landmarks, paths, terrain and street furniture"))
+            }
+            SChoice(L.t("Driver's display zoom"), listOf("1" to L.t("Closer"), "0" to L.t("Normal"), "-1" to L.t("Further out"), "-2" to L.t("Furthest out")),
+                prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1).toString(), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_ZOOM, it.toInt()) }
+        }
+    }
+    if (cluster) SGroup(L.t("Driver's display arrow"), footer = L.t("Size at each map zoom, as a percentage of the car screen's Navigation arrow size: smaller far out, bigger close in, blended smoothly between zooms as the map moves. Applies straight away")) {
+        SSlider(L.t("Driver's display arrow · zoom 13 or less"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 55f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
+        SSlider(L.t("Driver's display arrow · zoom 14"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 70f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
+        SSlider(L.t("Driver's display arrow · zoom 15"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 85f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
+        SSlider(L.t("Driver's display arrow · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
+        SSlider(L.t("Driver's display arrow · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
     }
 }
 
