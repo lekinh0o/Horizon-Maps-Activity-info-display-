@@ -166,7 +166,16 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         item { SetSwitch("st-home", L.t("Home button"), L.t("Under the search bar"), prefs.b(PreferenceKeys.HOME_BTN, true)) { prefs.put(PreferenceKeys.HOME_BTN, it) } }
                         item { SetSwitch("st-work", L.t("Work button"), L.t("Under the search bar"), prefs.b(PreferenceKeys.WORK_BTN, true)) { prefs.put(PreferenceKeys.WORK_BTN, it) } }
                         item { SetSwitch("st-cargps", L.t("Use the car's GPS"), L.t("Off uses only the phone's GPS for your position and direction. Try off if the arrow turns sideways or lags behind"), prefs.b(PreferenceKeys.CAR_GPS, true)) { prefs.put(PreferenceKeys.CAR_GPS, it) } }
+                        // ---- Active Info Display: the driver's display map and what it shows (its switches are read as
+                        // its map is made, so a change there shows after Android Auto reconnects)
+                        item {
+                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                Text(L.t("Active Info Display"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Changes apply when Android Auto reconnects"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                         val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
+                        val clusterFull = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
                         item { SetSwitch("st-clu", L.t("Map on the driver's display"), L.t("On cars that offer it"), cluster) { prefs.put(PreferenceKeys.CLUSTER_MAP, it) } }
                         if (cluster) item {
                             SetChoice("st-clut", L.t("Driver's display text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
@@ -180,16 +189,26 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         if (cluster) item { SetSwitch("st-clulook", L.t("Same look on the driver's display"), L.t("The main screen's map and colours, kept flat. Off gives Mapbox's plain driving map, lighter for the phone"),
                             prefs.b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) { prefs.put(PreferenceKeys.CLUSTER_SAME_LOOK, it) } }
-                        if (cluster) item { SetSwitch("st-cludetail", L.t("Full detail on the driver's display"), L.t("Same detail and 3D objects as the main screen. Heavier for the phone to draw; off keeps the light flat map"),
-                            prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full") { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") } }
+                        if (cluster) item { SetSwitch("st-cludetail", L.t("Full detail on the driver's display"), L.t("The main screen's detail, with the 3D objects below. Heavier for the phone to draw; off keeps the light flat map"),
+                            clusterFull) { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") } }
+                        // the driver's display's own 3D objects, with full detail on: trim them here without touching
+                        // the main screen's settings
+                        if (cluster && clusterFull) item { SetSwitch("st-clubld", L.t("3D buildings on the driver's display"), L.t("Buildings with height, as on the main screen"),
+                            prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)) { prefs.put(PreferenceKeys.CLUSTER_BUILDINGS, it) } }
+                        if (cluster && clusterFull) item { SetSwitch("st-clutree", L.t("Trees on the driver's display"), "",
+                            prefs.b(PreferenceKeys.CLUSTER_TREES, true)) { prefs.put(PreferenceKeys.CLUSTER_TREES, it) } }
+                        if (cluster && clusterFull) item { SetSwitch("st-clulamp", L.t("Street lamps on the driver's display"), "",
+                            prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) { prefs.put(PreferenceKeys.CLUSTER_LAMPS, it) } }
+                        if (cluster && clusterFull) item { SetSwitch("st-cluextra", L.t("Map extras on the driver's display"), L.t("Facades, landmarks, paths, terrain and street furniture"),
+                            prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)) { prefs.put(PreferenceKeys.CLUSTER_EXTRAS, it) } }
+                        if (cluster) item {
+                            SetChoice("st-cluz", L.t("Driver's display zoom"), listOf("1" to L.t("Closer"), "0" to L.t("Normal"), "-1" to L.t("Further out"), "-2" to L.t("Furthest out")),
+                                prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1).toString()) { prefs.put(PreferenceKeys.CLUSTER_ZOOM, it.toInt()) }
+                        }
                         // how close the map zooms in for turns and junctions (also in the phone's Settings)
                         item {
                             SetChoice("st-jz", L.t("Junction zoom"), listOf("-1" to L.t("Further"), "0" to L.t("Usual"), "1" to L.t("Closer"), "2" to L.t("Closest")),
                                 prefs.s(PreferenceKeys.JUNCTION_ZOOM, "0")) { prefs.put(PreferenceKeys.JUNCTION_ZOOM, it) }
-                        }
-                        if (cluster) item {
-                            SetChoice("st-cluz", L.t("Driver's display zoom"), listOf("1" to L.t("Closer"), "0" to L.t("Normal"), "-1" to L.t("Further out"), "-2" to L.t("Furthest out")),
-                                prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1).toString()) { prefs.put(PreferenceKeys.CLUSTER_ZOOM, it.toInt()) }
                         }
                     }
                 }

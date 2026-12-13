@@ -114,16 +114,20 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // with edge smoothing: the driver's display has few pixels, and without it the edges of the buildings and roads were
             // jagged and flickered as the map moved (zoidbergdk #566). Less of it on a phone found to run hot
             val m = MapBinding(p.context, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f), smoothing = if (com.headunit.launcher.DeviceClass.strong()) 4 else 2)
-            // optional full detail (the car's settings: full detail on the driver's display): mirrors the main car screen
-            // (CarNav.startEngine). Default stays the lightest map: no 3D extras, no lamps (it's a second map for the
-            // phone to draw, on top of the main screen's), so a second 3D render only happens on request
+            // optional full detail (the car's settings: Active Info Display): the main screen's detail, with the driver's
+            // display's own switches for its 3D objects (all on unless turned off there), so what the cluster shows can be
+            // trimmed without touching the main screen. Default stays the lightest map: no 3D extras, no lamps (it's a
+            // second map for the phone to draw, on top of the main screen's), so a second 3D render only happens on request.
+            // (Read here, as the map is made: changing the switches takes a reconnect to show)
             val clusterFull = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
             if (clusterFull) {
-                m.setView(false, prefs.b(PreferenceKeys.BUILDINGS_3D, true))
-                m.treesEnabled(prefs.b(PreferenceKeys.TREES, com.headunit.launcher.DeviceClass.strong()))
-                m.lampsEnabled(prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong()))
-                m.setExtras(prefs.b(PreferenceKeys.FACADES, com.headunit.launcher.DeviceClass.strong()), prefs.b(PreferenceKeys.LANDMARKS3D, com.headunit.launcher.DeviceClass.strong()), prefs.b(PreferenceKeys.PATHS, true), prefs.b(PreferenceKeys.TERRAIN, false),
-                    false, prefs.b(PreferenceKeys.FURNITURE3D, com.headunit.launcher.DeviceClass.strong()), prefs.b(PreferenceKeys.CLEARVIEW, true))
+                val extras = prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
+                m.setView(false, prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
+                m.treesEnabled(prefs.b(PreferenceKeys.CLUSTER_TREES, true))
+                m.lampsEnabled(prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))
+                // facades, 3D landmarks, paths, terrain, street furniture and clear view together; tap-to-select stays
+                // off, as on the car screen (nothing on the driver's display can be tapped)
+                m.setExtras(extras, extras, extras, extras, false, extras, extras)
             } else {
                 m.lampsEnabled(false)
                 m.setExtras(false, false, false, false, false, false, false)
