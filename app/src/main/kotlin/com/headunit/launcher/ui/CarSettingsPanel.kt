@@ -202,6 +202,17 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             val v = prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150)
                             SetStepper("st-clucardsz", L.t("Driver's display card size"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v - 5).coerceAtLeast(50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v + 5).coerceAtMost(150)) })
                         }
+                        // fine nudge for the card, sideways and up/down, in percent of the visible area; applies straight away
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_CARD_DX, 0).coerceIn(-50, 50)
+                            SetStepper("st-clucarddx", L.t("Driver's display card · left/right"), (if (v > 0) "+" else "") + "$v%",
+                                { prefs.put(PreferenceKeys.CLUSTER_CARD_DX, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_DX, (v + 1).coerceAtMost(50)) })
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50)
+                            SetStepper("st-clucarddy", L.t("Driver's display card · up/down"), (if (v > 0) "+" else "") + "$v%",
+                                { prefs.put(PreferenceKeys.CLUSTER_CARD_DY, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_DY, (v + 1).coerceAtMost(50)) })
+                        }
                         if (cluster) item { SetSwitch("st-clutl", L.t("Route timeline on the driver's display"), L.t("Traffic, cameras, services and stops, with your progress"),
                             prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE, it) } }
                         if (cluster && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) item {
@@ -212,6 +223,17 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, old)
                                 prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, pick)
                             }
+                        }
+                        // the same fine nudge for the timeline
+                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50)
+                            SetStepper("st-clutldx", L.t("Driver's display timeline · left/right"), (if (v > 0) "+" else "") + "$v%",
+                                { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, (v + 1).coerceAtMost(50)) })
+                        }
+                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-50, 50)
+                            SetStepper("st-clutldy", L.t("Driver's display timeline · up/down"), (if (v > 0) "+" else "") + "$v%",
+                                { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v + 1).coerceAtMost(50)) })
                         }
                         if (cluster) item { SetSwitch("st-clualert", L.t("Alerts on the driver's display"), L.t("Speed, camera and hazard pop-ups, under the card"),
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }

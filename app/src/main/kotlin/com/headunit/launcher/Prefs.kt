@@ -428,6 +428,13 @@ internal object PreferenceKeys {
     const val CLUSTER_ZOOM_FINE = "clusterzoomfine"
     /** The driver's display map's tilt (pitch) in degrees, 0 (flat) to 60, 40 as it always was. */
     const val CLUSTER_PITCH = "clusterpitch"
+    /** Fine nudge for the turn card on the driver's display, sideways and up/down, in percent of the visible area
+     *  (-50 to 50, 0 as anchored; clamped so the card stays inside). */
+    const val CLUSTER_CARD_DX = "clustercarddx"
+    const val CLUSTER_CARD_DY = "clustercarddy"
+    /** The same fine nudge for the route timeline on the driver's display. */
+    const val CLUSTER_TIMELINE_DX = "clustertimelinedx"
+    const val CLUSTER_TIMELINE_DY = "clustertimelinedy"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */

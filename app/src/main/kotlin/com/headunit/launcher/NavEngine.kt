@@ -4185,7 +4185,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         try { refreshRoad() } catch (e: Exception) { }
         departMin = 0; departAtMs = 0L
         fuelSuggestion = null; parkingNear = emptyList(); parkingFor = null
-        turnArrowKey = -1; map.setTurnArrow(emptyList())
+        turnArrowKey = -1; clusterTurnArrow = emptyList(); map.setTurnArrow(emptyList())
         clearLiveAlts(); liveSaid.clear(); radar = emptyList(); radarSig = 0; bendsFor = null; bends = emptyList()
         flushRoads()
         sessionAvoid.clear(); closuresAvoided.clear(); altListOpen = false; nextLimit = null; map.setSpeedChange(null, null); routeZones = emptyList(); avgInfo = null; avgIn = null; avgInId = 0L; avgInRoute = null; servicesAhead = emptyList(); barEvents = emptyList()
@@ -8303,6 +8303,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     // ---- turn arrow on the route ----
     private var turnArrowKey = -1
+    /** The turn arrow as drawn on the main screen, for the driver's display to mirror (empty: none). */
+    @Volatile var clusterTurnArrow: List<LL> = emptyList()
+        private set
 
     /** Draws a white arrow on the route through the next junction once it's within ~700 m (not for "carry straight on"). */
     // ---- slip roads: where the route leaves the main road for a slip road that ends at the next turn ----
@@ -8365,7 +8368,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val key = if (wanted) (System.identityHashCode(r) * 31 + k) * 31 + System.identityHashCode(laneLatAt) else -1
         if (key == turnArrowKey) return
         turnArrowKey = key
-        if (!wanted) { map.setTurnArrow(emptyList()); return }
+        if (!wanted) { clusterTurnArrow = emptyList(); map.setTurnArrow(emptyList()); return }
         // a roundabout needs a longer arrow (round to the exit); a plain turn a short one
         val back = 38.0
         val fwd = if (m.startsWith("ROUNDABOUT")) 70.0 else 30.0
@@ -8382,6 +8385,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
         while (o < end) { pts += at(o); o += 4.0 }
         pts += at(end)
+        clusterTurnArrow = pts
         map.setTurnArrow(pts)
     }
 

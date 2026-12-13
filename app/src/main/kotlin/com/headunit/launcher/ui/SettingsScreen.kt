@@ -1731,6 +1731,11 @@ private fun DriverDisplaySection(prefs: Prefs) {
             }
             SSlider(L.t("Driver's display card size"), prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150).toFloat(), 50f..150f, "%",
                 steps = 19, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, it) }
+            // fine nudge for the card, sideways and up/down, in percent of the visible area; applies straight away
+            SSlider(L.t("Driver's display card · left/right"), prefs.i(PreferenceKeys.CLUSTER_CARD_DX, 0).coerceIn(-50, 50).toFloat(), -50f..50f, "%",
+                sub = L.t("Fine adjustment from its place, kept inside the visible area"), steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CARD_DX, it) }
+            SSlider(L.t("Driver's display card · up/down"), prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50).toFloat(), -50f..50f, "%",
+                steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CARD_DY, it) }
             SToggle(prefs, L.t("Route timeline on the driver's display"), PreferenceKeys.CLUSTER_TIMELINE, false,
                 L.t("Traffic, cameras, services and stops, with your progress"))
             if (prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) {
@@ -1741,6 +1746,13 @@ private fun DriverDisplaySection(prefs: Prefs) {
                         prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, old)
                     prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, pick)
                 }
+            }
+            if (prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) {
+                // the same fine nudge for the timeline
+                SSlider(L.t("Driver's display timeline · left/right"), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50).toFloat(), -50f..50f, "%",
+                    sub = L.t("Fine adjustment from its place, kept inside the visible area"), steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, it) }
+                SSlider(L.t("Driver's display timeline · up/down"), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-50, 50).toFloat(), -50f..50f, "%",
+                    steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, it) }
             }
             SToggle(prefs, L.t("Alerts on the driver's display"), PreferenceKeys.CLUSTER_ALERTS, false,
                 L.t("Speed, camera and hazard pop-ups, under the card"))

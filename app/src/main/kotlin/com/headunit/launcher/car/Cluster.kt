@@ -139,17 +139,16 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 m.lampsEnabled(false)
                 m.setExtras(false, false, false, false, false, false, false)
             }
+            // the destination flag (and stop flags), as on the main screen: the cluster never asked for them, so
+            // the arrival flag was missing here while the main screen showed it
+            m.setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
             m.setTheme("immersive")
             // (flat by default: with Same look on, it's the main screen's map without its 3D extras; set before any map loads.
             //  With full detail on, it takes the main screen's own detail preference instead)
             m.setMapDetail(if (clusterFull) prefs.mapDetail() else "lite")
-            // the car model on the driver's display too (the car's settings), the main screen's car shape and colour:
-            // the real 3D model with full detail, its picture on the flat map, as the main screen falls back. Read as
-            // the map is made, so it takes a reconnect to show
-            if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
-                m.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
-                m.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" + (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
-            }
+            // the car model / arrow is applied in follow(), as its switch changes: applied only here, turning the
+            // car model off left nothing in its place until a reconnect (the arrow never came back)
+            locatorApplied = null; pitchNow = -1.0; destShown = null; turnArrowShown = null
             // (a new card: its colour, size, arrow and words all set afresh, or it stayed hidden until the words next changed)
             arrowScaleSet = -1f; turnColSet = 0; barText = ""; barSize = 0f; barAt = 0L
             val root = FrameLayout(p.context)
@@ -273,21 +272,27 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
 
     /** Puts [v] at its anchor inside the part of the display the driver can see. [pos] is the fine offset in from the
      *  anchor's edge, in percent of the room (the card's setting; the timeline sits right at its edge). */
-    private fun placeAnchored(v: android.view.View, anchor: Pair<Int, Int>, pos: Int) {
+    private fun placeAnchored(v: android.view.View, anchor: Pair<Int, Int>, pos: Int, dx: Int = 0, dy: Int = 0) {
         val area = visible ?: Rect(0, 0, width, height)
         val left = area.left.coerceAtLeast(0); val right = area.right.coerceAtMost(width).coerceAtLeast(left + 1)
         val top = area.top.coerceAtLeast(0); val bottom = area.bottom.coerceAtMost(height).coerceAtLeast(top + 1)
         val gap = (8 * barDens).toInt()
         val lp = v.layoutParams as FrameLayout.LayoutParams
-        lp.leftMargin = when (anchor.first) {
+        val baseX = when (anchor.first) {
             -1 -> left + gap
             1 -> (right - gap - v.width).coerceAtLeast(left)
             else -> (left + (right - left - v.width) / 2).coerceAtLeast(left)
         }
+        // the fine nudge (the settings, in percent of the visible area), clamped so the item stays inside it:
+        // it moves the item within its place, it never changes which place is whose
+        lp.leftMargin = (baseX + (right - left) * dx.coerceIn(-50, 50) / 100)
+            .coerceIn(left, (right - v.width).coerceAtLeast(left))
         lp.rightMargin = 0
         val room = (bottom - top - 2 * gap - v.height).coerceAtLeast(0)
-        lp.topMargin = if (anchor.second < 0) top + gap + room * pos / 100
+        val baseY = if (anchor.second < 0) top + gap + room * pos / 100
             else bottom - gap - v.height - room * pos / 100
+        lp.topMargin = (baseY + (bottom - top) * dy.coerceIn(-50, 50) / 100)
+            .coerceIn(top, (bottom - v.height).coerceAtLeast(top))
         v.layoutParams = lp
     }
 
@@ -303,7 +308,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             cardTrip?.maxWidth = maxW
             cardStreet?.maxWidth = (maxW - (cardArrow?.width ?: 0) - (24 * barDens).toInt()).coerceAtLeast((60 * barDens).toInt())
             placeAnchored(v, anchorOf(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"),
-                prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100))
+                prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100),
+                prefs.i(PreferenceKeys.CLUSTER_CARD_DX, 0), prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0))
             placeAlert()
         } catch (e: Exception) { }
     }
@@ -319,7 +325,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 .coerceAtLeast((140 * barDens).toInt())
             val lp = v.layoutParams as FrameLayout.LayoutParams
             if (lp.width != want) { lp.width = want; v.layoutParams = lp }
-            placeAnchored(v, anchor, 0)
+            placeAnchored(v, anchor, 0,
+                prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0))
         } catch (e: Exception) { }
     }
 
@@ -394,6 +401,31 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             try { m.setRoute(route, emptyList()) } catch (x: Exception) { }
         }
         m.setMe(pos, bearing, 0)
+        // the car model or the arrow, as its switch stands now (not only as the map was made): turning the car
+        // model off puts the arrow back straight away, and turning it on swaps the arrow for the car, the main
+        // screen's shape and colour (the real 3D model with full detail, its picture on the flat map)
+        val wantCar = prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)
+        if (wantCar != locatorApplied) {
+            locatorApplied = wantCar
+            try {
+                if (wantCar) {
+                    m.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
+                    m.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" + (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
+                } else m.setLocator("arrow", prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
+            } catch (x: Exception) { }
+        }
+        // the arrival flag and the turn arrow on the map, mirrored from the main screen's engine: the cluster
+        // never asked for either, so it showed the blue route alone while the main screen drew both
+        val dest = if (route.isNotEmpty()) e?.dest?.pos else null
+        if (dest != destShown) {
+            destShown = dest
+            try { m.setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true)); m.setDest(dest) } catch (x: Exception) { }
+        }
+        val turnArrow = e?.clusterTurnArrow ?: emptyList()
+        if (turnArrow !== turnArrowShown) {
+            turnArrowShown = turnArrow
+            try { m.setTurnArrow(turnArrow) } catch (x: Exception) { }
+        }
         // further out than before (it was too close to be much use, GitHub), a little closer with a route for the next turn, easing out
         // at speed so there's more road ahead, and Closer / Further from the car's settings
         val kmh = (e?.fix?.speed ?: 0.0) * 3.6
@@ -414,7 +446,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             arrowScaleSet = arrowScale
             try { m.setArrowScale(arrowScale) } catch (x: Exception) { }
         }
-        m.cameraSet(pos, bearing, prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 60).toDouble(), zoomNow, 0.35, 0.0)
+        // the tilt eased like the zoom (and as the main screen eases its tilt): jumped in one step, the car
+        // vanished from the driver's display when the tilt was adjusted
+        val pitchTarget = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 60).toDouble()
+        pitchNow = if (pitchNow < 0) pitchTarget else pitchNow + (pitchTarget - pitchNow) * 0.08
+        if (kotlin.math.abs(pitchTarget - pitchNow) < 0.05) pitchNow = pitchTarget
+        m.cameraSet(pos, bearing, pitchNow, zoomNow, 0.35, 0.0)
         updateAlert(e)
         updateTripBar(e, route.isNotEmpty())
     }
@@ -544,6 +581,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         return pts.last().second.toDouble()
     }
+    private var locatorApplied: Boolean? = null
+    private var pitchNow = -1.0
+    private var destShown: LL? = null
+    private var turnArrowShown: List<LL>? = null
     private var turnColSet = 0
     private var zoomNow = -1.0
     private var lookSet = ""
