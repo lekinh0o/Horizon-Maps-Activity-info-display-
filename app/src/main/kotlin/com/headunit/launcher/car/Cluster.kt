@@ -440,3 +440,5 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         map = null; presentation = null; display = null; cardView = null
     }
 }
+
+// Build trigger: verify fixed signing key from repository secrets.
