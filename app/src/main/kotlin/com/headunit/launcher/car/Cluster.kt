@@ -431,10 +431,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val kmh = (e?.fix?.speed ?: 0.0) * 3.6
         val speedOut = ((kmh - 50.0) / 70.0).coerceIn(0.0, 1.0) * 0.8
         val user = prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 0.7 +
-            prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 100) / 100.0
+            prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 250) / 100.0
         // (closer as a turn comes up, as on the main screen: a little in the last 300 m, #430)
         val turnIn = e?.turn?.takeIf { route.isNotEmpty() }?.let { ((300.0 - it.dist) / 300.0).coerceIn(0.0, 1.0) * 0.7 } ?: 0.0
-        val target = (if (route.isNotEmpty()) 15.1 else 14.7) - speedOut + user + turnIn
+        // capped at the main screen's closest (18.7, NavigationPolicy): the fine zoom now reaches it from here
+        val target = ((if (route.isNotEmpty()) 15.1 else 14.7) - speedOut + user + turnIn).coerceAtMost(18.7)
         // eased, so the speed part doesn't make the map breathe in and out
         zoomNow = if (zoomNow < 0) target else zoomNow + (target - zoomNow) * 0.05
         // the arrow follows the car screen's Arrow size (it used to stay at the map's own, much bigger, size on the
@@ -448,10 +449,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         // the tilt eased like the zoom (and as the main screen eases its tilt): jumped in one step, the car
         // vanished from the driver's display when the tilt was adjusted
-        val pitchTarget = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 60).toDouble()
+        val pitchTarget = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toDouble()
         pitchNow = if (pitchNow < 0) pitchTarget else pitchNow + (pitchTarget - pitchNow) * 0.08
         if (kotlin.math.abs(pitchTarget - pitchNow) < 0.05) pitchNow = pitchTarget
-        m.cameraSet(pos, bearing, pitchNow, zoomNow, 0.35, 0.0)
+        // the steeper the tilt, the lower the car sits in the window (as on the main screen, pad 0.5-0.6): at a
+        // high tilt with the old 0.35 the car rode up towards the horizon and the road ahead shrank
+        val pad = 0.35 + ((pitchNow - 40.0) / 35.0).coerceIn(0.0, 1.0) * 0.2
+        m.cameraSet(pos, bearing, pitchNow, zoomNow, pad, 0.0)
         updateAlert(e)
         updateTripBar(e, route.isNotEmpty())
     }

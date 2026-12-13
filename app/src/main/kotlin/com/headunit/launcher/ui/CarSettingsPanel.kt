@@ -259,14 +259,14 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         // fine zoom on top of the choice above, in hundredths of a level, 5 at a time; applies straight away
                         if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 100)
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 250)
                             SetStepper("st-cluzfine", L.t("Driver's display fine zoom"), (if (v > 0) "+" else "") + "%.2f".format(v / 100.0),
-                                { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, (v - 5).coerceAtLeast(-150)) }, { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, (v + 5).coerceAtMost(100)) })
+                                { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, (v - 5).coerceAtLeast(-150)) }, { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, (v + 5).coerceAtMost(250)) })
                         }
                         // the map's tilt on the driver's display; applies straight away
                         if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 60)
-                            SetStepper("st-cludpitch", L.t("Driver's display tilt"), "$v°", { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v - 5).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v + 5).coerceAtMost(60)) })
+                            val v = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
+                            SetStepper("st-cludpitch", L.t("Driver's display tilt"), "$v°", { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v - 5).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v + 5).coerceAtMost(75)) })
                         }
                         // the driver's display arrow's size at each map zoom, as a percentage of the car screen's Arrow
                         // size: smaller far out, bigger close in, blended smoothly between zooms as the map moves

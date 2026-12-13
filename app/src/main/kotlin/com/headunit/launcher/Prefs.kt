@@ -424,9 +424,9 @@ internal object PreferenceKeys {
     /** Where the route timeline is anchored: same six places as the card ("cb" by default); one item per place, so picking the
      *  card's place swaps the two. */
     const val CLUSTER_TIMELINE_ANCHOR = "clustertimelineanchor"
-    /** Fine zoom on the driver's display, in hundredths of a zoom level (-150 to 100, in steps of 5), on top of CLUSTER_ZOOM. */
+    /** Fine zoom on the driver's display, in hundredths of a zoom level (-150 to 250, in steps of 5), on top of CLUSTER_ZOOM. */
     const val CLUSTER_ZOOM_FINE = "clusterzoomfine"
-    /** The driver's display map's tilt (pitch) in degrees, 0 (flat) to 60, 40 as it always was. */
+    /** The driver's display map's tilt (pitch) in degrees, 0 (flat) to 75 (the map's own limit), 40 as it always was. */
     const val CLUSTER_PITCH = "clusterpitch"
     /** Fine nudge for the turn card on the driver's display, sideways and up/down, in percent of the visible area
      *  (-50 to 50, 0 as anchored; clamped so the card stays inside). */

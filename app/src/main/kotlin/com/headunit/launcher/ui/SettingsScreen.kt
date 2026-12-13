@@ -1778,11 +1778,11 @@ private fun DriverDisplaySection(prefs: Prefs) {
             SChoice(L.t("Driver's display zoom"), listOf("1" to L.t("Closer"), "0" to L.t("Normal"), "-1" to L.t("Further out"), "-2" to L.t("Furthest out")),
                 prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1).toString(), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_ZOOM, it.toInt()) }
             // fine zoom on top of the choice above, in hundredths of a level, 5 at a time; applies straight away
-            SSlider(L.t("Driver's display fine zoom"), prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 100).toFloat(), -150f..100f, "",
-                sub = L.t("Hundredths of a zoom level, on top of the zoom above"), steps = 49, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, it) }
+            SSlider(L.t("Driver's display fine zoom"), prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 250).toFloat(), -150f..250f, "",
+                sub = L.t("Hundredths of a zoom level, on top of the zoom above"), steps = 79, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, it) }
             // the map's tilt on the driver's display; applies straight away
-            SSlider(L.t("Driver's display tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 60).toFloat(), 0f..60f, "°",
-                sub = L.t("0 is flat, 40 as it always was"), steps = 11, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
+            SSlider(L.t("Driver's display tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
+                sub = L.t("0 is flat, 40 as it always was, 75 the most the map allows"), steps = 14, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
         }
     }
     if (cluster) SGroup(L.t("Driver's display arrow"), footer = L.t("Size at each map zoom, as a percentage of the car screen's Navigation arrow size: smaller far out, bigger close in, blended smoothly between zooms as the map moves. Applies straight away")) {
