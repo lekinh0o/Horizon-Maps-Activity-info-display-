@@ -393,6 +393,8 @@ internal object PreferenceKeys {
     const val CLUSTER_CARD_POS = "clustercardpos"
     /** The driver's display shows the main car screen's map and colours, kept flat (on by default); off: Mapbox's plain driving map. */
     const val CLUSTER_SAME_LOOK = "clustersamelook"
+    /** Driver's display map detail: "lite" (default, flat, as today) or "full" (mirror the main screen's detail and 3D extras). */
+    const val CLUSTER_DETAIL = "clusterdetail"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */

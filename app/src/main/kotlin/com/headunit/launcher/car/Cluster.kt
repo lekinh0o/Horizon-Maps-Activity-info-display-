@@ -29,6 +29,7 @@ import com.headunit.launcher.MapboxRest
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.Prefs
+import com.headunit.launcher.mapDetail
 
 /**
  * The main car screen's engine, for the driver's display to follow (each Android Auto screen gets its own session, and they can't
@@ -113,12 +114,24 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // with edge smoothing: the driver's display has few pixels, and without it the edges of the buildings and roads were
             // jagged and flickered as the map moved (zoidbergdk #566). Less of it on a phone found to run hot
             val m = MapBinding(p.context, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f), smoothing = if (com.headunit.launcher.DeviceClass.strong()) 4 else 2)
-            // the lightest map: no 3D extras, no lamps (it's a second map for the phone to draw, on top of the main screen's)
-            m.lampsEnabled(false)
-            m.setExtras(false, false, false, false, false, false, false)
+            // optional full detail (the car's settings: full detail on the driver's display): mirrors the main car screen
+            // (CarNav.startEngine). Default stays the lightest map: no 3D extras, no lamps (it's a second map for the
+            // phone to draw, on top of the main screen's), so a second 3D render only happens on request
+            val clusterFull = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
+            if (clusterFull) {
+                m.setView(false, prefs.b(PreferenceKeys.BUILDINGS_3D, true))
+                m.treesEnabled(prefs.b(PreferenceKeys.TREES, com.headunit.launcher.DeviceClass.strong()))
+                m.lampsEnabled(prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong()))
+                m.setExtras(prefs.b(PreferenceKeys.FACADES, com.headunit.launcher.DeviceClass.strong()), prefs.b(PreferenceKeys.LANDMARKS3D, com.headunit.launcher.DeviceClass.strong()), prefs.b(PreferenceKeys.PATHS, true), prefs.b(PreferenceKeys.TERRAIN, false),
+                    false, prefs.b(PreferenceKeys.FURNITURE3D, com.headunit.launcher.DeviceClass.strong()), prefs.b(PreferenceKeys.CLEARVIEW, true))
+            } else {
+                m.lampsEnabled(false)
+                m.setExtras(false, false, false, false, false, false, false)
+            }
             m.setTheme("immersive")
-            // (flat: with Same look on, it's the main screen's map without its 3D extras; set before any map loads)
-            m.setMapDetail("lite")
+            // (flat by default: with Same look on, it's the main screen's map without its 3D extras; set before any map loads.
+            //  With full detail on, it takes the main screen's own detail preference instead)
+            m.setMapDetail(if (clusterFull) prefs.mapDetail() else "lite")
             // (a new card: its colour, size, arrow and words all set afresh, or it stayed hidden until the words next changed)
             arrowSet = -1; turnColSet = 0; barText = ""; barSize = 0f; barAt = 0L
             val root = FrameLayout(p.context)
