@@ -410,6 +410,24 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_Z15 = "clusterarrowz15"
     const val CLUSTER_ARROW_Z16 = "clusterarrowz16"
     const val CLUSTER_ARROW_Z17 = "clusterarrowz17"
+    /** The car model (the main screen's car, shape and colour) on the driver's display instead of the arrow (off by default). */
+    const val CLUSTER_CAR_MODEL = "clustercarmodel"
+    /** Alert pop-ups (speed, cameras, hazards) also on the driver's display (off by default). */
+    const val CLUSTER_ALERTS = "clusteralerts"
+    /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
+     *  CLUSTER_CARD_POS stays the fine offset in from that edge, in percent of the room. */
+    const val CLUSTER_CARD_ANCHOR = "clustercardanchor"
+    /** The turn card's size on the driver's display, in percent (50 to 150, 100 as it always was). */
+    const val CLUSTER_CARD_SIZE = "clustercardsize"
+    /** The route timeline (the route bar: traffic, events and progress) on the driver's display (off by default). */
+    const val CLUSTER_TIMELINE = "clustertimeline"
+    /** Where the route timeline is anchored: same six places as the card ("cb" by default); one item per place, so picking the
+     *  card's place swaps the two. */
+    const val CLUSTER_TIMELINE_ANCHOR = "clustertimelineanchor"
+    /** Fine zoom on the driver's display, in hundredths of a zoom level (-150 to 100, in steps of 5), on top of CLUSTER_ZOOM. */
+    const val CLUSTER_ZOOM_FINE = "clusterzoomfine"
+    /** The driver's display map's tilt (pitch) in degrees, 0 (flat) to 60, 40 as it always was. */
+    const val CLUSTER_PITCH = "clusterpitch"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */

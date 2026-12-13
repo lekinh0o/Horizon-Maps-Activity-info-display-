@@ -187,6 +187,36 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetStepper("st-clucard", L.t("Driver's display card"), if (cp == 0) L.t("Top") else if (cp == 100) L.t("Bottom") else "$cp%",
                                 { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp - 1).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp + 1).coerceAtMost(100)) })
                         }
+                        // the card's anchor place; one item per place, so picking the timeline's place swaps the two
+                        if (cluster) item {
+                            SetChoice("st-clucardat", L.t("Driver's display card place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                                prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")) { pick ->
+                                val old = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
+                                if (prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false) &&
+                                    pick == prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"))
+                                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, old)
+                                prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, pick)
+                            }
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150)
+                            SetStepper("st-clucardsz", L.t("Driver's display card size"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v - 5).coerceAtLeast(50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v + 5).coerceAtMost(150)) })
+                        }
+                        if (cluster) item { SetSwitch("st-clutl", L.t("Route timeline on the driver's display"), L.t("Traffic, cameras, services and stops, with your progress"),
+                            prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE, it) } }
+                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) item {
+                            SetChoice("st-clutlat", L.t("Driver's display timeline place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                                prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")) { pick ->
+                                val old = prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
+                                if (pick == prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"))
+                                    prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, old)
+                                prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, pick)
+                            }
+                        }
+                        if (cluster) item { SetSwitch("st-clualert", L.t("Alerts on the driver's display"), L.t("Speed, camera and hazard pop-ups, under the card"),
+                            prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
+                        if (cluster) item { SetSwitch("st-clucar", L.t("Car model on the driver's display"), L.t("Your car instead of the arrow, as on the main screen"),
+                            prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) { prefs.put(PreferenceKeys.CLUSTER_CAR_MODEL, it) } }
                         if (cluster) item { SetSwitch("st-clulook", L.t("Same look on the driver's display"), L.t("The main screen's map and colours, kept flat. Off gives Mapbox's plain driving map, lighter for the phone"),
                             prefs.b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) { prefs.put(PreferenceKeys.CLUSTER_SAME_LOOK, it) } }
                         if (cluster) item { SetSwitch("st-cludetail", L.t("Full detail on the driver's display"), L.t("The main screen's detail, with the 3D objects below. Heavier for the phone to draw; off keeps the light flat map"),
@@ -204,6 +234,17 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster) item {
                             SetChoice("st-cluz", L.t("Driver's display zoom"), listOf("1" to L.t("Closer"), "0" to L.t("Normal"), "-1" to L.t("Further out"), "-2" to L.t("Furthest out")),
                                 prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1).toString()) { prefs.put(PreferenceKeys.CLUSTER_ZOOM, it.toInt()) }
+                        }
+                        // fine zoom on top of the choice above, in hundredths of a level, 5 at a time; applies straight away
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 100)
+                            SetStepper("st-cluzfine", L.t("Driver's display fine zoom"), (if (v > 0) "+" else "") + "%.2f".format(v / 100.0),
+                                { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, (v - 5).coerceAtLeast(-150)) }, { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, (v + 5).coerceAtMost(100)) })
+                        }
+                        // the map's tilt on the driver's display; applies straight away
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 60)
+                            SetStepper("st-cludpitch", L.t("Driver's display tilt"), "$v°", { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v - 5).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v + 5).coerceAtMost(60)) })
                         }
                         // the driver's display arrow's size at each map zoom, as a percentage of the car screen's Arrow
                         // size: smaller far out, bigger close in, blended smoothly between zooms as the map moves

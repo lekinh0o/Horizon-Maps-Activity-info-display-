@@ -339,4 +339,11 @@ private val allSettingsIndex = listOf(
     SettingRef("Map extras on the driver's display", "Facades, landmarks, paths, terrain and street furniture", "Driver's display", 19),
     SettingRef("Driver's display zoom", "Closer, normal, further out or furthest out", "Driver's display", 19),
     SettingRef("Driver's display arrow", "Arrow size at each map zoom on the driver's display", "Driver's display", 19),
+    SettingRef("Driver's display card place", "Top left, bottom left, centre top, centre bottom, top right or bottom right", "Driver's display", 19),
+    SettingRef("Driver's display card size", "", "Driver's display", 19),
+    SettingRef("Route timeline on the driver's display", "Traffic, cameras, services and stops, with your progress", "Driver's display", 19),
+    SettingRef("Alerts on the driver's display", "Speed, camera and hazard pop-ups in the instrument cluster", "Driver's display", 19),
+    SettingRef("Car model on the driver's display", "Your car instead of the arrow, as on the main screen", "Driver's display", 19),
+    SettingRef("Driver's display fine zoom", "Hundredths of a zoom level, on top of the zoom choice", "Driver's display", 19),
+    SettingRef("Driver's display tilt", "The map's viewing angle in the instrument cluster", "Driver's display", 19),
 )

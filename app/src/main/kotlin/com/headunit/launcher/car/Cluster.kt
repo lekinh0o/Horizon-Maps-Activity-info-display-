@@ -143,6 +143,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // (flat by default: with Same look on, it's the main screen's map without its 3D extras; set before any map loads.
             //  With full detail on, it takes the main screen's own detail preference instead)
             m.setMapDetail(if (clusterFull) prefs.mapDetail() else "lite")
+            // the car model on the driver's display too (the car's settings), the main screen's car shape and colour:
+            // the real 3D model with full detail, its picture on the flat map, as the main screen falls back. Read as
+            // the map is made, so it takes a reconnect to show
+            if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
+                m.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
+                m.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" + (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
+            }
             // (a new card: its colour, size, arrow and words all set afresh, or it stayed hidden until the words next changed)
             arrowScaleSet = -1f; turnColSet = 0; barText = ""; barSize = 0f; barAt = 0L
             val root = FrameLayout(p.context)
@@ -192,10 +199,27 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             }
             card.addView(turnRow, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
             card.addView(trip, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
-            root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL).apply { topMargin = (8 * dens).toInt() })
+            root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.START).apply { topMargin = (8 * dens).toInt() })
             // (placed again once it has its size, so the bottom setting keeps it just inside the display)
             card.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) main.post { placeCard() } }
             cardView = card; cardTurn = turnRow; cardArrow = arrow; cardDist = dist; cardStreet = street; cardTrip = trip; barDens = dens
+            // the route timeline (the route bar: traffic colours, event markers and progress), only with a route and
+            // only when switched on in the car's settings; placed by its own anchor, never the card's place
+            val timeline = ClusterTimelineView(ctx).apply { visibility = android.view.View.GONE }
+            root.addView(timeline, FrameLayout.LayoutParams((320 * dens).toInt(), (36 * dens).toInt(), android.view.Gravity.TOP or android.view.Gravity.START))
+            timelineView = timeline
+            // alert pop-ups (speed, cameras, hazards) as a pill under the turn card, when switched on in the car's
+            // settings: the main screen's own alert, read from its engine as it shows there
+            val alert = android.widget.TextView(ctx).apply {
+                setTextColor(android.graphics.Color.WHITE)
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18f * dens; setColor(0xE6B3261E.toInt()) }
+                val ph = (14 * dens).toInt(); val pv = (7 * dens).toInt(); setPadding(ph, pv, ph, pv)
+                visibility = android.view.View.GONE
+            }
+            root.addView(alert, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.START))
+            alertView = alert
             owner.start()
             root.setViewTreeLifecycleOwner(owner)
             root.setViewTreeSavedStateRegistryOwner(owner)
@@ -223,7 +247,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         m.viewInset = Rect(visibleArea.left.coerceAtLeast(0), visibleArea.top.coerceAtLeast(0),
             (width - visibleArea.right).coerceAtLeast(0), (height - visibleArea.bottom).coerceAtLeast(0))
         visible = Rect(visibleArea)
-        placeCard()
+        placeCard(); placeTimeline()
     }
     private var cardView: android.widget.LinearLayout? = null
     private var cardTurn: android.view.View? = null
@@ -231,6 +255,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var cardDist: android.widget.TextView? = null
     private var cardStreet: android.widget.TextView? = null
     private var cardTrip: android.widget.TextView? = null
+    private var timelineView: ClusterTimelineView? = null
+    private var alertView: android.widget.TextView? = null
+    private var alertShown: com.headunit.launcher.AlertInfo? = null
     private var barDens = 1f
     private var barText = ""
     private var barSize = 0f
@@ -239,26 +266,81 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var visible: Rect? = null
     private var cardPos = -1
 
-    /** The turn card inside the part of the display the driver can see, centred across it, as high or low as set. */
+    /** An anchor ("tl", "bl", "ct", "cb", "tr", "br") as (horizontal, vertical): -1 left/top, 0 centre, 1 right/bottom. */
+    private fun anchorOf(key: String, def: String): Pair<Int, Int> = when (prefs.s(key, def)) {
+        "tl" -> -1 to -1; "bl" -> -1 to 1; "cb" -> 0 to 1; "tr" -> 1 to -1; "br" -> 1 to 1; else -> 0 to -1
+    }
+
+    /** Puts [v] at its anchor inside the part of the display the driver can see. [pos] is the fine offset in from the
+     *  anchor's edge, in percent of the room (the card's setting; the timeline sits right at its edge). */
+    private fun placeAnchored(v: android.view.View, anchor: Pair<Int, Int>, pos: Int) {
+        val area = visible ?: Rect(0, 0, width, height)
+        val left = area.left.coerceAtLeast(0); val right = area.right.coerceAtMost(width).coerceAtLeast(left + 1)
+        val top = area.top.coerceAtLeast(0); val bottom = area.bottom.coerceAtMost(height).coerceAtLeast(top + 1)
+        val gap = (8 * barDens).toInt()
+        val lp = v.layoutParams as FrameLayout.LayoutParams
+        lp.leftMargin = when (anchor.first) {
+            -1 -> left + gap
+            1 -> (right - gap - v.width).coerceAtLeast(left)
+            else -> (left + (right - left - v.width) / 2).coerceAtLeast(left)
+        }
+        lp.rightMargin = 0
+        val room = (bottom - top - 2 * gap - v.height).coerceAtLeast(0)
+        lp.topMargin = if (anchor.second < 0) top + gap + room * pos / 100
+            else bottom - gap - v.height - room * pos / 100
+        v.layoutParams = lp
+    }
+
+    /** The turn card inside the part of the display the driver can see, at its anchor (centre-top as it always was),
+     *  with the fine offset in from that edge. The alert pill follows under it. */
     private fun placeCard() {
         val v = cardView ?: return
         try {
             val area = visible ?: Rect(0, 0, width, height)
-            val top = area.top.coerceAtLeast(0); val bottom = area.bottom.coerceAtMost(height).coerceAtLeast(top + 1)
             val gap = (8 * barDens).toInt()
-            val room = (bottom - top - 2 * gap - v.height).coerceAtLeast(0)
-            val pos = prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100)
-            val lp = v.layoutParams as FrameLayout.LayoutParams
-            lp.topMargin = top + gap + room * pos / 100
-            val shift = (area.left.coerceAtLeast(0) - (width - area.right).coerceAtLeast(0)) / 2
-            lp.leftMargin = shift.coerceAtLeast(0); lp.rightMargin = (-shift).coerceAtLeast(0)
             // (never wider than the part that shows: a long road name ends in "…")
             val maxW = (area.width() - 2 * gap).coerceAtLeast((120 * barDens).toInt())
             cardTrip?.maxWidth = maxW
             cardStreet?.maxWidth = (maxW - (cardArrow?.width ?: 0) - (24 * barDens).toInt()).coerceAtLeast((60 * barDens).toInt())
-            v.layoutParams = lp
+            placeAnchored(v, anchorOf(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"),
+                prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100))
+            placeAlert()
         } catch (e: Exception) { }
     }
+
+    /** The route timeline at its own anchor; wider in the middle places than in the corners. */
+    private fun placeTimeline() {
+        val v = timelineView ?: return
+        try {
+            val area = visible ?: Rect(0, 0, width, height)
+            val gap = (8 * barDens).toInt()
+            val anchor = anchorOf(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
+            val want = ((area.width() - 2 * gap) * if (anchor.first == 0) 0.8f else 0.55f).toInt()
+                .coerceAtLeast((140 * barDens).toInt())
+            val lp = v.layoutParams as FrameLayout.LayoutParams
+            if (lp.width != want) { lp.width = want; v.layoutParams = lp }
+            placeAnchored(v, anchor, 0)
+        } catch (e: Exception) { }
+    }
+
+    /** The alert pill centred under the turn card (or at the top, with no card showing). */
+    private fun placeAlert() {
+        val a = alertView ?: return
+        if (a.visibility != android.view.View.VISIBLE) return
+        try {
+            val area = visible ?: Rect(0, 0, width, height)
+            val gap = (8 * barDens).toInt()
+            val card = cardView?.takeIf { it.visibility == android.view.View.VISIBLE }
+            val lp = a.layoutParams as FrameLayout.LayoutParams
+            val cx = if (card != null) lp0(card) + card.width / 2 else (area.left + area.right) / 2
+            lp.leftMargin = (cx - a.width / 2).coerceIn(area.left.coerceAtLeast(0),
+                (area.right - gap - a.width).coerceAtLeast(area.left.coerceAtLeast(0)))
+            lp.topMargin = if (card != null) (card.layoutParams as FrameLayout.LayoutParams).topMargin + card.height + gap
+                else area.top.coerceAtLeast(0) + gap
+            a.layoutParams = lp
+        } catch (e: Exception) { }
+    }
+    private fun lp0(v: android.view.View) = (v.layoutParams as FrameLayout.LayoutParams).leftMargin
 
     override fun onStableAreaChanged(stableArea: Rect) {}
 
@@ -316,7 +398,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // at speed so there's more road ahead, and Closer / Further from the car's settings
         val kmh = (e?.fix?.speed ?: 0.0) * 3.6
         val speedOut = ((kmh - 50.0) / 70.0).coerceIn(0.0, 1.0) * 0.8
-        val user = prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 0.7
+        val user = prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 0.7 +
+            prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 100) / 100.0
         // (closer as a turn comes up, as on the main screen: a little in the last 300 m, #430)
         val turnIn = e?.turn?.takeIf { route.isNotEmpty() }?.let { ((300.0 - it.dist) / 300.0).coerceIn(0.0, 1.0) * 0.7 } ?: 0.0
         val target = (if (route.isNotEmpty()) 15.1 else 14.7) - speedOut + user + turnIn
@@ -331,8 +414,29 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             arrowScaleSet = arrowScale
             try { m.setArrowScale(arrowScale) } catch (x: Exception) { }
         }
-        m.cameraSet(pos, bearing, 40.0, zoomNow, 0.35, 0.0)
+        m.cameraSet(pos, bearing, prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 60).toDouble(), zoomNow, 0.35, 0.0)
+        updateAlert(e)
         updateTripBar(e, route.isNotEmpty())
+    }
+
+    /** The main screen's alert pop-up, mirrored on the driver's display when switched on (the car's settings). The
+     *  engine clears it itself when its time is up, so this only follows what it shows. */
+    private fun updateAlert(e: NavEngine?) {
+        val a = alertView ?: return
+        val now = if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) e?.alert else null
+        if (now === alertShown) return
+        alertShown = now
+        if (now == null) { a.visibility = android.view.View.GONE; return }
+        a.text = now.text
+        a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+        (a.background as? android.graphics.drawable.GradientDrawable)?.setColor(when (now.kind) {
+            "camera", "limit", "avg", "wrongway" -> 0xE6B3261E.toInt()
+            "zone" -> 0xE6127A6C.toInt()
+            "plan", "rain" -> 0xE62F6BF6.toInt()
+            else -> 0xE6E8890C.toInt()
+        })
+        a.visibility = android.view.View.VISIBLE
+        main.post { placeAlert() }
     }
 
     /** The turn card: the next turn (arrow, distance, road) over time left · distance · arrival, refreshed once a second (only redrawn when they change). */
@@ -341,9 +445,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - barAt < 1000L) return
         barAt = now
-        // moved in the car's settings: put where it was asked
-        val pos = prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100)
-        if (pos != cardPos) { cardPos = pos; placeCard() }
+        // moved or resized in the car's settings: put where it was asked (cheap, once a second)
+        placeCard(); placeTimeline()
+        updateTimeline(e, routing)
         val eta = if (routing) e?.eta else null
         val imp = e?.imperial == true
         val turn = if (eta != null) e?.turn else null
@@ -357,7 +461,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             turn.maneuver + "|" + com.headunit.launcher.Geo.fmtDist(turn.dist, imp) + "|" + road
         } catch (x: Exception) { "" }
         // (the writing's size from Android Auto's settings: it was a fixed 13, very small on some cars, joel941703-hash #451)
-        val size = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+        val size = (when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }) *
+            prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150) / 100f
         if (size != barSize) {
             barSize = size
             val dip = android.util.TypedValue.COMPLEX_UNIT_DIP
@@ -395,6 +500,28 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         card.visibility = android.view.View.VISIBLE
     }
     private var arrowScaleSet = -1f
+
+    /** The route timeline's data, from the main screen's route: traffic per stretch, event markers and progress,
+     *  as its route bar has them. Only with a route and the timeline switched on. */
+    private fun updateTimeline(e: NavEngine?, routing: Boolean) {
+        val v = timelineView ?: return
+        val r = if (routing && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) e?.route else null
+        if (r == null || e == null) { if (v.visibility != android.view.View.GONE) v.visibility = android.view.View.GONE; return }
+        val len = maxOf(1.0, r.len)
+        val bins = 120
+        val levels = IntArray(bins)
+        for (i in r.sev.indices) {
+            if (i + 1 >= r.cum.size) break
+            val b0 = ((r.cum[i] / len) * bins).toInt().coerceIn(0, bins - 1)
+            val b1 = ((r.cum[i + 1] / len) * bins).toInt().coerceIn(b0, bins - 1)
+            for (b in b0..b1) if (r.sev[i] > levels[b]) levels[b] = r.sev[i]
+        }
+        v.levels = levels
+        v.events = e.barEvents.map { ((it.off / len).coerceIn(0.0, 1.0).toFloat()) to it.kind }
+        v.frac = (e.barProgress / len).coerceIn(0.0, 1.0).toFloat()
+        if (v.visibility != android.view.View.VISIBLE) { v.visibility = android.view.View.VISIBLE; placeTimeline() }
+        v.invalidate()
+    }
 
     /** The driver's display arrow's size at [zoom], as a percentage of the car screen's Arrow size: the car's settings'
      *  size for each zoom (13 to 17), blended smoothly between them and held at the ends. */
@@ -437,8 +564,78 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { presentation?.dismiss() } catch (e: Throwable) { }
         try { display?.release() } catch (e: Throwable) { }
         try { owner.stop() } catch (e: Throwable) { }
-        map = null; presentation = null; display = null; cardView = null
+        map = null; presentation = null; display = null; cardView = null; timelineView = null; alertView = null; alertShown = null
     }
 }
 
-// Build trigger: verify fixed signing key from repository secrets.
+/**
+ * The route timeline on the driver's display: the main screen's route bar drawn with plain Views (the cluster has no
+ * Compose): the track coloured by traffic, the part already driven greyed out, a marker for where you are, and a dot
+ * for each event ahead (cameras, services, stops), coloured as the route bar colours them.
+ */
+class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx) {
+    var levels: IntArray = IntArray(0)
+    var events: List<Pair<Float, String>> = emptyList()
+    var frac: Float = 0f
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0 || h <= 0) return
+        val dens = resources.displayMetrics.density
+        val th = 7f * dens
+        val y0 = h - th - 4f * dens
+        // the dark track behind, then the coloured stretches clipped to its round ends
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = 0x73000000
+        canvas.drawRoundRect(0f, y0 - 1.5f, w, y0 + th + 1.5f, th, th, paint)
+        val clip = android.graphics.Path().apply {
+            addRoundRect(android.graphics.RectF(0f, y0, w, y0 + th), th / 2f, th / 2f, android.graphics.Path.Direction.CW)
+        }
+        canvas.save(); canvas.clipPath(clip)
+        val bins = levels.size
+        if (bins > 0) {
+            val bw = w / bins
+            for (b in 0 until bins) {
+                val done = (b + 1f) / bins <= frac
+                paint.color = when {
+                    done -> 0xFF8A8F99.toInt()
+                    levels[b] >= 2 -> 0xFFE5484D.toInt()
+                    levels[b] == 1 -> 0xFFF5A623.toInt()
+                    else -> 0xFF2F6BF6.toInt()
+                }
+                canvas.drawRect(b * bw, y0, b * bw + bw + 0.6f, y0 + th, paint)
+            }
+        } else {
+            paint.color = 0xFF2F6BF6.toInt(); canvas.drawRect(0f, y0, w, y0 + th, paint)
+        }
+        canvas.restore()
+        // event dots above the track, ones that would sit on top of each other left out, and the flag at the end
+        val dotR = 7f * dens
+        var lastX = -100f
+        for ((f, kind) in events.sortedBy { it.first }) {
+            val x = (f * w).coerceIn(dotR, w - dotR)
+            if (x - lastX < 22f * dens) continue
+            lastX = x
+            paint.color = 0xFFFFFFFF.toInt()
+            canvas.drawCircle(x, dotR + 1f, dotR, paint)
+            paint.color = when (kind) {
+                "camera", "avg" -> 0xFFB3261E.toInt()
+                "works", "incident" -> 0xFFE8890C.toInt()
+                "services" -> 0xFF4C8DFF.toInt()
+                "zone" -> 0xFF127A6C.toInt()
+                else -> 0xFF8E5CF0.toInt()
+            }
+            canvas.drawCircle(x, dotR + 1f, dotR * 0.55f, paint)
+        }
+        paint.color = 0xFFEA4335.toInt()
+        canvas.drawCircle(w - dotR, dotR + 1f, dotR * 0.7f, paint)
+        // where you are: a white-ringed marker on the track
+        val ax = (frac * w).coerceIn(6f * dens, w - 6f * dens)
+        paint.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(ax, y0 + th / 2f, 6f * dens, paint)
+        paint.color = 0xFF2F6BF6.toInt()
+        canvas.drawCircle(ax, y0 + th / 2f, 4f * dens, paint)
+    }
+}

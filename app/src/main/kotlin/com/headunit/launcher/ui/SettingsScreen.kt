@@ -1720,6 +1720,32 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // where the turn card sits on the driver's display, clear of the car's own pictures; 1% steps
             SSlider(L.t("Driver's display card"), prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100).toFloat(), 0f..100f, "%",
                 sub = L.t("Top to bottom"), steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, it) }
+            // the card's anchor place; one item per place, so picking the timeline's place swaps the two
+            SChoice(L.t("Driver's display card place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"), wrap = true) { pick ->
+                val old = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
+                if (prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false) &&
+                    pick == prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"))
+                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, old)
+                prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, pick)
+            }
+            SSlider(L.t("Driver's display card size"), prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150).toFloat(), 50f..150f, "%",
+                steps = 19, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, it) }
+            SToggle(prefs, L.t("Route timeline on the driver's display"), PreferenceKeys.CLUSTER_TIMELINE, false,
+                L.t("Traffic, cameras, services and stops, with your progress"))
+            if (prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) {
+                SChoice(L.t("Driver's display timeline place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                    prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"), wrap = true) { pick ->
+                    val old = prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
+                    if (pick == prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"))
+                        prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, old)
+                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, pick)
+                }
+            }
+            SToggle(prefs, L.t("Alerts on the driver's display"), PreferenceKeys.CLUSTER_ALERTS, false,
+                L.t("Speed, camera and hazard pop-ups, under the card"))
+            SToggle(prefs, L.t("Car model on the driver's display"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
+                L.t("Your car instead of the arrow, as on the main screen"))
             SToggle(prefs, L.t("Same look on the driver's display"), PreferenceKeys.CLUSTER_SAME_LOOK, true,
                 L.t("The main screen's map and colours, kept flat. Off gives Mapbox's plain driving map, lighter for the phone"))
             // (stored as "full"/"lite", not a boolean, so a switch of its own rather than SToggle)
@@ -1739,6 +1765,12 @@ private fun DriverDisplaySection(prefs: Prefs) {
             }
             SChoice(L.t("Driver's display zoom"), listOf("1" to L.t("Closer"), "0" to L.t("Normal"), "-1" to L.t("Further out"), "-2" to L.t("Furthest out")),
                 prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1).toString(), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_ZOOM, it.toInt()) }
+            // fine zoom on top of the choice above, in hundredths of a level, 5 at a time; applies straight away
+            SSlider(L.t("Driver's display fine zoom"), prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 100).toFloat(), -150f..100f, "",
+                sub = L.t("Hundredths of a zoom level, on top of the zoom above"), steps = 49, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, it) }
+            // the map's tilt on the driver's display; applies straight away
+            SSlider(L.t("Driver's display tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 60).toFloat(), 0f..60f, "°",
+                sub = L.t("0 is flat, 40 as it always was"), steps = 11, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
         }
     }
     if (cluster) SGroup(L.t("Driver's display arrow"), footer = L.t("Size at each map zoom, as a percentage of the car screen's Navigation arrow size: smaller far out, bigger close in, blended smoothly between zooms as the map moves. Applies straight away")) {
