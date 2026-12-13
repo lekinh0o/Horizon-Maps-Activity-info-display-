@@ -1297,18 +1297,18 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             Furniture.addModels(st)
             addS(st, GeoJsonSource.Builder("dl-signals-m").featureCollection(signalModels).build())
             // sized by the zoom so they stay easy to see (see Furniture.SIGNAL_SIZE)
-            addL(st, Furniture.layer("dl-sig-model", "dl-signals-m", Furniture.SIGNAL, 0.35, 14.0, sigSize()).inSlot(TOP))
-            addL(st, Furniture.layer("dl-sig-lens", "dl-signals-m", Furniture.SIGNAL_LENS, 1.0, 14.0, sigSize()).inSlot(TOP))
+            addL(st, Furniture.layer("dl-sig-model", "dl-signals-m", Furniture.SIGNAL, 0.35, minOf(14.0, detailMinZoom), sigSize()).inSlot(TOP))
+            addL(st, Furniture.layer("dl-sig-lens", "dl-signals-m", Furniture.SIGNAL_LENS, 1.0, minOf(14.0, detailMinZoom), sigSize()).inSlot(TOP))
             // the traffic lights round you that aren't on a route (or when there's no route): from the offline pack's list
             addS(st, GeoJsonSource.Builder("dl-signals-near").featureCollection(empty()).build())
-            addL(st, Furniture.layer("dl-sign-model", "dl-signals-near", Furniture.SIGNAL, 0.35, 14.0, sigSize()).inSlot(TOP))
-            addL(st, Furniture.layer("dl-sign-lens", "dl-signals-near", Furniture.SIGNAL_LENS, 1.0, 14.0, sigSize()).inSlot(TOP))
+            addL(st, Furniture.layer("dl-sign-model", "dl-signals-near", Furniture.SIGNAL, 0.35, minOf(14.0, detailMinZoom), sigSize()).inSlot(TOP))
+            addL(st, Furniture.layer("dl-sign-lens", "dl-signals-near", Furniture.SIGNAL_LENS, 1.0, minOf(14.0, detailMinZoom), sigSize()).inSlot(TOP))
             main0.postDelayed({ refreshLamps(true) }, 400L)
             // (the flat traffic light badges on your route stay at every zoom)
             furnZoom = -1.0
             applyNearLook()
             addS(st, GeoJsonSource.Builder("dl-cams-m").featureCollection(empty()).build())
-            addL(st, Furniture.layer("dl-cam-model", "dl-cams-m", Furniture.CAMERA, 0.5, 14.0, sigSize()).inSlot(TOP))
+            addL(st, Furniture.layer("dl-cam-model", "dl-cams-m", Furniture.CAMERA, 0.5, minOf(14.0, detailMinZoom), sigSize()).inSlot(TOP))
             // the average speed check cameras at each end of a zone on your route
             addS(st, GeoJsonSource.Builder("dl-avg-cams").featureCollection(FeatureCollection.fromFeatures(avgCamFeats())).build())
             addL(st, Furniture.layer("dl-avgcam-model", "dl-avg-cams", Furniture.CAMERA, 0.5, 13.0, sigSize()).inSlot(TOP))
@@ -2102,7 +2102,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         installPoiIcons(st)
         addL(st, LineLayer("dl-roadq", "dl-streets").sourceLayer("road").inSlot("bottom")
             .filter(Expression.fromRaw("[\"match\",[\"get\",\"class\"],[\"motorway\",\"motorway_link\",\"trunk\",\"trunk_link\",\"primary\",\"secondary\",\"tertiary\",\"street\",\"street_limited\",\"primary_link\",\"secondary_link\",\"tertiary_link\",\"service\"],true,false]"))
-            .lineColor("#808080").lineOpacity(0.01).lineWidth(1.0).lineEmissiveStrength(1.0).minZoom(15.0))
+            .lineColor("#808080").lineOpacity(0.01).lineWidth(1.0).lineEmissiveStrength(1.0).minZoom(detailMinZoom))
         // Mapbox's HD roads (the lanes it paints on motorways, where it has them): the middle line of every lane, for lining the lane
         // guidance up with the painted lanes. Drawn almost invisibly, close in only, so the map can be asked where they are
         try {
@@ -2263,7 +2263,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (roadsQuerying || !canQuery() || !st.styleLayerExists("dl-roadq")) return
         val now = android.os.SystemClock.uptimeMillis()
         if (now - roadsAt < 4000L) return
-        if ((try { mbMap.cameraState.zoom } catch (e: Throwable) { 0.0 }) < 15.0) return
+        if ((try { mbMap.cameraState.zoom } catch (e: Throwable) { 0.0 }) < detailMinZoom) return
         roadsAt = now; roadsQuerying = true
         query(RectF(0f, 0f, mapView.width.toFloat(), mapView.height.toFloat()), listOf("dl-roadq")) { feats ->
             roadsQuerying = false
@@ -2297,6 +2297,20 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     @Volatile private var lampsBusy = false
     private val lampExec = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "lamps").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
 
+    /** How far out the 3D street details show (the lamp posts and their light pools, the traffic-light and camera
+     *  models, and the road reading that places the lamps): zoom 15 as always on the main screens. The driver's
+     *  display asks for further out (its map sits around zoom 14.7-15.8, easing out at speed, so at 15 its lamps
+     *  never appeared while the main screen, at zoom 15.6-18.7, had them). */
+    var detailMinZoom = 15.0
+        private set
+
+    fun setDetailMinZoom(z: Double) {
+        val v = z.coerceIn(12.0, 15.0)
+        if (v == detailMinZoom) return
+        detailMinZoom = v; lampsCentre = null
+        main0.post { if (style != null) reinstall() }
+    }
+
     fun lampsEnabled(on: Boolean) {
         if (on == lampsOn) return
         lampsOn = on; lampsCentre = null
@@ -2319,10 +2333,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // at night, a soft warm pool of light on the road under each lamp (about 9 m across, growing with the map as you zoom)
         if (night) addL(st, CircleLayer("dl-lamp-pool", "dl-lamp-pools").inSlot(MID)
             .circleRadius(zoomed(2.0, 15 to 5.5, 22 to 5.5 * 128)).circleBlur(1.0).circleColor("#FFD9A0").circleOpacity(0.38)
-            .circlePitchAlignment(CirclePitchAlignment.MAP).circlePitchScale(CirclePitchScale.MAP).circleEmissiveStrength(1.0).minZoom(15.0))
+            .circlePitchAlignment(CirclePitchAlignment.MAP).circlePitchScale(CirclePitchScale.MAP).circleEmissiveStrength(1.0).minZoom(detailMinZoom))
         // the lamp post itself, and its lamp (lit up at night)
-        addL(st, Furniture.layer("dl-lamp-post", "dl-lamps", Furniture.LAMP, if (night) 0.3 else 0.0, 15.0, lampSize()).inSlot(MID))
-        addL(st, Furniture.layer("dl-lamp-light", "dl-lamps", Furniture.LAMP_LENS, if (night) 1.0 else 0.15, 15.0, lampSize()).inSlot(MID))
+        addL(st, Furniture.layer("dl-lamp-post", "dl-lamps", Furniture.LAMP, if (night) 0.3 else 0.0, detailMinZoom, lampSize()).inSlot(MID))
+        addL(st, Furniture.layer("dl-lamp-light", "dl-lamps", Furniture.LAMP_LENS, if (night) 1.0 else 0.15, detailMinZoom, lampSize()).inSlot(MID))
         lampStage = "waiting for the map"
         main0.postDelayed({ refreshLamps(true) }, 300L)
     }
@@ -2335,7 +2349,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val wantLights = signalsOn && st.styleSourceExists("dl-signals-near")
         if (!wantLamps && !wantLights) return
         val cam = try { mbMap.cameraState } catch (e: Throwable) { return }
-        if (cam.zoom < 14.0) { if (wantLamps) lampStage = "zoom in closer to see them"; return }
+        if (cam.zoom < detailMinZoom) { if (wantLamps) lampStage = "zoom in closer to see them"; return }
         val c = LL(cam.center.latitude(), cam.center.longitude())
         val now = android.os.SystemClock.uptimeMillis()
         val last = lampsCentre

@@ -185,7 +185,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster) item {
                             val cp = prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100)
                             SetStepper("st-clucard", L.t("Driver's display card"), if (cp == 0) L.t("Top") else if (cp == 100) L.t("Bottom") else "$cp%",
-                                { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp - 10).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp + 10).coerceAtMost(100)) })
+                                { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp - 1).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp + 1).coerceAtMost(100)) })
                         }
                         if (cluster) item { SetSwitch("st-clulook", L.t("Same look on the driver's display"), L.t("The main screen's map and colours, kept flat. Off gives Mapbox's plain driving map, lighter for the phone"),
                             prefs.b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) { prefs.put(PreferenceKeys.CLUSTER_SAME_LOOK, it) } }
@@ -204,6 +204,28 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster) item {
                             SetChoice("st-cluz", L.t("Driver's display zoom"), listOf("1" to L.t("Closer"), "0" to L.t("Normal"), "-1" to L.t("Further out"), "-2" to L.t("Furthest out")),
                                 prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1).toString()) { prefs.put(PreferenceKeys.CLUSTER_ZOOM, it.toInt()) }
+                        }
+                        // the driver's display arrow's size at each map zoom, as a percentage of the car screen's Arrow
+                        // size: smaller far out, bigger close in, blended smoothly between zooms as the map moves
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200)
+                            SetStepper("st-cluarr13", L.t("Driver's display arrow · zoom 13 or less"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200)
+                            SetStepper("st-cluarr14", L.t("Driver's display arrow · zoom 14"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200)
+                            SetStepper("st-cluarr15", L.t("Driver's display arrow · zoom 15"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200)
+                            SetStepper("st-cluarr16", L.t("Driver's display arrow · zoom 16"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200)
+                            SetStepper("st-cluarr17", L.t("Driver's display arrow · zoom 17 or more"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, (v + 5).coerceAtMost(200)) })
                         }
                         // how close the map zooms in for turns and junctions (also in the phone's Settings)
                         item {

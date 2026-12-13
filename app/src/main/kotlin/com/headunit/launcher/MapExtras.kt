@@ -78,7 +78,7 @@ internal object Furniture {
      */
     val SIGNAL_SIZE = arrayOf(14.0 to 24.0, 15.0 to 13.6, 16.0 to 7.7, 17.0 to 4.3, 18.0 to 3.2, 19.0 to 2.0, 20.0 to 1.4)
     /** Street lamps (about 7 m tall): the same idea, a little smaller as there are so many of them. */
-    val LAMP_SIZE = arrayOf(15.0 to 5.5, 16.0 to 3.8, 17.0 to 2.6, 18.0 to 1.7, 19.0 to 1.2, 20.0 to 1.0)
+    val LAMP_SIZE = arrayOf(14.0 to 9.7, 15.0 to 5.5, 16.0 to 3.8, 17.0 to 2.6, 18.0 to 1.7, 19.0 to 1.2, 20.0 to 1.0)
 
     /** A point for a model, turned to [bearing] (degrees clockwise from north). */
     fun point(lat: Double, lon: Double, bearing: Double): Feature {

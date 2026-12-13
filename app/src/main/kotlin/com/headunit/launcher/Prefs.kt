@@ -403,6 +403,13 @@ internal object PreferenceKeys {
     const val CLUSTER_LAMPS = "clusterlamps"
     /** With full detail on the driver's display: its own map extras (facades, 3D landmarks, paths, terrain, street furniture and clear view), on by default. */
     const val CLUSTER_EXTRAS = "clusterextras"
+    /** Driver's display arrow size at each map zoom, as a percentage of the car screen's Arrow size (smaller far out, bigger
+     *  close in; blended between zooms). Defaults 55/70/85/100/115 at zoom 13/14/15/16/17. */
+    const val CLUSTER_ARROW_Z13 = "clusterarrowz13"
+    const val CLUSTER_ARROW_Z14 = "clusterarrowz14"
+    const val CLUSTER_ARROW_Z15 = "clusterarrowz15"
+    const val CLUSTER_ARROW_Z16 = "clusterarrowz16"
+    const val CLUSTER_ARROW_Z17 = "clusterarrowz17"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */

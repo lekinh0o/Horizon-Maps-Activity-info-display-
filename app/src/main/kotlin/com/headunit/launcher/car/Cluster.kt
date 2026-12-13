@@ -125,6 +125,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 m.setView(false, prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
                 m.treesEnabled(prefs.b(PreferenceKeys.CLUSTER_TREES, true))
                 m.lampsEnabled(prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))
+                // the lamps (and the road reading that places them) only show from zoom 15, but this map sits around
+                // 14.7-15.8 and eases further out at speed, so they never appeared here while the main screen (zoom
+                // 15.6-18.7) had them: let this map show its 3D details from further out, with the main screen's spacing
+                if (prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) {
+                    m.setDetailMinZoom(13.5)
+                    m.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
+                }
                 // facades, 3D landmarks, paths, terrain, street furniture and clear view together; tap-to-select stays
                 // off, as on the car screen (nothing on the driver's display can be tapped)
                 m.setExtras(extras, extras, extras, extras, false, extras, extras)
@@ -137,7 +144,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             //  With full detail on, it takes the main screen's own detail preference instead)
             m.setMapDetail(if (clusterFull) prefs.mapDetail() else "lite")
             // (a new card: its colour, size, arrow and words all set afresh, or it stayed hidden until the words next changed)
-            arrowSet = -1; turnColSet = 0; barText = ""; barSize = 0f; barAt = 0L
+            arrowScaleSet = -1f; turnColSet = 0; barText = ""; barSize = 0f; barAt = 0L
             val root = FrameLayout(p.context)
             root.addView(m.mapView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             (m.beamView.parent as? android.view.ViewGroup)?.removeView(m.beamView)
@@ -304,9 +311,6 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             routeShown = route
             try { m.setRoute(route, emptyList()) } catch (x: Exception) { }
         }
-        // the arrow follows the car screen's Arrow size (it used to stay at the map's own, much bigger, size on the driver's display)
-        val arrowPct = prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180)
-        if (arrowPct != arrowSet) { arrowSet = arrowPct; try { m.setArrowScale(1.2f * arrowPct / 100f) } catch (x: Exception) { } }
         m.setMe(pos, bearing, 0)
         // further out than before (it was too close to be much use, GitHub), a little closer with a route for the next turn, easing out
         // at speed so there's more road ahead, and Closer / Further from the car's settings
@@ -318,6 +322,15 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val target = (if (route.isNotEmpty()) 15.1 else 14.7) - speedOut + user + turnIn
         // eased, so the speed part doesn't make the map breathe in and out
         zoomNow = if (zoomNow < 0) target else zoomNow + (target - zoomNow) * 0.05
+        // the arrow follows the car screen's Arrow size (it used to stay at the map's own, much bigger, size on the
+        // driver's display), scaled by the driver's display's own size for this zoom (the car's settings: smaller far
+        // out, bigger close in, blended between zooms), so it stays in proportion as the map eases in and out
+        val arrowPct = prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180)
+        val arrowScale = 1.2f * arrowPct / 100f * (clusterArrowBand(zoomNow) / 100.0).toFloat()
+        if (kotlin.math.abs(arrowScale - arrowScaleSet) > 0.005f) {
+            arrowScaleSet = arrowScale
+            try { m.setArrowScale(arrowScale) } catch (x: Exception) { }
+        }
         m.cameraSet(pos, bearing, 40.0, zoomNow, 0.35, 0.0)
         updateTripBar(e, route.isNotEmpty())
     }
@@ -381,7 +394,29 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         cardTrip?.text = tripText
         card.visibility = android.view.View.VISIBLE
     }
-    private var arrowSet = -1
+    private var arrowScaleSet = -1f
+
+    /** The driver's display arrow's size at [zoom], as a percentage of the car screen's Arrow size: the car's settings'
+     *  size for each zoom (13 to 17), blended smoothly between them and held at the ends. */
+    private fun clusterArrowBand(zoom: Double): Double {
+        val pts = listOf(
+            13.0 to prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200),
+            14.0 to prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200),
+            15.0 to prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200),
+            16.0 to prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200),
+            17.0 to prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200),
+        )
+        if (zoom <= pts.first().first) return pts.first().second.toDouble()
+        if (zoom >= pts.last().first) return pts.last().second.toDouble()
+        for (i in 1 until pts.size) {
+            val (z1, v1) = pts[i]
+            if (zoom <= z1) {
+                val (z0, v0) = pts[i - 1]
+                return v0 + (v1 - v0) * (zoom - z0) / (z1 - z0)
+            }
+        }
+        return pts.last().second.toDouble()
+    }
     private var turnColSet = 0
     private var zoomNow = -1.0
     private var lookSet = ""
