@@ -169,7 +169,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             styleSet = ""
             // the car model / arrow is applied in follow(), as its switch changes: applied only here, turning the
             // car model off left nothing in its place until a reconnect (the arrow never came back)
-            locatorApplied = null; pitchNow = -1.0; destShown = null; turnArrowShown = null
+            locatorApplied = null; pitchNow = -1.0; destShown = null; turnArrowShown = null; laneMarksShown = null; laneSignShown = null; routeShiftShown = null
             sunSet = null; clusterStoppedSince = 0L; clusterLastDrivingAt = 0L
             camBearing = Double.NaN; orbitBearing = Double.NaN; orbitAt = 0L; orbitReturn = false
             padNow = -1.0; sidePadNow = Double.NaN
@@ -686,6 +686,30 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             turnArrowShown = turnArrow
             try { m.setTurnArrow(turnArrow) } catch (x: Exception) { }
         }
+        // the lane guidance on a road with more than one lane, mirrored from the main screen's engine the
+        // same way: the lit lane strips, the arrows painted on the road, the overhead lane sign and the
+        // route line's move into the lane to use. The engine only ever drew these on the main map, so on
+        // a multi-lane road this display showed the plain route while the main screen lit the lane up.
+        // It follows the main screen's own switches (Settings > Turn card & lanes: on/off and the lit /
+        // close-up / sign style), so there is no second switch to keep in step; no lane data, no drawing.
+        val laneMarks = e?.clusterLaneMarks ?: emptyList()
+        if (laneMarks !== laneMarksShown && !(laneMarks.isEmpty() && laneMarksShown?.isEmpty() == true)) {
+            laneMarksShown = laneMarks
+            try {
+                m.setLaneBands(e?.clusterLaneBands ?: emptyList(), e?.clusterLaneDivs ?: emptyList())
+                m.setLanes(laneMarks)
+            } catch (x: Exception) { }
+        }
+        val laneSign = e?.clusterLaneSign
+        if (laneSign !== laneSignShown) {
+            laneSignShown = laneSign
+            try { m.setLaneSign(laneSign?.first, laneSign?.second ?: emptyList()) } catch (x: Exception) { }
+        }
+        val routeShift = e?.clusterRouteShift ?: emptyList()
+        if (routeShift !== routeShiftShown && !(routeShift.isEmpty() && routeShiftShown?.isEmpty() == true)) {
+            routeShiftShown = routeShift
+            try { m.setRouteShift(routeShift) } catch (x: Exception) { }
+        }
         // further out than before (it was too close to be much use, GitHub), a little closer with a route for the next turn, easing out
         // at speed so there's more road ahead, and Closer / Further from the car's settings
         val kmh = (e?.fix?.speed ?: 0.0) * 3.6
@@ -1053,6 +1077,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var sidePadNow = Double.NaN
     private var destShown: LL? = null
     private var turnArrowShown: List<LL>? = null
+    private var laneMarksShown: List<MapBinding.LaneMark>? = null
+    private var laneSignShown: Pair<LL, List<Pair<List<Pair<String, Boolean>>, Boolean>>>? = null
+    private var routeShiftShown: List<LL>? = null
     private var turnColSet = 0
     private var zoomNow = -1.0
     private var lookSet = ""

@@ -4193,7 +4193,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         placed = null; placedSig = 0; avgAlerted.clear(); hzAlerted.clear(); zoneAlerted.clear(); stopsEditor = false
         jamSig = 0; map.showJams(emptyList())
         sharpFor = null; sharpBends = emptyList(); map.setBends(emptyList())
-        map.setRoute(emptyList(), emptyList()); map.setDest(null); map.setTurnPulse(false); laneKey = null; map.setLanes(emptyList()); map.setLaneSign(null, emptyList()); laneSignFor = -1.0; map.setRouteShift(emptyList()); laneLatAt = null; laneShiftEnd = 0.0
+        map.setRoute(emptyList(), emptyList()); map.setDest(null); map.setTurnPulse(false); laneKey = null; map.setLanes(emptyList()); clusterLaneMarks = emptyList(); clusterLaneBands = emptyList(); clusterLaneDivs = emptyList(); map.setLaneSign(null, emptyList()); clusterLaneSign = null; laneSignFor = -1.0; map.setRouteShift(emptyList()); clusterRouteShift = emptyList(); laneLatAt = null; laneShiftEnd = 0.0
         map.highlightDestination(null)
         stopSim()
         tts?.stop(); try { clearVia() } catch (e: Exception) { }
@@ -8307,6 +8307,20 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     @Volatile var clusterTurnArrow: List<LL> = emptyList()
         private set
 
+    /** The lane guidance as drawn on the main screen's map, for the driver's display to mirror: the arrows
+     *  painted on the road, the lane strips and dividers, the overhead lane sign (its place and lanes, or
+     *  null) and the route line's move into the lane to use. Empty/null: none, as on the main screen. */
+    @Volatile var clusterLaneMarks: List<MapBinding.LaneMark> = emptyList()
+        private set
+    @Volatile var clusterLaneBands: List<MapBinding.LaneBand> = emptyList()
+        private set
+    @Volatile var clusterLaneDivs: List<MapBinding.LaneEdge> = emptyList()
+        private set
+    @Volatile var clusterLaneSign: Pair<LL, List<Pair<List<Pair<String, Boolean>>, Boolean>>>? = null
+        private set
+    @Volatile var clusterRouteShift: List<LL> = emptyList()
+        private set
+
     /** Draws a white arrow on the route through the next junction once it's within ~700 m (not for "carry straight on"). */
     // ---- slip roads: where the route leaves the main road for a slip road that ends at the next turn ----
     private var splitFor = -1.0
@@ -9802,11 +9816,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // how lanes show on the map (Settings > Turn card & lanes): the close-up picture is drawn by the screen itself, so nothing
         // goes on the map for it
         val style = prefs.s(PreferenceKeys.LANE_MAP_STYLE, "lit")
-        if (style != laneStyleSeen) { laneStyleSeen = style; laneKey = null; map.setLaneSign(null, emptyList()); laneSignFor = -1.0 }
+        if (style != laneStyleSeen) { laneStyleSeen = style; laneKey = null; map.setLaneSign(null, emptyList()); clusterLaneSign = null; laneSignFor = -1.0 }
         val key = if (sec != null && d < (if (laneFast) 1300.0 else 400.0) && prefs.b(PreferenceKeys.LANEMAP, true) && style != "closeup") Pair(cur.off, sec) else null
         // the route line stays in its lane until you're past the end of its ease back after the junction (clearing it as soon as
         // the lane guidance ended made the line just ahead of you jump sideways)
-        if (laneShiftEnd > 0.0 && key == null && curProgress >= laneShiftEnd) { map.setRouteShift(emptyList()); laneLatAt = null; laneShiftEnd = 0.0; turnArrowKey = -2 }
+        if (laneShiftEnd > 0.0 && key == null && curProgress >= laneShiftEnd) { map.setRouteShift(emptyList()); clusterRouteShift = emptyList(); laneLatAt = null; laneShiftEnd = 0.0; turnArrowKey = -2 }
         // where Mapbox has HD roads (the lanes it paints on motorways), the real lanes are read off the map just before the junction,
         // so the lanes drawn and the route line sit exactly on the painted ones (asked every 3 s until found, up to 8 times)
         if (key != null && hdLanesFor != cur.off) {
@@ -9837,7 +9851,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
         }
         // the lane sign goes once you're up to it
-        if (laneSignFor >= 0.0 && curProgress > laneSignFor - 15.0) { map.setLaneSign(null, emptyList()); laneSignFor = -1.0 }
+        if (laneSignFor >= 0.0 && curProgress > laneSignFor - 15.0) { map.setLaneSign(null, emptyList()); clusterLaneSign = null; laneSignFor = -1.0 }
         if (key == laneKey) {
             // lanes drawn without the junction's road (the map hadn't shown it yet): look again, cheaply, and redraw only once it's
             // there (redrawing on every update restarted the lane blink and resent the lanes to the map each second)
@@ -9848,9 +9862,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
         laneKey = key
         if (key == null || sec == null) {
-            map.setLaneSign(null, emptyList()); laneSignFor = -1.0
-            map.setLanes(emptyList())
-            if (laneShiftEnd <= 0.0 || curProgress >= laneShiftEnd) { map.setRouteShift(emptyList()); laneLatAt = null; laneShiftEnd = 0.0 }
+            map.setLaneSign(null, emptyList()); clusterLaneSign = null; laneSignFor = -1.0
+            map.setLanes(emptyList()); clusterLaneMarks = emptyList(); clusterLaneBands = emptyList(); clusterLaneDivs = emptyList()
+            if (laneShiftEnd <= 0.0 || curProgress >= laneShiftEnd) { map.setRouteShift(emptyList()); clusterRouteShift = emptyList(); laneLatAt = null; laneShiftEnd = 0.0 }
             return
         }
         val n = sec.lanes.size
@@ -9900,12 +9914,14 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val prof = if (hdLanesFor == cur.off && hdProfileFor == cur.off) hdProfile.filter { it.second.size == n } else emptyList()
         val lined = prof.isNotEmpty()
         if (!lined && style == "sign" && curProgress < cur.off - 15.0) {
-            map.setLaneSign(pointAt(r, max(0.0, cur.off - 10.0)).first, sec.lanes.mapIndexed { i, lane ->
+            val signAt = pointAt(r, max(0.0, cur.off - 10.0)).first
+            val signLanes = sec.lanes.mapIndexed { i, lane ->
                 val active = i in activeIdx
                 lane.dirs.map { dir -> dir to (active && (if (anyFollow) dir == lane.follow else laneHit(dir, cur.maneuver))) } to active
-            })
+            }
+            map.setLaneSign(signAt, signLanes); clusterLaneSign = signAt to signLanes
             laneSignFor = cur.off
-        } else { map.setLaneSign(null, emptyList()); laneSignFor = -1.0 }
+        } else { map.setLaneSign(null, emptyList()); clusterLaneSign = null; laneSignFor = -1.0 }
         // each lane's middle at [o] metres along the route: from the real lanes (in between the places they were read, and held
         // at the first / last beyond them), else the standard layout
         fun mids(o: Double): DoubleArray {
@@ -9992,7 +10008,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 bands += MapBinding.LaneBand(l + rt.asReversed(), true, 0.5 + 0.5 * min(1.0, k / 3.0))
             }
         }
-        map.setLaneBands(bands, divs)
+        map.setLaneBands(bands, divs); clusterLaneBands = bands; clusterLaneDivs = divs
         // the route line moved into the lane you need (when the lanes are lined up with the road). One sideways offset along the
         // route, used for both the route line and the turn arrow so they always meet with no step: it eases across (over up to
         // 60 m), stays in the middle of the lit-up lanes right up to the junction, then eases back onto the road's line over the first
@@ -10031,8 +10047,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 }
             }
         }
-        map.setRouteShift(shift)
-        map.setLanes(marks)
+        map.setRouteShift(shift); clusterRouteShift = shift
+        map.setLanes(marks); clusterLaneMarks = marks
         // The map's roads are only known close in (they're read off the screen), so 400 m out the junction's road often isn't there
         // yet, and the lanes fell back to just your lane, with the route line left where it was, for that whole junction ("sometimes
         // the route line moves over and sometimes it doesn't"). Until the road is found, the lanes are worked out again on the next

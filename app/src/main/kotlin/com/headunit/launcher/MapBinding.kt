@@ -3457,6 +3457,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         placeLocator()
         // the rain radar, if it's on, goes back under the route
         pushRadar()
+        // the lane guidance goes back on the new style (its sources start empty above)
+        if (laneMarksShown.isNotEmpty()) setLanes(laneMarksShown)
+        if (laneBandsShown.isNotEmpty() || laneDivsShown.isNotEmpty()) setLaneBands(laneBandsShown, laneDivsShown)
     }
 
     /** Just the 3D buildings setting, keeping the map as it is otherwise. */
@@ -4649,8 +4652,15 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     class LaneBand(val ring: List<LL>, val on: Boolean, val a: Double = 1.0)
     class LaneEdge(val pts: List<LL>, val solid: Boolean)
 
+    // the lane guidance last drawn, kept so a style reload (day to night, a colour change) puts it back:
+    // the sign already came back that way, the strips and arrows were dropped until the next junction
+    @Volatile private var laneBandsShown: List<LaneBand> = emptyList()
+    @Volatile private var laneDivsShown: List<LaneEdge> = emptyList()
+    @Volatile private var laneMarksShown: List<LaneMark> = emptyList()
+
     /** Draws the lane strips and dividers (empty lists clear them). */
     fun setLaneBands(bands: List<LaneBand>, divs: List<LaneEdge>) {
+        laneBandsShown = bands; laneDivsShown = divs
         main0.post {
             val st = style ?: return@post
             try {
@@ -4672,6 +4682,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     fun setLanes(marks: List<LaneMark>) {
+        laneMarksShown = marks
         if (marks.isEmpty()) setLaneBands(emptyList(), emptyList())
         main0.post {
             val st = style ?: return@post
