@@ -1795,6 +1795,20 @@ private fun DriverDisplaySection(prefs: Prefs) {
         }
     }
     if (!cluster) return
+    // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
+    // petrol starts off because the map already draws its own petrol-station icons there
+    SGroup(L.t("Places"), footer = L.t("From OpenStreetMap, along the route; applies straight away.")) {
+        SToggle(prefs, L.t("Show places"), PreferenceKeys.CLUSTER_POI, true,
+            L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"))
+        if (prefs.b(PreferenceKeys.CLUSTER_POI, true)) {
+            SToggle(prefs, L.t("Fuel stations"), PreferenceKeys.CLUSTER_POI_FUEL, false,
+                L.t("The map already shows its own petrol icons; this adds OpenStreetMap's"))
+            SToggle(prefs, L.t("Fast food"), PreferenceKeys.CLUSTER_POI_FASTFOOD, true)
+            SToggle(prefs, L.t("Bakeries"), PreferenceKeys.CLUSTER_POI_BAKERY, true)
+            SToggle(prefs, L.t("Convenience stores"), PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)
+            SToggle(prefs, L.t("Shopping centres"), PreferenceKeys.CLUSTER_POI_MALL, true)
+        }
+    }
     // the lowest the car can sit depends on the tilt (the framing clamp in Cluster.follow): past this the
     // slider would move without the car moving, so the range stops where the car stops
     val carPitch = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)

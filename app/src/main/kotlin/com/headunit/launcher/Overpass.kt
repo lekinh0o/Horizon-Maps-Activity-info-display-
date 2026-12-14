@@ -606,6 +606,11 @@ object Overpass {
         "fuel_lpg" -> "[\"amenity\"=\"fuel\"][\"fuel:lpg\"=\"yes\"]"
         "charging" -> "[\"amenity\"=\"charging_station\"]"
         "food" -> "[\"amenity\"~\"^(restaurant|fast_food)$\"]"
+        // the driver's display places layer (generic icons by kind, no brands yet)
+        "fastfood" -> "[\"amenity\"=\"fast_food\"]"
+        "bakery" -> "[\"shop\"=\"bakery\"]"
+        "convenience" -> "[\"shop\"=\"convenience\"]"
+        "mall" -> "[\"shop\"~\"^(mall|department_store)$\"]"
         "coffee" -> "[\"amenity\"=\"cafe\"]"
         "toilets" -> "[\"amenity\"=\"toilets\"]"
         "services" -> "[\"highway\"~\"^(services|rest_area)$\"]"
@@ -616,7 +621,8 @@ object Overpass {
 
     fun kindLabel(kind: String): String = when (kind) {
         "fuel" -> "Fuel station"; "fuel_e85" -> "E85 station"; "fuel_lpg" -> "LPG station"; "charging" -> "Charging point"; "food" -> "Food"; "coffee" -> "Coffee"
-        "toilets" -> "Toilets"; "services", "services_mw" -> "Services"; "lorrypark" -> "Lorry park"; else -> "Car park"
+        "toilets" -> "Toilets"; "services", "services_mw" -> "Services"; "lorrypark" -> "Lorry park"
+        "fastfood" -> "Fast food"; "bakery" -> "Bakery"; "convenience" -> "Convenience store"; "mall" -> "Shopping centre"; else -> "Car park"
     }
 
     /** kind: "fuel", "charging", "parking", "food", "coffee", "toilets" or "services". */
@@ -633,6 +639,41 @@ object Overpass {
         val parts = filtersOf(kind).joinToString("") { f -> "node(around:$radius,$poly)$f;way(around:$radius,$poly)$f;" }
         val q = "[out:json][timeout:25];($parts);out center tags 150;"
         return parseNearby(run(q, 6000, 15000, 2), kind, line.first())
+    }
+
+    /**
+     * Places for the driver's display layer, all the kinds asked for in one query: within [radius]
+     * metres of the route line ahead, or around [centre] when there is no line. Returns each place's
+     * position, kind ("fuel", "fastfood", "bakery", "convenience", "mall") and name (empty when
+     * unmapped). Blocking, like [nearbyAlong]; throws when every server fails, so the caller can
+     * keep what it already shows and try again much later.
+     */
+    fun clusterPois(kinds: List<String>, line: List<LL>, centre: LL, radius: Int): List<Triple<LL, String, String>> {
+        if (kinds.isEmpty()) return emptyList()
+        val around = if (line.size >= 2)
+            "around:$radius," + line.joinToString(",") { String.format(java.util.Locale.US, "%.5f,%.5f", it.lat, it.lon) }
+        else "around:$radius,${centre.lat},${centre.lon}"
+        val parts = kinds.joinToString("") { kind -> "node($around)${oneFilter(kind)};way($around)${oneFilter(kind)};" }
+        val els = run("[out:json][timeout:25];($parts);out center tags 200;", 6000, 15000, 2)
+        val out = ArrayList<Triple<LL, String, String>>()
+        for (i in 0 until els.length()) {
+            val e = els.getJSONObject(i)
+            val tags = e.optJSONObject("tags") ?: continue
+            val kind = when {
+                tags.optString("amenity") == "fuel" -> "fuel"
+                tags.optString("amenity") == "fast_food" -> "fastfood"
+                tags.optString("shop") == "bakery" -> "bakery"
+                tags.optString("shop") == "convenience" -> "convenience"
+                tags.optString("shop") == "mall" || tags.optString("shop") == "department_store" -> "mall"
+                else -> continue
+            }
+            if (kind !in kinds) continue
+            val pos = if (e.has("lat")) LL(e.getDouble("lat"), e.getDouble("lon"))
+            else e.optJSONObject("center")?.let { LL(it.getDouble("lat"), it.getDouble("lon")) } ?: continue
+            val name = tags.optString("name").ifBlank { tags.optString("brand") }.ifBlank { tags.optString("operator") }
+            out += Triple(pos, kind, name)
+        }
+        return out
     }
 
     /** A car park's price from OpenStreetMap's charge tag ("1.80 GBP/hour", "£1.80/hour"...) as "£1.80/hr"; null when it can't be read. */

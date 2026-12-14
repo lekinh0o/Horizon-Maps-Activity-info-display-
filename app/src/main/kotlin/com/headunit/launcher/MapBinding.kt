@@ -2175,8 +2175,62 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addImg(st, "dl-poi-park", poiBitmap(0xFF2F6FBF.toInt(), 2))
     }
 
+    // ---- places on the driver's display (its own OpenStreetMap layer, generic icons by kind) ----
+    // Only the cluster asks for these (setClusterPois), so the layer is only made there; the main
+    // screen's map never gets it. The places are kept here so a style reload (day to night, a
+    // colours change) puts them back without asking the network again.
+    @Volatile private var clusterPois: List<Triple<LL, String, String>> = emptyList()
+    @Volatile private var clusterPoisWanted = false
+
+    /** The driver's display places now: position, kind and name each (empty clears them). */
+    fun setClusterPois(list: List<Triple<LL, String, String>>) {
+        clusterPoisWanted = true
+        main0.post {
+            if (list == clusterPois) return@post
+            clusterPois = list
+            val st = style
+            if (st != null && !st.styleLayerExists("dl-cpoi-l")) installClusterPois(st)
+            pushClusterPois()
+        }
+    }
+
+    private fun pushClusterPois() {
+        val s = src("dl-cpoi") ?: return
+        try {
+            s.featureCollection(FeatureCollection.fromFeatures(clusterPois.map { (p, kind, name) ->
+                Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).also {
+                    it.addStringProperty("kind", kind); it.addStringProperty("name", name)
+                }
+            }))
+        } catch (e: Throwable) { }
+    }
+
+    private fun installClusterPois(st: Style) {
+        try {
+            addImg(st, "dl-cpoi-fuel", poiBitmap(0xFFE0582B.toInt(), 0))
+            addImg(st, "dl-cpoi-fastfood", poiBitmap(0xFFC62F3B.toInt(), 3))
+            addImg(st, "dl-cpoi-bakery", poiBitmap(0xFFB7791F.toInt(), 4))
+            addImg(st, "dl-cpoi-convenience", poiBitmap(0xFF0E7C86.toInt(), 5))
+            addImg(st, "dl-cpoi-mall", poiBitmap(0xFF7A4FA3.toInt(), 6))
+            addS(st, GeoJsonSource.Builder("dl-cpoi").featureCollection(empty()).build())
+            val icon = Expression.fromRaw("[\"match\",[\"get\",\"kind\"],\"fuel\",\"dl-cpoi-fuel\",\"fastfood\",\"dl-cpoi-fastfood\",\"bakery\",\"dl-cpoi-bakery\",\"convenience\",\"dl-cpoi-convenience\",\"dl-cpoi-mall\"]")
+            // the name only close in, as the map's own place icons do; icons keep clear of each other,
+            // and nothing shows further out than the cluster's usual zoom, so a town view stays clean
+            val text = Expression.fromRaw("[\"step\",[\"zoom\"],\"\",15.5,[\"get\",\"name\"]]")
+            addL(st, SymbolLayer("dl-cpoi-l", "dl-cpoi").inSlot(TOP)
+                .iconImage(icon).iconAllowOverlap(false).iconIgnorePlacement(false).iconPitchAlignment(IconPitchAlignment.VIEWPORT)
+                .iconEmissiveStrength(1.0).iconAnchor(IconAnchor.CENTER)
+                .iconSize(sized("dl-cpoi-l") { signSize("dl-cpoi-fuel", SIGN_POI, routeMin = false) })
+                .textField(text).textFont(listOf("DIN Pro Medium", "Arial Unicode MS Regular")).textSize(12.0).textColor("#FFFFFF").textHaloColor("rgba(0,0,0,0.7)").textHaloWidth(1.4).textEmissiveStrength(1.0)
+                .textAnchor(TextAnchor.TOP).textOffset(listOf(0.0, 1.3)).textOptional(true).textMaxWidth(8.0)
+                .minZoom(14.5))
+            pushClusterPois()
+        } catch (e: Throwable) { android.util.Log.w("MapBinding", "cluster places", e) }
+    }
+
     /**
-     * A round icon in [col] with a white edge: 0 a petrol pump, 1 a lightning bolt (a charger), 2 a "P" (parking). In the Horizon
+     * A round icon in [col] with a white edge: 0 a petrol pump, 1 a lightning bolt (a charger), 2 a "P" (parking),
+     * 3 a burger, 4 a loaf, 5 a shop front, 6 a shopping bag (the driver's display places). In the Horizon
      * theme, as Mapbox's demo: a rounded square in the colour standing on a small dot that marks the spot (anchored at its bottom).
      */
     private fun poiBitmap(col: Int, kind: Int): Bitmap {
@@ -2206,6 +2260,31 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                     Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = 3f; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND })
             }
             1 -> c.drawPath(Path().apply { moveTo(40f, 15f); lineTo(23f, 40f); lineTo(34f, 40f); lineTo(30f, 57f); lineTo(49f, 31f); lineTo(38f, 31f); close() }, w)
+            3 -> {
+                // a burger: top bun, filling and bottom bun
+                c.drawArc(RectF(20f, 22f, 52f, 46f), 180f, 180f, true, w)
+                c.drawRoundRect(RectF(19f, 39f, 53f, 45f), 3f, 3f, w)
+                c.drawRoundRect(RectF(21f, 47f, 51f, 54f), 3f, 3f, w)
+            }
+            4 -> {
+                // a loaf, with the cuts across its top
+                c.drawRoundRect(RectF(17f, 29f, 55f, 51f), 11f, 11f, w)
+                val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = 3.5f; strokeCap = Paint.Cap.ROUND }
+                c.drawLine(27f, 35f, 32f, 43f, cut); c.drawLine(35f, 34f, 40f, 42f, cut); c.drawLine(43f, 35f, 48f, 43f, cut)
+            }
+            5 -> {
+                // a shop front: awning over the door
+                c.drawRect(RectF(19f, 23f, 53f, 31f), w)
+                for (x in listOf(24.5f, 36f, 47.5f)) c.drawCircle(x, 31f, 5.5f, w)
+                c.drawRect(RectF(23f, 35f, 49f, 55f), w)
+                c.drawRect(RectF(32f, 42f, 40f, 55f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col })
+            }
+            6 -> {
+                // a shopping bag with its handle
+                c.drawPath(Path().apply { moveTo(24f, 29f); lineTo(48f, 29f); lineTo(51f, 55f); lineTo(21f, 55f); close() }, w)
+                c.drawArc(RectF(29f, 19f, 43f, 37f), 180f, 180f, false,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = 3.5f; strokeCap = Paint.Cap.ROUND })
+            }
             else -> {
                 val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 40f; typeface = android.graphics.Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
                 c.drawText("P", cx, cx + 14f, tp)
@@ -3199,6 +3278,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // street lamps (3D models, see StreetLamps below); and the road data used for lamps and road snapping
         installLamps(st)
         installRoadData(st)
+        // the driver's display places, only where they were asked for (never on the main screen)
+        if (clusterPoisWanted) installClusterPois(st)
         installHills(st)
         // (the route line was just made with the colour wanted now)
         appliedRouteCol = customRouteCol(); customApplied = emptySet(); applyCustom()

@@ -496,6 +496,15 @@ internal object PreferenceKeys {
     const val CLUSTER_CARD_ALPHA = "clustercardalpha"
     const val CLUSTER_TIMELINE_ALPHA = "clustertimelinealpha"
     const val CLUSTER_MINI_ALPHA = "clusterminialpha"
+    /** Places on the driver's display map (its own OpenStreetMap layer, generic icons by kind):
+     *  the master switch and one switch per kind. Fuel starts off: the map already draws its own
+     *  petrol-station icons there, so this layer would only double them until asked. */
+    const val CLUSTER_POI = "clusterpoi"
+    const val CLUSTER_POI_FUEL = "clusterpoifuel"
+    const val CLUSTER_POI_FASTFOOD = "clusterpoifastfood"
+    const val CLUSTER_POI_BAKERY = "clusterpoibakery"
+    const val CLUSTER_POI_CONVENIENCE = "clusterpoiconvenience"
+    const val CLUSTER_POI_MALL = "clusterpoimall"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */

@@ -2,7 +2,7 @@ package com.headunit.launcher
 
 /**
  * The driver's display menus (phone Settings, the car screen's Settings card and Android Auto's own list),
- * grouped as Map / Car and arrow / Turn card / Route / Alerts. Portuguese only for now; other
+ * grouped as Map / Places / Car and arrow / Turn card / Route / Alerts. Portuguese only for now; other
  * languages keep the English fallback until they are translated.
  */
 internal object I18nDriverDisplay {
@@ -126,7 +126,23 @@ internal object I18nDriverDisplay {
         "How see-through its background is; the writing stays solid",
         "How see-through the turn card background is on the driver's display",
         "How see-through the route timeline background is on the driver's display",
-        "How see-through the route mini map background is on the driver's display"
+        "How see-through the route mini map background is on the driver's display",
+        "Places",
+        "From OpenStreetMap, along the route; applies straight away.",
+        "Show places",
+        "Petrol, fast food, bakeries, convenience stores and shopping centres",
+        "Fuel stations",
+        "The map already shows its own petrol icons; this adds OpenStreetMap's",
+        "Fast food",
+        "Bakeries",
+        "Convenience stores",
+        "Shopping centres",
+        "Places from OpenStreetMap on the driver's display map",
+        "Petrol stations from OpenStreetMap on the driver's display",
+        "Fast food places on the driver's display",
+        "Bakeries on the driver's display",
+        "Convenience stores on the driver's display",
+        "Shopping centres on the driver's display"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -250,7 +266,23 @@ internal object I18nDriverDisplay {
         "Quão transparente fica o fundo; a escrita fica sólida",
         "Quão transparente fica o fundo do cartão de manobra no ecrã do condutor",
         "Quão transparente fica o fundo da linha do percurso no ecrã do condutor",
-        "Quão transparente fica o fundo do mini mapa do percurso no ecrã do condutor"
+        "Quão transparente fica o fundo do mini mapa do percurso no ecrã do condutor",
+        "Locais",
+        "Do OpenStreetMap, ao longo do percurso; aplica-se já.",
+        "Mostrar locais",
+        "Combustível, fast food, padarias, lojas de conveniência e centros comerciais",
+        "Postos de combustível",
+        "O mapa já mostra os seus ícones de posto; isto junta os do OpenStreetMap",
+        "Fast food",
+        "Padarias",
+        "Lojas de conveniência",
+        "Centros comerciais",
+        "Locais do OpenStreetMap no mapa do ecrã do condutor",
+        "Postos de combustível do OpenStreetMap no ecrã do condutor",
+        "Locais de fast food no ecrã do condutor",
+        "Padarias no ecrã do condutor",
+        "Lojas de conveniência no ecrã do condutor",
+        "Centros comerciais no ecrã do condutor"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -372,7 +404,23 @@ internal object I18nDriverDisplay {
         "Quão transparente fica o fundo; o texto fica sólido",
         "Quão transparente fica o fundo do cartão de manobra na tela do motorista",
         "Quão transparente fica o fundo da linha do trajeto na tela do motorista",
-        "Quão transparente fica o fundo do mini mapa do trajeto na tela do motorista"
+        "Quão transparente fica o fundo do mini mapa do trajeto na tela do motorista",
+        "Locais",
+        "Do OpenStreetMap, ao longo do trajeto; vale na hora.",
+        "Mostrar locais",
+        "Postos, fast food, padarias, lojas de conveniência e shoppings",
+        "Postos de gasolina",
+        "O mapa já mostra os ícones de posto dele; isto junta os do OpenStreetMap",
+        "Fast food",
+        "Padarias",
+        "Lojas de conveniência",
+        "Shoppings",
+        "Locais do OpenStreetMap no mapa da tela do motorista",
+        "Postos de gasolina do OpenStreetMap na tela do motorista",
+        "Locais de fast food na tela do motorista",
+        "Padarias na tela do motorista",
+        "Lojas de conveniência na tela do motorista",
+        "Shoppings na tela do motorista"
     ),
     )
 

@@ -23,8 +23,10 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.headunit.launcher.CarDiag
+import com.headunit.launcher.Geo
 import com.headunit.launcher.LL
 import com.headunit.launcher.MapBinding
+import com.headunit.launcher.Overpass
 import com.headunit.launcher.MapboxRest
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
@@ -77,6 +79,15 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var width = 1
     private var height = 1
     private var routeShown: List<LL>? = null
+    // places layer bookkeeping (see updatePois): when it last checked, fetched and tried, where
+    // the shown places were fetched for, and which kinds they were fetched with
+    private var poiCheckAt = 0L
+    private var poiFetchAt = 0L
+    private var poiTryAt = 0L
+    private var poiCentre: LL? = null
+    private var poiKey = ""
+    private var poiShown = false
+    @Volatile private var poiBusy = false
     private var dark: Boolean? = null
     private var running = false
     /** The map needs a lifecycle to attach to (there's no activity on the driver's display): without it, it crashed the app. */
@@ -713,6 +724,65 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         m.cameraSet(pos, bearing, pitchNow, zoomNow, pad, sidePad)
         updateAlert(e)
         updateTripBar(e, route.isNotEmpty())
+        updatePois(m, pos, route)
+    }
+
+    /**
+     * Places on this display (petrol, fast food, bakeries, convenience stores, shopping centres):
+     * generic icons from OpenStreetMap, fetched in the background about every 2 km (or after five
+     * minutes once half a kilometre on), in a 500 m corridor along the route ahead or a 2.5 km
+     * circle without one, at most 40 nearest. Checked once a second from follow(); the network
+     * itself is never touched there. No network, or a busy server: what is shown stays, and the
+     * next try is minutes away, not seconds. Switched off (or every kind off) clears them at once.
+     */
+    private fun updatePois(m: MapBinding, pos: LL, route: List<LL>) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - poiCheckAt < 1000L) return
+        poiCheckAt = now
+        val kinds = if (!prefs.b(PreferenceKeys.CLUSTER_POI, true)) emptyList() else listOfNotNull(
+            if (prefs.b(PreferenceKeys.CLUSTER_POI_FUEL, false)) "fuel" else null,
+            if (prefs.b(PreferenceKeys.CLUSTER_POI_FASTFOOD, true)) "fastfood" else null,
+            if (prefs.b(PreferenceKeys.CLUSTER_POI_BAKERY, true)) "bakery" else null,
+            if (prefs.b(PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)) "convenience" else null,
+            if (prefs.b(PreferenceKeys.CLUSTER_POI_MALL, true)) "mall" else null)
+        val key = kinds.joinToString(",")
+        if (kinds.isEmpty()) {
+            if (poiShown) { poiShown = false; m.setClusterPois(emptyList()) }
+            poiKey = key
+            return
+        }
+        val moved = poiCentre?.let { Geo.dist(it, pos) } ?: Double.MAX_VALUE
+        // long gone from where these were fetched and nothing newer since (no network for a
+        // while): let them go rather than show another town's places
+        if (poiShown && moved > 10_000.0 && now - poiFetchAt > 600_000L) {
+            poiShown = false; m.setClusterPois(emptyList())
+        }
+        val due = key != poiKey || moved >= 2_000.0 || (now - poiFetchAt >= 300_000L && moved >= 500.0)
+        if (!due || poiBusy) return
+        // a failed try waits two minutes (a kinds change in the menu tries straight away)
+        if (key == poiKey && now - poiTryAt < 120_000L) return
+        poiBusy = true; poiTryAt = now; poiKey = key
+        // the route ahead, sampled: the whole polyline would make the query enormous
+        val near = route.filter { Geo.dist(pos, it) <= 6_000.0 }
+        val step = maxOf(1, (near.size + 29) / 30)
+        val line = near.filterIndexed { i, _ -> i % step == 0 }
+        val radius = if (line.size >= 2) 500 else 2_500
+        Thread({
+            try {
+                val found = Overpass.clusterPois(kinds, line, pos, radius)
+                    .distinctBy { it.second + "|" + Math.round(it.first.lat * 1e4) + "|" + Math.round(it.first.lon * 1e4) }
+                    .sortedBy { Geo.dist(pos, it.first) }
+                    .take(40)
+                main.post {
+                    poiCentre = pos; poiFetchAt = android.os.SystemClock.uptimeMillis(); poiShown = true
+                    m.setClusterPois(found)
+                }
+            } catch (e: Exception) {
+                // silent: the map carries on with what it has (or nothing), next try in two minutes
+            } finally {
+                poiBusy = false
+            }
+        }, "cluster-pois").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 
     /** The main screen's alert pop-up, mirrored on the driver's display when switched on (the car's settings). The
