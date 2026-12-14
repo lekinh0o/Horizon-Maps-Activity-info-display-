@@ -1057,7 +1057,7 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
             if (q.lat < minLat) minLat = q.lat; if (q.lat > maxLat) maxLat = q.lat
             if (q.lon < minLon) minLon = q.lon; if (q.lon > maxLon) maxLon = q.lon
         }
-        val squeeze = kotlin.math.cos(kotlin.math.toRadians((minLat + maxLat) / 2.0)).coerceIn(0.2, 1.0)
+        val squeeze = kotlin.math.cos(Math.toRadians((minLat + maxLat) / 2.0)).coerceIn(0.2, 1.0)
         val spanX = maxOf(1e-9, (maxLon - minLon) * squeeze)
         val spanY = maxOf(1e-9, maxLat - minLat)
         val inset = 14f * dens
