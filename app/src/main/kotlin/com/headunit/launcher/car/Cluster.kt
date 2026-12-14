@@ -152,7 +152,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // car model off left nothing in its place until a reconnect (the arrow never came back)
             locatorApplied = null; pitchNow = -1.0; destShown = null; turnArrowShown = null
             // (a new card: its colour, size, arrow and words all set afresh, or it stayed hidden until the words next changed)
-            arrowScaleSet = -1f; turnColSet = 0; barText = ""; barSize = 0f; barAt = 0L
+            arrowScaleSet = -1f; turnColSet = 0; glassSet = null; barText = ""; barSize = 0f; barAt = 0L
             val root = FrameLayout(p.context)
             root.addView(m.mapView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             (m.beamView.parent as? android.view.ViewGroup)?.removeView(m.beamView)
@@ -165,28 +165,51 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // figures, where a Renault Captur's own bar hid it, joel941703-hash #430; then at the top, where a Cupra's lane picture
             // and speed sign hid it)
             val ctx = p.context
+            // Translucent "glass", as the main screen's glass panels (MapTheme.glassVw): a tinted see-through
+            // fill with a brighter edge and no real blur (too slow for a second map), so the map shows
+            // through the card while the writing keeps full contrast. The turn row keeps the card's own
+            // colour, deepening downwards as the main screen's card does; the trip row sits on dark glass.
+            // How see-through follows the existing Glass panels setting (updateTripBar): glass on is lighter,
+            // off is still translucent, only stronger, so the look is the same family either way.
+            val cardBg = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xCC141B28.toInt(), 0xCC0C1119.toInt())).apply {
+                cornerRadius = 16f * dens
+                setStroke((1f * dens).toInt().coerceAtLeast(1), 0x38FFFFFF)
+            }
+            val turnBg = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xD9127A6C.toInt(), 0xD90E5F54.toInt()))
             val card = android.widget.LinearLayout(ctx).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
-                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 12f * dens; setColor(0xE610151D.toInt()) }
+                background = cardBg
                 clipToOutline = true
                 visibility = android.view.View.GONE
             }
             val turnRow = android.widget.LinearLayout(ctx).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setBackgroundColor(0xFF127A6C.toInt())
+                background = turnBg
                 val pd = (6 * dens).toInt(); setPadding(pd, pd, (12 * dens).toInt(), pd)
             }
             fun label(bold: Boolean) = android.widget.TextView(ctx).apply {
                 setTextColor(android.graphics.Color.WHITE)
+                // a soft shadow under the writing: over a pale building showing through the glass, white
+                // letters alone could wash out; the shadow keeps the edge without darkening the card
+                setShadowLayer(3f * dens, 0f, 1f * dens, 0x66000000)
                 if (bold) typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            // the turn's arrow picture, the same notched arrows as the main screen's turn card, on the card's own colour (it was a plain
-            // text arrow on a darker square, GitHub #602)
+            // the turn's arrow picture, the same notched arrows as the main screen's turn card (it was a plain
+            // text arrow on a darker square, GitHub #602), on a darker glass square of its own, as the main
+            // screen's arrow sits on the card's deeper colour, so it reads over any map colour behind it
             val arrow = android.widget.ImageView(ctx).apply {
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                 setColorFilter(android.graphics.Color.WHITE)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 10f * dens; setColor(0x40000000)
+                    setStroke((1f * dens).toInt().coerceAtLeast(1), 0x26FFFFFF)
+                }
                 val pd = (4 * dens).toInt(); setPadding(pd, pd, pd, pd)
             }
             val words = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding((8 * dens).toInt(), 0, 0, 0) }
@@ -199,15 +222,23 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 val ph = (10 * dens).toInt(); val pv = (3 * dens).toInt(); setPadding(ph, pv, ph, pv)
             }
             card.addView(turnRow, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+            // a hairline of light between the turn and the trip figures, as the glass panels' brighter edge
+            val hair = android.view.View(ctx).apply { setBackgroundColor(0x33FFFFFF) }
+            cardHair = hair
+            card.addView(hair,
+                android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, (1f * dens).toInt().coerceAtLeast(1)))
             card.addView(trip, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.START).apply { topMargin = (8 * dens).toInt() })
             // (placed again once it has its size, so the bottom setting keeps it just inside the display)
             card.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) main.post { placeCard() } }
             cardView = card; cardTurn = turnRow; cardArrow = arrow; cardDist = dist; cardStreet = street; cardTrip = trip; barDens = dens
+            cardBgView = cardBg; turnBgView = turnBg
             // the route timeline (the route bar: traffic colours, event markers and progress), only with a route and
             // only when switched on in the car's settings; placed by its own anchor, never the card's place
             val timeline = ClusterTimelineView(ctx).apply { visibility = android.view.View.GONE }
-            root.addView(timeline, FrameLayout.LayoutParams((320 * dens).toInt(), (36 * dens).toInt(), android.view.Gravity.TOP or android.view.Gravity.START))
+            // taller than the old thin line (36): the capsule needs room for its track, markers and flag.
+            // Anchors and nudges work off the measured height, so it grows from its own edge and stays inside
+            root.addView(timeline, FrameLayout.LayoutParams((320 * dens).toInt(), (44 * dens).toInt(), android.view.Gravity.TOP or android.view.Gravity.START))
             timelineView = timeline
             // alert pop-ups (speed, cameras, hazards) as a pill under the turn card, when switched on in the car's
             // settings: the main screen's own alert, read from its engine as it shows there
@@ -215,7 +246,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 setTextColor(android.graphics.Color.WHITE)
                 typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                 maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
-                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18f * dens; setColor(0xE6B3261E.toInt()) }
+                setShadowLayer(3f * dens, 0f, 1f * dens, 0x66000000)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 18f * dens; setColor(0xD9B3261E.toInt())
+                    setStroke((1f * dens).toInt().coerceAtLeast(1), 0x38FFFFFF)
+                }
                 val ph = (14 * dens).toInt(); val pv = (7 * dens).toInt(); setPadding(ph, pv, ph, pv)
                 visibility = android.view.View.GONE
             }
@@ -252,6 +287,22 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     }
     private var cardView: android.widget.LinearLayout? = null
     private var cardTurn: android.view.View? = null
+    /** The card's glass fills (trip row and turn row), recoloured live in updateTripBar. */
+    private var cardBgView: android.graphics.drawable.GradientDrawable? = null
+    private var turnBgView: android.graphics.drawable.GradientDrawable? = null
+    private var glassSet: Boolean? = null
+    private var cardHair: android.view.View? = null
+
+    /** [c] at alpha [a] (0-255), its colour unchanged. */
+    private fun withAlpha(c: Int, a: Int): Int = (a shl 24) or (c and 0x00FFFFFF)
+
+    /** [c] darkened by [f] (the turn row's deeper foot, as the main screen's card deepens downwards). */
+    private fun shade(c: Int, f: Float): Int {
+        val r = (((c shr 16) and 0xFF) * f).toInt().coerceIn(0, 255)
+        val g = (((c shr 8) and 0xFF) * f).toInt().coerceIn(0, 255)
+        val b = ((c and 0xFF) * f).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
     private var cardArrow: android.widget.ImageView? = null
     private var cardDist: android.widget.TextView? = null
     private var cardStreet: android.widget.TextView? = null
@@ -517,10 +568,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         a.text = now.text
         a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
         (a.background as? android.graphics.drawable.GradientDrawable)?.setColor(when (now.kind) {
-            "camera", "limit", "avg", "wrongway" -> 0xE6B3261E.toInt()
-            "zone" -> 0xE6127A6C.toInt()
-            "plan", "rain" -> 0xE62F6BF6.toInt()
-            else -> 0xE6E8890C.toInt()
+            "camera", "limit", "avg", "wrongway" -> 0xD9B3261E.toInt()
+            "zone" -> 0xD9127A6C.toInt()
+            "plan", "rain" -> 0xD92F6BF6.toInt()
+            else -> 0xD9E8890C.toInt()
         })
         a.visibility = android.view.View.VISIBLE
         main.post { placeAlert() }
@@ -570,13 +621,27 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                     com.headunit.launcher.SignColours.card(e.detectedCountry, e.onMotorway == true)?.first?.toInt() else null) ?: 0xFF127A6C.toInt()
             }
         } catch (x: Exception) { 0xFF127A6C.toInt() }
-        if (cardCol != turnColSet) { turnColSet = cardCol; cardTurn?.setBackgroundColor(cardCol) }
+        // the glass fills: the turn row in the card's colour deepening downwards, the trip row on dark
+        // glass. Glass panels on (the main screen's setting) is lighter; off keeps the card translucent
+        // but stronger. Even at the lighter setting the fills stay dark and saturated enough that white
+        // writing and the white arrow read over a pale map, a light building or the day style, and the
+        // brighter edge keeps the card's outline on the night style. No blur: the main screen's glass
+        // has none either (too slow), and a second map here can afford it even less
+        val glass = prefs.b(PreferenceKeys.GLASS, false)
+        if (cardCol != turnColSet || glass != glassSet) {
+            turnColSet = cardCol; glassSet = glass
+            val turnA = if (glass) 0xB8 else 0xD9
+            val cardA = if (glass) 0xA6 else 0xCC
+            turnBgView?.colors = intArrayOf(withAlpha(cardCol, turnA), withAlpha(shade(cardCol, 0.78f), turnA))
+            cardBgView?.colors = intArrayOf(withAlpha(0xFF141B28.toInt(), cardA), withAlpha(0xFF0C1119.toInt(), cardA))
+        }
         val t = turnText + "\n" + tripText
         if (t == barText) return
         barText = t
         if (tripText.isEmpty()) { card.visibility = android.view.View.GONE; return }
         val parts = turnText.split("|")
         cardTurn?.visibility = if (turnText.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+        cardHair?.visibility = cardTurn?.visibility ?: android.view.View.GONE
         if (turnText.isNotEmpty()) {
             try { cardArrow?.setImageResource(com.headunit.launcher.NavService.arrowRes(parts.getOrNull(0).orEmpty(), e?.mirrored != true, e?.roundaboutClockwise == true)) } catch (x: Exception) { }
             cardDist?.text = parts.getOrNull(1).orEmpty()
@@ -606,6 +671,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         v.levels = levels
         v.events = e.barEvents.map { ((it.off / len).coerceIn(0.0, 1.0).toFloat()) to it.kind }
         v.frac = (e.barProgress / len).coerceIn(0.0, 1.0).toFloat()
+        v.night = dark == true
         if (v.visibility != android.view.View.VISIBLE) { v.visibility = android.view.View.VISIBLE; placeTimeline() }
         v.invalidate()
     }
@@ -655,78 +721,156 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { presentation?.dismiss() } catch (e: Throwable) { }
         try { display?.release() } catch (e: Throwable) { }
         try { owner.stop() } catch (e: Throwable) { }
-        map = null; presentation = null; display = null; cardView = null; timelineView = null; alertView = null; alertShown = null
+        map = null; presentation = null; display = null; cardView = null; cardBgView = null; turnBgView = null; timelineView = null; alertView = null; alertShown = null
     }
 }
 
 /**
- * The route timeline on the driver's display: the main screen's route bar drawn with plain Views (the cluster has no
- * Compose): the track coloured by traffic, the part already driven greyed out, a marker for where you are, and a dot
- * for each event ahead (cameras, services, stops), coloured as the route bar colours them.
+ * The route timeline on the driver's display: the main screen's route bar (traffic colours, event markers,
+ * progress) redrawn as a modern capsule, since the cluster has no Compose and the old drawing was a thin
+ * line floating on the map. A dark glass capsule (the card's glass, so the two read as one family) carries
+ * a thick rounded track: traffic colours blended into each other as the main screen's bar blends them, the
+ * part already driven dimmed to slate, a haloed marker gliding along it, event discs on stems above the
+ * track (dimmed once passed), and the destination flag in its disc at the end, as the main screen has it.
+ * No figures of its own: time and distance already sit in the turn card, and repeating them here would
+ * only crowd a small window.
  */
 class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx) {
     var levels: IntArray = IntArray(0)
     var events: List<Pair<Float, String>> = emptyList()
     var frac: Float = 0f
+    /** Night light: the capsule goes a little more see-through, as the card's glass does after dark. */
+    var night: Boolean = false
+    private var fracShown = -1f
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    /** [a] blended towards [b] by [t] (0-1), channel by channel, as the main screen's bar blends traffic. */
+    private fun blend(a: Int, b: Int, t: Float): Int {
+        fun ch(shift: Int): Int {
+            val x = (a shr shift) and 0xFF; val y = (b shr shift) and 0xFF
+            return (x + (y - x) * t).toInt().coerceIn(0, 255)
+        }
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0 || h <= 0) return
         val dens = resources.displayMetrics.density
-        val th = 7f * dens
-        val y0 = h - th - 4f * dens
-        // the dark track behind, then the coloured stretches clipped to its round ends
+        // progress arrives about once a second; the marker glides between updates instead of jumping
+        if (fracShown < 0f) fracShown = frac
+        val diff = frac - fracShown
+        if (kotlin.math.abs(diff) > 0.0004f) { fracShown += diff * 0.16f; postInvalidateDelayed(16L) } else fracShown = frac
+        // the glass capsule: dark and see-through in both lights (it has to read over a pale day map and
+        // not glare on the night one), with the brighter edge the glass panels have
+        val cap = android.graphics.RectF(1f, 2f * dens, w - 1f, h - 2f * dens)
+        val capR = cap.height() / 2f
         paint.style = android.graphics.Paint.Style.FILL
-        paint.color = 0x73000000
-        canvas.drawRoundRect(0f, y0 - 1.5f, w, y0 + th + 1.5f, th, th, paint)
+        paint.color = if (night) 0xA610151D.toInt() else 0xC210151D.toInt()
+        canvas.drawRoundRect(cap, capR, capR, paint)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = (1f * dens).coerceAtLeast(1f)
+        paint.color = 0x38FFFFFF
+        canvas.drawRoundRect(cap, capR, capR, paint)
+        paint.style = android.graphics.Paint.Style.FILL
+        // a whisper of light along the capsule's top, the glass catching it
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.color = 0x1FFFFFFF
+        paint.strokeWidth = 1f * dens
+        paint.strokeCap = android.graphics.Paint.Cap.ROUND
+        canvas.drawLine(capR, cap.top + 1.5f * dens, w - capR, cap.top + 1.5f * dens, paint)
+        paint.style = android.graphics.Paint.Style.FILL
+        // the track, inset so the marker and the flag disc sit inside the capsule at both ends
+        val trackL = 16f * dens; val trackR = w - 16f * dens; val trackW = (trackR - trackL).coerceAtLeast(1f)
+        val th = 10f * dens
+        val cy = h - 15f * dens
+        val y0 = cy - th / 2f
+        // the road still to come, faint under the colours
+        paint.color = 0x33FFFFFF
+        canvas.drawRoundRect(trackL, y0, trackR, y0 + th, th / 2f, th / 2f, paint)
         val clip = android.graphics.Path().apply {
-            addRoundRect(android.graphics.RectF(0f, y0, w, y0 + th), th / 2f, th / 2f, android.graphics.Path.Direction.CW)
+            addRoundRect(android.graphics.RectF(trackL, y0, trackR, y0 + th), th / 2f, th / 2f, android.graphics.Path.Direction.CW)
         }
         canvas.save(); canvas.clipPath(clip)
         val bins = levels.size
         if (bins > 0) {
-            val bw = w / bins
+            // as the main screen's bar: each patch of traffic first widened a little, so a short one on a
+            // long trip still shows, then blended at its edges instead of stepping between colours
+            val wide = IntArray(bins) { b ->
+                var m = 0
+                for (k in -2..2) { val i = b + k; if (i in 0 until bins && levels[i] > m) m = levels[i] }
+                m
+            }
+            val bw = trackW / bins
             for (b in 0 until bins) {
-                val done = (b + 1f) / bins <= frac
-                paint.color = when {
-                    done -> 0xFF8A8F99.toInt()
-                    levels[b] >= 2 -> 0xFFE5484D.toInt()
-                    levels[b] == 1 -> 0xFFF5A623.toInt()
-                    else -> 0xFF2F6BF6.toInt()
+                var sum = 0f; var wsum = 0f
+                for (k in -1..1) {
+                    val i = b + k; if (i !in 0 until bins) continue
+                    val kw = 2f - kotlin.math.abs(k); sum += wide[i] * kw; wsum += kw
                 }
-                canvas.drawRect(b * bw, y0, b * bw + bw + 0.6f, y0 + th, paint)
+                val v = sum / wsum
+                val done = (b + 1f) / bins <= fracShown
+                paint.color = when {
+                    done -> 0xFF646E7E.toInt()
+                    v <= 1f -> blend(0xFF2F6BF6.toInt(), 0xFFFFB020.toInt(), v)
+                    else -> blend(0xFFFFB020.toInt(), 0xFFFF4D4D.toInt(), (v - 1f).coerceAtMost(1f))
+                }
+                canvas.drawRect(trackL + b * bw, y0, trackL + b * bw + bw + 0.6f, y0 + th, paint)
             }
         } else {
-            paint.color = 0xFF2F6BF6.toInt(); canvas.drawRect(0f, y0, w, y0 + th, paint)
+            paint.color = 0xFF2F6BF6.toInt(); canvas.drawRect(trackL, y0, trackR, y0 + th, paint)
         }
         canvas.restore()
-        // event dots above the track, ones that would sit on top of each other left out, and the flag at the end
-        val dotR = 7f * dens
+        // event discs above the track on fine stems, ones that would sit on top of each other (or on the
+        // flag) left out, and dimmed once passed, so what is still ahead is what catches the eye
+        val dotR = 6.5f * dens
+        val ey = 12f * dens
         var lastX = -100f
         for ((f, kind) in events.sortedBy { it.first }) {
-            val x = (f * w).coerceIn(dotR, w - dotR)
+            val x = (trackL + f * trackW).coerceIn(dotR + 2f * dens, trackR - 18f * dens)
             if (x - lastX < 22f * dens) continue
             lastX = x
-            paint.color = 0xFFFFFFFF.toInt()
-            canvas.drawCircle(x, dotR + 1f, dotR, paint)
-            paint.color = when (kind) {
+            val passed = f < fracShown - 0.001f
+            paint.color = if (passed) 0x40FFFFFF else 0x59FFFFFF
+            canvas.drawRect(x - 0.75f * dens, ey + dotR, x + 0.75f * dens, y0, paint)
+            paint.color = if (passed) 0x99FFFFFF.toInt() else 0xFFFFFFFF.toInt()
+            canvas.drawCircle(x, ey, dotR, paint)
+            val dotCol = when (kind) {
                 "camera", "avg" -> 0xFFB3261E.toInt()
                 "works", "incident" -> 0xFFE8890C.toInt()
                 "services" -> 0xFF4C8DFF.toInt()
                 "zone" -> 0xFF127A6C.toInt()
                 else -> 0xFF8E5CF0.toInt()
             }
-            canvas.drawCircle(x, dotR + 1f, dotR * 0.55f, paint)
+            paint.color = if (passed) (0x99 shl 24) or (dotCol and 0x00FFFFFF) else dotCol
+            canvas.drawCircle(x, ey, dotR * 0.55f, paint)
+        }
+        // the destination: a red flag in its white disc at the track's end, as the main screen's bar has it
+        paint.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(trackR, ey, dotR, paint)
+        val poleX = trackR - 2.5f * dens
+        paint.color = 0xFF3A3F47.toInt()
+        canvas.drawRect(poleX - 0.8f * dens, ey - 4f * dens, poleX + 0.8f * dens, ey + 4.5f * dens, paint)
+        val flag = android.graphics.Path().apply {
+            moveTo(poleX, ey - 4f * dens)
+            lineTo(poleX + 6f * dens, ey - 1.8f * dens)
+            lineTo(poleX, ey + 0.4f * dens)
+            close()
         }
         paint.color = 0xFFEA4335.toInt()
-        canvas.drawCircle(w - dotR, dotR + 1f, dotR * 0.7f, paint)
-        // where you are: a white-ringed marker on the track
-        val ax = (frac * w).coerceIn(6f * dens, w - 6f * dens)
+        canvas.drawPath(flag, paint)
+        // where you are: a haloed marker riding the track, white-ringed with a bright heart
+        val ax = (trackL + fracShown * trackW).coerceIn(trackL, trackR)
+        paint.color = 0x402F6BF6
+        canvas.drawCircle(ax, cy, 11f * dens, paint)
+        paint.color = 0x59000000
+        canvas.drawCircle(ax, cy + 1f * dens, 8f * dens, paint)
         paint.color = 0xFFFFFFFF.toInt()
-        canvas.drawCircle(ax, y0 + th / 2f, 6f * dens, paint)
+        canvas.drawCircle(ax, cy, 8f * dens, paint)
         paint.color = 0xFF2F6BF6.toInt()
-        canvas.drawCircle(ax, y0 + th / 2f, 4f * dens, paint)
+        canvas.drawCircle(ax, cy, 5f * dens, paint)
+        paint.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(ax, cy, 1.8f * dens, paint)
     }
 }
