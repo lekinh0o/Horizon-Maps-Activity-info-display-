@@ -1729,16 +1729,16 @@ private fun DriverDisplaySection(prefs: Prefs) {
         prefs.put(PreferenceKeys.CLUSTER_CARD_POS, 0)
         prefs.put(PreferenceKeys.CLUSTER_CARD_DY, 0)
     }
-    SGroup(L.t("Map"), footer = if (cluster) L.t("Map style and 3D changes apply when Android Auto reconnects. Zoom and tilt apply straight away.") else null) {
+    SGroup(L.t("Map"), footer = if (cluster) L.t("Map style and 3D changes apply straight away, like zoom and tilt.") else null) {
         SToggle(prefs, L.t("Show map"), PreferenceKeys.CLUSTER_MAP, true, L.t("On cars that offer it; applies when Android Auto reconnects"))
         if (cluster) {
             SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString(), L.t("Turn card and alerts")) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
             SToggle(prefs, L.t("Main screen colours"), PreferenceKeys.CLUSTER_SAME_LOOK, true,
-                L.t("When the main screen shows a Mapbox map"))
+                L.t("Follow the map style settings: colours, lettering, map source and detail"))
             // (stored as "full"/"lite", not a boolean, so a switch of its own rather than SToggle)
             SItem(L.t("3D detail"),
-                L.t("Buildings and objects with height; needs a Mapbox map and is heavier for the phone"),
+                L.t("Buildings and objects with height; needs 3D complete in the map style settings"),
                 onClick = { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (clusterFull) "lite" else "full") }) {
                 Switch(clusterFull, { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") })
             }

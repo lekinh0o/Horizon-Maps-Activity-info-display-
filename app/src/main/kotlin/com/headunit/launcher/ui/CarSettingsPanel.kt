@@ -198,7 +198,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Map"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(L.t("Map style and 3D changes apply when Android Auto reconnects. Zoom and tilt apply straight away."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Map style and 3D changes apply straight away, like zoom and tilt."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         item { SetSwitch("st-clu", L.t("Show map"), L.t("On cars that offer it; applies when Android Auto reconnects"), cluster) { prefs.put(PreferenceKeys.CLUSTER_MAP, it) } }
@@ -206,9 +206,9 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
                         }
-                        if (cluster) item { SetSwitch("st-clulook", L.t("Main screen colours"), L.t("When the main screen shows a Mapbox map"),
+                        if (cluster) item { SetSwitch("st-clulook", L.t("Main screen colours"), L.t("Follow the map style settings: colours, lettering, map source and detail"),
                             prefs.b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) { prefs.put(PreferenceKeys.CLUSTER_SAME_LOOK, it) } }
-                        if (cluster) item { SetSwitch("st-cludetail", L.t("3D detail"), L.t("Buildings and objects with height; needs a Mapbox map and is heavier for the phone"),
+                        if (cluster) item { SetSwitch("st-cludetail", L.t("3D detail"), L.t("Buildings and objects with height; needs 3D complete in the map style settings"),
                             clusterFull) { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") } }
                         if (cluster && clusterFull) item { SetSwitch("st-clubld", L.t("Buildings"), "",
                             prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)) { prefs.put(PreferenceKeys.CLUSTER_BUILDINGS, it) } }
