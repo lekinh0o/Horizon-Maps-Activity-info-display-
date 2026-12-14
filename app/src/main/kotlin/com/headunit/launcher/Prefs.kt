@@ -486,6 +486,16 @@ internal object PreferenceKeys {
      *  down), moved 20 px a tap by the arrow buttons, clamped inside the visible area. */
     const val CLUSTER_MINI_PX = "clusterminipx"
     const val CLUSTER_MINI_PY = "clusterminipy"
+    /** How see-through each glass background on the driver's display is, in percent (0 solid to 70,
+     *  so the fill never drops under 30% opacity and the element cannot vanish). One per element:
+     *  the turn card (the alert pill follows it), the route timeline capsule and the route mini map
+     *  panel. Only the backgrounds fade; writing, arrows, track and route stay solid. Absent until
+     *  the slider is first moved: until then each background keeps the look it always had (the card
+     *  following the Glass panels setting, the capsule and panel lighter at night), and the slider
+     *  starts at that look's value. Once set, the slider wins over Glass panels. */
+    const val CLUSTER_CARD_ALPHA = "clustercardalpha"
+    const val CLUSTER_TIMELINE_ALPHA = "clustertimelinealpha"
+    const val CLUSTER_MINI_ALPHA = "clusterminialpha"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */

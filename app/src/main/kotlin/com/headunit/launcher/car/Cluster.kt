@@ -160,7 +160,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // car model off left nothing in its place until a reconnect (the arrow never came back)
             locatorApplied = null; pitchNow = -1.0; destShown = null; turnArrowShown = null
             // (a new card: its colour, size, arrow and words all set afresh, or it stayed hidden until the words next changed)
-            arrowScaleSet = -1f; turnColSet = 0; glassSet = null; barText = ""; barSize = 0f; barAt = 0L
+            arrowScaleSet = -1f; turnColSet = 0; glassSet = null; alertBaseCol = 0; alertAlphaSet = -1; barText = ""; barSize = 0f; barAt = 0L
             val root = FrameLayout(p.context)
             root.addView(m.mapView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             (m.beamView.parent as? android.view.ViewGroup)?.removeView(m.beamView)
@@ -310,6 +310,16 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var cardBgView: android.graphics.drawable.GradientDrawable? = null
     private var turnBgView: android.graphics.drawable.GradientDrawable? = null
     private var glassSet: Boolean? = null
+    /** The alert pill's colour before its alpha, and the alpha last put on it (it follows the card's
+     *  transparency slider, so it is recoloured live when that moves). */
+    private var alertBaseCol = 0
+    private var alertAlphaSet = -1
+    private var cardAlphaSet = -2
+
+    /** A background alpha (0-255) from a transparency slider's percent (0 solid to 70, the fill's
+     *  floor), or -1 while the slider was never moved and the old look stands. */
+    private fun sliderAlpha(key: String): Int =
+        if (prefs.has(key)) (100 - prefs.i(key, 0).coerceIn(0, 70)) * 255 / 100 else -1
 
     /** [c] at alpha [a] (0-255), its colour unchanged. */
     private fun withAlpha(c: Int, a: Int): Int = (a shl 24) or (c and 0x00FFFFFF)
@@ -486,9 +496,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val frac = (e.barProgress / maxOf(1.0, r.len)).coerceIn(0.0, 1.0).toFloat()
         val head = e.fix?.heading ?: -999.0
         v.night = dark == true
+        val miniAlpha = sliderAlpha(PreferenceKeys.CLUSTER_MINI_ALPHA)
+        val alphaMoved = miniAlpha != v.bgAlpha
+        v.bgAlpha = miniAlpha
         if (v.visibility != android.view.View.VISIBLE) { v.visibility = android.view.View.VISIBLE; placeMini() }
-        // cheap: this runs once a second, and the panel only redraws when progress or heading really moved
-        if (kotlin.math.abs(frac - miniFrac) > 0.0015f || kotlin.math.abs(head - miniHead) > 4.0) {
+        // cheap: this runs once a second, and the panel only redraws when progress, heading or its
+        // transparency really moved
+        if (alphaMoved || kotlin.math.abs(frac - miniFrac) > 0.0015f || kotlin.math.abs(head - miniHead) > 4.0) {
             miniFrac = frac; miniHead = head
             v.frac = frac; v.heading = head
             v.invalidate()
@@ -707,22 +721,38 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val a = alertView ?: return
         val now = if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) e?.alert else null
         if (now === alertShown) {
-            // the text size still applies to an alert already showing
-            if (now != null) a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+            // the text size and the card's transparency still apply to an alert already showing
+            if (now != null) {
+                a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+                applyAlertAlpha()
+            }
             return
         }
         alertShown = now
         if (now == null) { a.visibility = android.view.View.GONE; return }
         a.text = now.text
         a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
-        (a.background as? android.graphics.drawable.GradientDrawable)?.setColor(when (now.kind) {
-            "camera", "limit", "avg", "wrongway" -> 0xD9B3261E.toInt()
-            "zone" -> 0xD9127A6C.toInt()
-            "plan", "rain" -> 0xD92F6BF6.toInt()
-            else -> 0xD9E8890C.toInt()
-        })
+        alertBaseCol = when (now.kind) {
+            "camera", "limit", "avg", "wrongway" -> 0xFFB3261E.toInt()
+            "zone" -> 0xFF127A6C.toInt()
+            "plan", "rain" -> 0xFF2F6BF6.toInt()
+            else -> 0xFFE8890C.toInt()
+        }
+        alertAlphaSet = -1
+        applyAlertAlpha()
         a.visibility = android.view.View.VISIBLE
         main.post { placeAlert() }
+    }
+
+    /** The alert pill's fill at the card transparency slider's alpha (its old 85% until the slider
+     *  is first moved); only the fill fades, the writing stays solid. */
+    private fun applyAlertAlpha() {
+        val a = alertView ?: return
+        if (alertBaseCol == 0) return
+        val alpha = sliderAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA).let { if (it >= 0) it else 0xD9 }
+        if (alpha == alertAlphaSet) return
+        alertAlphaSet = alpha
+        (a.background as? android.graphics.drawable.GradientDrawable)?.setColor(withAlpha(alertBaseCol, alpha))
     }
 
     /** The turn card: the next turn (arrow, distance, road) over time left · distance · arrival, refreshed once a second (only redrawn when they change). */
@@ -777,13 +807,19 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // brighter edge keeps the card's outline on the night style. No blur: the main screen's glass
         // has none either (too slow), and a second map here can afford it even less
         val glass = prefs.b(PreferenceKeys.GLASS, false)
-        if (cardCol != turnColSet || glass != glassSet) {
-            turnColSet = cardCol; glassSet = glass
-            val turnA = if (glass) 0xB8 else 0xD9
-            val cardA = if (glass) 0xA6 else 0xCC
+        // the card's own transparency slider, once moved, wins over Glass panels; until then the
+        // fills keep the alphas they always had, so nothing changes on its own. Only the fills
+        // fade: the writing, the arrow and the brighter edge stay solid
+        val cardSlider = sliderAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA)
+        if (cardCol != turnColSet || glass != glassSet || cardSlider != cardAlphaSet) {
+            turnColSet = cardCol; glassSet = glass; cardAlphaSet = cardSlider
+            val cardA = if (cardSlider >= 0) cardSlider else if (glass) 0xA6 else 0xCC
+            // the turn row a touch stronger than the trip row, as it always was (85 over 80, 72 over 65)
+            val turnA = if (cardSlider >= 0) (cardA + 13).coerceAtMost(255) else if (glass) 0xB8 else 0xD9
             turnBgView?.colors = intArrayOf(withAlpha(cardCol, turnA), withAlpha(shade(cardCol, 0.78f), turnA))
             cardBgView?.colors = intArrayOf(withAlpha(0xFF141B28.toInt(), cardA), withAlpha(0xFF0C1119.toInt(), cardA))
         }
+        applyAlertAlpha()
         val t = turnText + "\n" + tripText
         if (t == barText) return
         barText = t
@@ -820,6 +856,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         v.events = e.barEvents.map { ((it.off / len).coerceIn(0.0, 1.0).toFloat()) to it.kind }
         v.frac = (e.barProgress / len).coerceIn(0.0, 1.0).toFloat()
         v.night = dark == true
+        v.bgAlpha = sliderAlpha(PreferenceKeys.CLUSTER_TIMELINE_ALPHA)
         if (v.visibility != android.view.View.VISIBLE) { v.visibility = android.view.View.VISIBLE; placeTimeline() }
         v.invalidate()
     }
@@ -890,6 +927,9 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
     var frac: Float = 0f
     /** Night light: the capsule goes a little more see-through, as the card's glass does after dark. */
     var night: Boolean = false
+    /** The capsule fill's alpha from its transparency slider, or -1 for the day/night look it always
+     *  had. Only the capsule fades; the track, car, discs and flag stay solid. */
+    var bgAlpha: Int = -1
     private var fracShown = -1f
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
@@ -916,7 +956,7 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
         val cap = android.graphics.RectF(1f, 2f * dens, w - 1f, h - 2f * dens)
         val capR = cap.height() / 2f
         paint.style = android.graphics.Paint.Style.FILL
-        paint.color = if (night) 0xA610151D.toInt() else 0xC210151D.toInt()
+        paint.color = if (bgAlpha >= 0) (bgAlpha shl 24) or 0x10151D else if (night) 0xA610151D.toInt() else 0xC210151D.toInt()
         canvas.drawRoundRect(cap, capR, capR, paint)
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = (1f * dens).coerceAtLeast(1f)
@@ -1109,6 +1149,9 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
     /** The way the car faces, degrees from north; -999 when not known (the arrow follows the route then). */
     var heading: Double = -999.0
     var night: Boolean = false
+    /** The panel fill's alpha from its transparency slider, or -1 for the day/night look it always
+     *  had. Only the panel fades; the route, arrow, flag and N stay solid. */
+    var bgAlpha: Int = -1
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(canvas: android.graphics.Canvas) {
@@ -1120,7 +1163,7 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
         val panel = android.graphics.RectF(1f, 1f, w - 1f, h - 1f)
         val rad = 16f * dens
         paint.style = android.graphics.Paint.Style.FILL
-        paint.color = if (night) 0xA610151D.toInt() else 0xC210151D.toInt()
+        paint.color = if (bgAlpha >= 0) (bgAlpha shl 24) or 0x10151D else if (night) 0xA610151D.toInt() else 0xC210151D.toInt()
         canvas.drawRoundRect(panel, rad, rad, paint)
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = (1f * dens).coerceAtLeast(1f)

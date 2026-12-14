@@ -314,6 +314,12 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             val v = prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150)
                             SetStepper("st-clucardsz", L.t("Card size"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v - 5).coerceAtLeast(50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v + 5).coerceAtMost(150)) })
                         }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, if (prefs.b(PreferenceKeys.GLASS, false)) 35 else 20).coerceIn(0, 70)
+                            SetStepper("st-clucardalpha", L.t("Card transparency"), "$v%",
+                                { prefs.put(PreferenceKeys.CLUSTER_CARD_ALPHA, (v - 5).coerceAtLeast(0)) },
+                                { prefs.put(PreferenceKeys.CLUSTER_CARD_ALPHA, (v + 5).coerceAtMost(70)) })
+                        }
                         // arrows, not steppers: each tap moves the card 20 px from its place (the old
                         // percent nudges are folded into these pixels by the cluster)
                         if (cluster) item {
@@ -364,9 +370,21 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetStepper("st-clutldy", L.t("Timeline up/down"), (if (v > 0) "+" else "") + "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v - 1).coerceAtLeast(-100)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v + 1).coerceAtMost(100)) })
                         }
+                        if (cluster && prefs.clusterShowsTimeline()) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70)
+                            SetStepper("st-clutlalpha", L.t("Timeline transparency"), "$v%",
+                                { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, (v - 5).coerceAtLeast(0)) },
+                                { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, (v + 5).coerceAtMost(70)) })
+                        }
                         if (cluster && prefs.clusterShowsMiniMap()) item {
                             SetChoice("st-cluminiat", L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                                 prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr")) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
+                        }
+                        if (cluster && prefs.clusterShowsMiniMap()) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_MINI_ALPHA, 24).coerceIn(0, 70)
+                            SetStepper("st-cluminialpha", L.t("Mini map transparency"), "$v%",
+                                { prefs.put(PreferenceKeys.CLUSTER_MINI_ALPHA, (v - 5).coerceAtLeast(0)) },
+                                { prefs.put(PreferenceKeys.CLUSTER_MINI_ALPHA, (v + 5).coerceAtMost(70)) })
                         }
                         if (cluster && prefs.clusterShowsMiniMap()) item {
                             SetNudgeArrows("st-cluminipos", L.t("Mini map position"),

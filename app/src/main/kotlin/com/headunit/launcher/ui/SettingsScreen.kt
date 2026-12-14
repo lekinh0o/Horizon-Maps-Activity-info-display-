@@ -1826,7 +1826,15 @@ private fun DriverDisplaySection(prefs: Prefs) {
             steps = 19, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, it) }
         // arrows, not sliders: each tap moves the card 20 px from its place (the old percent nudges
         // are folded into these pixels by the cluster, so the card stays where it was)
-        SNudgeArrows(L.t("Card position"),
+        // transparency of the card's glass only (the writing stays solid); starts at the look
+        // Glass panels gives it today, and once moved the slider wins over that setting
+        SSlider(L.t("Card transparency"),
+            prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, if (prefs.b(PreferenceKeys.GLASS, false)) 35 else 20).coerceIn(0, 70).toFloat(),
+            0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
+            steps = 13, reset = if (prefs.b(PreferenceKeys.GLASS, false)) 35f else 20f) {
+            prefs.put(PreferenceKeys.CLUSTER_CARD_ALPHA, it)
+        }
+            SNudgeArrows(L.t("Card position"),
             prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0),
             move = { dx, dy ->
                 prefs.put(PreferenceKeys.CLUSTER_CARD_PX,
@@ -1859,10 +1867,18 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // stopped halfway down, around the car, and could never reach the bottom of the display
             SSlider(L.t("Timeline up/down"), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100).toFloat(), -100f..100f, "%",
                 sub = L.t("Fine adjustment from its place; + moves down"), steps = 199, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, it) }
+            SSlider(L.t("Timeline transparency"),
+                prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70).toFloat(),
+                0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
+                steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, it) }
         }
         if (prefs.clusterShowsMiniMap()) {
             SChoice(L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                 prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr"), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
+            SSlider(L.t("Mini map transparency"),
+                prefs.i(PreferenceKeys.CLUSTER_MINI_ALPHA, 24).coerceIn(0, 70).toFloat(),
+                0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
+                steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_MINI_ALPHA, it) }
             SNudgeArrows(L.t("Mini map position"),
                 prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0), prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0),
                 move = { dx, dy ->

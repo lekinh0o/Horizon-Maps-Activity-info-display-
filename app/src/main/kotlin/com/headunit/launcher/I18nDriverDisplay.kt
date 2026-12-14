@@ -119,7 +119,14 @@ internal object I18nDriverDisplay {
         "The driver's display's own map source, or follow the main screen",
         "The driver's display's own map detail, or follow the main screen",
         "Each tap moves it 20 px",
-        "Reset"
+        "Reset",
+        "Card transparency",
+        "Timeline transparency",
+        "Mini map transparency",
+        "How see-through its background is; the writing stays solid",
+        "How see-through the turn card background is on the driver's display",
+        "How see-through the route timeline background is on the driver's display",
+        "How see-through the route mini map background is on the driver's display"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -236,7 +243,14 @@ internal object I18nDriverDisplay {
         "A fonte do mapa do ecrã do condutor, ou seguir o ecrã principal",
         "O detalhe do mapa do ecrã do condutor, ou seguir o ecrã principal",
         "Cada toque move 20 px",
-        "Repor"
+        "Repor",
+        "Transparência do cartão",
+        "Transparência da linha do percurso",
+        "Transparência do mini mapa",
+        "Quão transparente fica o fundo; a escrita fica sólida",
+        "Quão transparente fica o fundo do cartão de manobra no ecrã do condutor",
+        "Quão transparente fica o fundo da linha do percurso no ecrã do condutor",
+        "Quão transparente fica o fundo do mini mapa do percurso no ecrã do condutor"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -351,7 +365,14 @@ internal object I18nDriverDisplay {
         "A fonte do mapa da tela do motorista, ou seguir a tela principal",
         "O detalhe do mapa da tela do motorista, ou seguir a tela principal",
         "Cada toque move 20 px",
-        "Redefinir"
+        "Redefinir",
+        "Transparência do cartão",
+        "Transparência da linha do trajeto",
+        "Transparência do mini mapa",
+        "Quão transparente fica o fundo; o texto fica sólido",
+        "Quão transparente fica o fundo do cartão de manobra na tela do motorista",
+        "Quão transparente fica o fundo da linha do trajeto na tela do motorista",
+        "Quão transparente fica o fundo do mini mapa do trajeto na tela do motorista"
     ),
     )
 
