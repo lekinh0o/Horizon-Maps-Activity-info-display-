@@ -29,8 +29,6 @@ import com.headunit.launcher.MapboxRest
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.Prefs
-import com.headunit.launcher.mapDetail
-import com.headunit.launcher.mapSource
 import kotlin.math.roundToInt
 
 /**
@@ -116,12 +114,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // with edge smoothing: the driver's display has few pixels, and without it the edges of the buildings and roads were
             // jagged and flickered as the map moved (zoidbergdk #566). Less of it on a phone found to run hot
             val m = MapBinding(p.context, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f), smoothing = if (com.headunit.launcher.DeviceClass.strong()) 4 else 2)
-            // The map style settings (Settings > Map style) are the ceiling here: colours, lettering, map
-            // source and detail all come from there when Main screen colours is on (follow() keeps them in
-            // step live). The driver's display's own 3D detail switch can only trim below that ceiling,
-            // never raise it: full 3D here needs 3D complete there too, and Lightest there stays lightest
-            // here, so this second map is never heavier than the one that was asked for.
-            val clusterFull = clusterDetail(prefs) == "full"
+            // This display's own style choices (its menu's Map group) decide colours, lettering, map source
+            // and detail, each following Settings > Map style until a value of its own is picked there
+            // (follow() keeps them in step live). The chosen detail is the ceiling: the 3D detail switch
+            // can only trim below it, never raise it, so this second map is never heavier than asked for.
+            val clusterFull = prefs.clusterEffectiveDetail() == "full"
             if (clusterFull) {
                 val extras = prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
                 m.setView(false, prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
@@ -145,18 +142,16 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // the arrival flag was missing here while the main screen showed it
             m.setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
             m.setTheme("immersive")
-            // the effective detail (the map style's, trimmed by this display's own switch), set before any map loads
-            m.setMapDetail(clusterDetail(prefs))
-            // colours and lettering from the map style settings, read from the settings themselves: copying
-            // them from the main screen's map only worked while that screen was running and showing Mapbox's
-            // Standard map, so on its own (or with TomTom/OpenStreetMap there) this display fell back to
-            // Mapbox's own colours and lettering whatever was picked (Twilight and Roboto included)
-            if (prefs.b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) {
-                val cols = prefs.s(PreferenceKeys.MAP_COLOURS, "horizon")
-                m.setColours(if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols)
-                m.setCustom(cols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""), prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
-                m.setFont(prefs.s(PreferenceKeys.MAP_FONT, ""))
-            }
+            // the effective detail (the chosen ceiling, trimmed by this display's 3D switch), set before any map loads
+            m.setMapDetail(prefs.clusterEffectiveDetail())
+            // colours and lettering as this display's own choices stand, read from the settings themselves:
+            // copying them from the main screen's map only worked while that screen was running and showing
+            // Mapbox's Standard map, so on its own (or with TomTom/OpenStreetMap there) this display fell
+            // back to Mapbox's own colours and lettering whatever was picked (Twilight and Roboto included)
+            val cols0 = prefs.clusterColours()
+            m.setColours(if (cols0 == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols0)
+            m.setCustom(cols0 == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""), prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
+            m.setFont(prefs.clusterFont())
             styleSet = ""
             // the car model / arrow is applied in follow(), as its switch changes: applied only here, turning the
             // car model off left nothing in its place until a reconnect (the arrow never came back)
@@ -526,33 +521,33 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             "night", "dusk" -> true
             else -> try { carContext.isDarkMode } catch (x: Exception) { true }
         }
-        // Main screen colours (the car's settings, on by default): this display follows Settings > Map
-        // style in full - colours, lettering, map source and detail - read from the settings themselves,
-        // so it matches even while the main screen isn't running or is showing another map. (It used to
-        // copy the main screen's map, which silently fell back to Mapbox's own colours and lettering
-        // whenever that screen was away or on TomTom/OpenStreetMap.) Off, it keeps its own plain look.
+        // This display's own style choices (its menu's Map group): colours, lettering, map source and
+        // detail each follow Settings > Map style until a value of its own is picked, read from the
+        // settings themselves, so it matches even while the main screen isn't running or is showing
+        // another map. (It used to copy the main screen's map, which silently fell back to Mapbox's own
+        // colours and lettering whenever that screen was away or on TomTom/OpenStreetMap.)
         val src = e?.map
-        val same = prefs.b(PreferenceKeys.CLUSTER_SAME_LOOK, true)
         // Mapbox's maps can't load on the free Play edition (its token from the key server is for the map engine only, with no
         // map styles) or with no Mapbox token at all, so the driver's display was left blank: it shows OpenStreetMap's map then, as
         // the main screen does (Venus1504 #583)
         val noMapbox = com.headunit.launcher.Plus.free ||
             (e?.hasMapToken?.not() ?: !com.headunit.launcher.MapboxRest.looksValid(com.headunit.launcher.MapboxRest.clean(prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""))))
-        // The effective detail: the map style's detail is the ceiling, this display's 3D switch trims
-        // below it (see clusterDetail). With full detail the plain driving map cannot draw buildings,
-        // trees or facades, so those switches would do nothing there: Mapbox's Standard map instead.
-        val detail = clusterDetail(prefs)
+        // The effective detail: the chosen detail is the ceiling, this display's 3D switch trims below it
+        // (see Prefs.clusterEffectiveDetail). With full detail the plain driving map cannot draw
+        // buildings, trees or facades, so those switches would do nothing there: Standard map instead.
+        val detail = prefs.clusterEffectiveDetail()
         val clusterFull = detail == "full"
-        // the map source from the map style settings, while Main screen colours is on; TomTom's map needs
-        // its key (without one, Mapbox's map shows, as on the main screen)
+        // the map source as chosen for this display; TomTom's map needs its key (without one, Mapbox's
+        // map shows, as on the main screen), and with no Mapbox token at all OpenStreetMap's shows
         val ttKey = prefs.s(PreferenceKeys.API_KEY, "").ifBlank { com.headunit.launcher.BuildConfig.TOMTOM_API_KEY }.trim()
-        val source = if (!same || noMapbox) "own" else prefs.mapSource().let { if (it == "tomtom" && (ttKey.isEmpty() || ttKey.startsWith("YOUR_"))) "mapbox" else it }
-        val cols = if (same) prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") else "mapbox"
-        val font = if (same) prefs.s(PreferenceKeys.MAP_FONT, "") else ""
+        val source = if (noMapbox) "osm" else prefs.clusterSource().let { if (it == "tomtom" && (ttKey.isEmpty() || ttKey.startsWith("YOUR_"))) "mapbox" else it }
+        val cols = prefs.clusterColours()
+        val font = prefs.clusterFont()
         // everything the style is made of, in one key: a change in Settings (colours, lettering, source,
         // detail, the 3D switches) shows here straight away, without a reconnect; no change, no work
         val styleKey = "$source|$cols|$font|$detail|" +
-            (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") + prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100) else "") +
+            (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") + prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100)
+             else if (cols == "car") prefs.s(PreferenceKeys.CAR_TINT, "#8A5AD0") + prefs.i(PreferenceKeys.CAR_TINT_STR, 40) else "") +
             "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}"
         if (styleKey != styleSet) {
             styleSet = styleKey
@@ -572,18 +567,24 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             m.setExtras(extras, extras, extras, extras, false, extras, extras)
             lookSet = "" // the style is loaded again below, in the new colours/source/detail
         }
+        // Mapbox's Standard map whenever the chosen colours, lettering or detail need it (or while either
+        // is still following the main screen, as it always showed); the plain driving map only for the
+        // plain look itself - Mapbox colours, standard lettering, flat - which is what the old switch's
+        // off position showed, so deriving the choices from it does not change the picture
+        val standard = cols != "mapbox" || font.isNotEmpty() || clusterFull ||
+            prefs.clusterColoursChoice() == "follow" || prefs.clusterSourceChoice() == "follow"
         val look = when {
-            noMapbox || source == "osm" -> "osm|$night"
+            source == "osm" -> "osm|$night"
             source == "tomtom" -> "tt|$night|${prefs.b(PreferenceKeys.TRAFFIC, true)}"
-            same || clusterFull -> "std|$cols|$night"
+            standard -> "std|$cols|$night"
             else -> "nav|$night"
         }
         if (look != lookSet || night != dark) {
             lookSet = look; dark = night
             when {
-                noMapbox || source == "osm" -> { m.nightStyle = night; m.recolourBase = same; m.setStyleUrl(com.headunit.launcher.OsmStyle.json(night)) }
+                source == "osm" -> { m.nightStyle = night; m.recolourBase = cols != "mapbox"; m.setStyleUrl(com.headunit.launcher.OsmStyle.json(night)) }
                 source == "tomtom" -> { m.nightStyle = night; m.recolourBase = true; m.setStyleUrl(com.headunit.launcher.TomTomRest.styleUrl(ttKey, night, prefs.b(PreferenceKeys.TRAFFIC, true))) }
-                same || clusterFull -> {
+                standard -> {
                     m.nightStyle = night; m.recolourBase = false
                     val lp = src?.lightNow ?: if (night) "night" else "day"
                     m.setLightPreset(lp); lightSet = lp; m.setStyleUrl(m.baseStyle())
@@ -591,8 +592,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 else -> m.setStyleUrl(if (night) "mapbox://styles/mapbox/navigation-night-v1" else "mapbox://styles/mapbox/navigation-day-v1")
             }
         }
-        // (the light follows the main screen's as it changes through the day: dawn, day, dusk, night)
-        if (same && !noMapbox && source == "mapbox") { val lp = src?.lightNow; if (lp != null && lp != lightSet) { lightSet = lp; m.setLightPreset(lp) } }
+        // (the light follows the main screen's as it changes through the day: dawn, day, dusk, night,
+        // whatever colours this display wears - day and night are the car's, not the style's)
+        if (!noMapbox && source == "mapbox" && standard) { val lp = src?.lightNow; if (lp != null && lp != lightSet) { lightSet = lp; m.setLightPreset(lp) } }
         val st = e?.clusterState()
         val pos = st?.first ?: lastKnown() ?: return
         val bearing = st?.second ?: 0.0
@@ -1196,15 +1198,3 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
     }
 }
 
-/**
- * The driver's display's effective map detail: Settings > Map style > Map detail is the ceiling, and
- * this display's own 3D detail switch can only trim below it. Full needs both (3D complete there and
- * the switch on here); Lightest there stays lightest here; anything else is lite. So the second map
- * is never heavier than the one that was asked for, and the 3D switches here never promise objects
- * the configured detail cannot draw.
- */
-private fun clusterDetail(prefs: Prefs): String = when (prefs.mapDetail()) {
-    "lightest" -> "lightest"
-    "full" -> if (prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full") "full" else "lite"
-    else -> "lite"
-}

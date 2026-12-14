@@ -177,7 +177,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                         }
                         val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
-                        val clusterFull = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
+                        val clusterFull = prefs.clusterEffectiveDetail() == "full"
+                        val clusterDetailOn = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
                         // the one zoom value, including the old Closer/Normal/Further choice until it is folded
                         // in (each old step was 0.7 of a level); shown in small steps, not hundredths
                         val zoomTotal = (prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 70 +
@@ -206,10 +207,36 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
                         }
-                        if (cluster) item { SetSwitch("st-clulook", L.t("Main screen colours"), L.t("Follow the map style settings: colours, lettering, map source and detail"),
-                            prefs.b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) { prefs.put(PreferenceKeys.CLUSTER_SAME_LOOK, it) } }
-                        if (cluster) item { SetSwitch("st-cludetail", L.t("3D detail"), L.t("Buildings and objects with height; needs 3D complete in the map style settings"),
-                            clusterFull) { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") } }
+                        // this display's own style, part by part: each follows the main screen (Settings >
+                        // Map style) until a value of its own is picked, so the two displays can differ.
+                        // They replace the one Main screen colours switch, whose on/off is what they read
+                        // as until first picked, so nothing jumps
+                        if (cluster) item {
+                            SetChoice("st-clucols", L.t("Colours"), listOf("follow" to L.t("Follow main screen"), "mapbox" to L.t("Mapbox"),
+                                "horizon" to L.t("Horizon"), "twilight" to L.t("Twilight"), "faded" to L.t("Faded"),
+                                "grey" to L.t("Grey"), "ember" to L.t("Ember"), "mono" to L.t("Mono Night"),
+                                "forest" to L.t("Forest"), "arctic" to L.t("Arctic"), "contrast" to L.t("High Contrast"),
+                                "sepia" to L.t("Sepia"), "neon" to L.t("Neon"), "pastel" to L.t("Pastel"),
+                                "car" to L.t("Match my car"), "custom" to L.t("Custom")),
+                                prefs.clusterColoursChoice()) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_COLOURS, it) }
+                        }
+                        if (cluster) item {
+                            SetChoice("st-clufont", L.t("Font"), listOf("follow" to L.t("Follow main screen"), "standard" to L.t("Standard")) +
+                                com.headunit.launcher.MAP_FONTS.map { it to it },
+                                prefs.clusterFontChoice()) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_FONT, it) }
+                        }
+                        if (cluster) item {
+                            SetChoice("st-clusrc", L.t("Map source"), listOf("follow" to L.t("Follow main screen"), "mapbox" to L.t("Mapbox"),
+                                "tomtom" to L.t("TomTom"), "osm" to L.t("OpenStreetMap")),
+                                prefs.clusterSourceChoice()) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_SOURCE, it) }
+                        }
+                        if (cluster) item {
+                            SetChoice("st-cludet", L.t("Map detail"), listOf("follow" to L.t("Follow main screen"), "full" to L.t("Full 3D"),
+                                "lite" to L.t("Lite"), "lightest" to L.t("Lightest")),
+                                prefs.clusterDetailChoice()) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_DETAIL, it) }
+                        }
+                        if (cluster) item { SetSwitch("st-cludetail", L.t("3D detail"), L.t("Buildings and objects with height; needs Full 3D in the map detail above"),
+                            clusterDetailOn) { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") } }
                         if (cluster && clusterFull) item { SetSwitch("st-clubld", L.t("Buildings"), "",
                             prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)) { prefs.put(PreferenceKeys.CLUSTER_BUILDINGS, it) } }
                         if (cluster && clusterFull) item { SetSwitch("st-clutree", L.t("Trees"), "",
@@ -386,20 +413,26 @@ private fun SetSwitch(id: String, title: String, sub: String, on: Boolean, set: 
     }
 }
 
-/** A setting with a few values: all of them showing, the one picked lit up; tap another to change. */
+/** A setting with a few values: all of them showing, the one picked lit up; tap another to change.
+ *  More than six values (the driver's display's colours and lettering) wrap four to a row, or the
+ *  labels would be squeezed to nothing in one row. */
 @Composable
 private fun SetChoice(id: String, title: String, options: List<Pair<String, String>>, current: String, pick: (String) -> Unit) {
     val c = LocalVw.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tile).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((key, label) in options) {
+        val rows = if (options.size <= 6) listOf(options) else options.chunked(4)
+        for (row in rows) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((key, label) in row) {
                 val sel = key == current
                 Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(50)).background(if (sel) c.accent else c.line).carTap("$id-$key") { pick(key) }.padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center) {
                     Text(label, color = if (sel) Color.White else c.text, fontSize = 14.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            repeat(rows.maxOf { it.size } - row.size) { Box(Modifier.weight(1f).height(38.dp)) }
+        }
         }
     }
 }

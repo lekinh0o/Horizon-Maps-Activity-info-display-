@@ -393,8 +393,26 @@ internal object PreferenceKeys {
     /** Legacy turn-card position on the driver's display (0 to 100 percent of the room). Folded into
      *  CLUSTER_CARD_Y by the cleaned-up menu; kept so an older backup can be migrated exactly. */
     const val CLUSTER_CARD_POS = "clustercardpos"
-    /** The driver's display shows the main car screen's map and colours, kept flat (on by default); off: Mapbox's plain driving map. */
+    /** Legacy master switch for the driver's display style (on by default): on followed Settings > Map
+     *  style in full, off kept Mapbox's plain driving map. Superseded by the four CLUSTER_STYLE_* choices
+     *  below; kept so they can be derived from it without the display jumping, and so an older backup still
+     *  means the same. Written in step with the choices whenever one is picked. */
     const val CLUSTER_SAME_LOOK = "clustersamelook"
+    /** The driver's display's own map colours: "follow" (the main screen's, as they come) or any colour set
+     *  from Settings > Map style ("mapbox", "horizon", "twilight", ..., "custom"). Absent until picked:
+     *  until then it reads as "follow" while the legacy switch above is on, and as "mapbox" (the plain
+     *  look it had) while it is off. */
+    const val CLUSTER_STYLE_COLOURS = "clusterstylecolours"
+    /** The driver's display's own lettering: "follow", "standard" (Mapbox's own) or a font name from
+     *  MAP_FONTS. Absent until picked, derived from the legacy switch like the colours. */
+    const val CLUSTER_STYLE_FONT = "clusterstylefont"
+    /** The driver's display's own map source: "follow", "mapbox", "tomtom" or "osm". Absent until picked,
+     *  derived from the legacy switch like the colours. */
+    const val CLUSTER_STYLE_SOURCE = "clusterstylesource"
+    /** The driver's display's own map detail ceiling: "follow", "full", "lite" or "lightest". Absent until
+     *  picked it reads as "follow": the detail always followed Settings > Map style, even with the legacy
+     *  switch off. CLUSTER_DETAIL (the 3D detail switch) still trims below this ceiling. */
+    const val CLUSTER_STYLE_DETAIL = "clusterstyledetail"
     /** Driver's display map detail: "lite" (default, flat, as today) or "full" (the main screen's detail, with the 3D objects below). */
     const val CLUSTER_DETAIL = "clusterdetail"
     /** With full detail on the driver's display: its own 3D buildings (on by default), whatever the main screen is set to. */
@@ -729,6 +747,74 @@ class Prefs(ctx: Context) {
         put(PreferenceKeys.CLUSTER_ROUTE_MODE, mode)
         put(PreferenceKeys.CLUSTER_TIMELINE, mode == "timeline" || mode == "both")
         put(PreferenceKeys.CLUSTER_MINIMAP, mode == "minimap" || mode == "both")
+    }
+
+    /**
+     * The driver's display's own map style, one choice per part of Settings > Map style (colours,
+     * lettering, map source, detail), each "follow" (the main screen's, live) or a value of its own.
+     * Until a part is picked it is derived from the legacy Main screen colours switch, read-only, so
+     * nothing jumps: switch on (or never touched) reads as "follow" everywhere, exactly as the display
+     * behaved; switch off reads as the plain look it had then (Mapbox colours, standard lettering,
+     * Mapbox's map), with the detail still following, as it always did.
+     */
+    fun clusterColoursChoice(): String =
+        s(PreferenceKeys.CLUSTER_STYLE_COLOURS, "").takeIf { it.isNotEmpty() }
+            ?: if (b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) "follow" else "mapbox"
+
+    fun clusterFontChoice(): String =
+        s(PreferenceKeys.CLUSTER_STYLE_FONT, "").takeIf { it.isNotEmpty() }
+            ?: if (b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) "follow" else "standard"
+
+    fun clusterSourceChoice(): String =
+        s(PreferenceKeys.CLUSTER_STYLE_SOURCE, "").takeIf { it.isNotEmpty() }
+            ?: if (b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) "follow" else "mapbox"
+
+    fun clusterDetailChoice(): String =
+        s(PreferenceKeys.CLUSTER_STYLE_DETAIL, "").takeIf { it.isNotEmpty() } ?: "follow"
+
+    /** The colour set the driver's display map wears now: its own choice, or the main screen's while following. */
+    fun clusterColours(): String =
+        clusterColoursChoice().let { if (it == "follow") s(PreferenceKeys.MAP_COLOURS, "horizon") else it }
+
+    /** The lettering the driver's display map wears now ("" is Mapbox's standard lettering). */
+    fun clusterFont(): String = when (val f = clusterFontChoice()) {
+        "follow" -> s(PreferenceKeys.MAP_FONT, "")
+        "standard" -> ""
+        else -> f
+    }
+
+    /** The map source the driver's display uses now, before the no-token and no-TomTom-key fallbacks. */
+    fun clusterSource(): String =
+        clusterSourceChoice().let { if (it == "follow") mapSource() else it }
+
+    /**
+     * The driver's display's effective map detail: its own detail choice (or the main screen's, while
+     * following) is the ceiling, and its 3D detail switch can only trim below it. Full needs both (Full 3D
+     * chosen and the switch on); Lightest stays lightest; anything else is lite. So the 3D switches there
+     * never promise objects the chosen detail cannot draw, and this second map is never heavier than asked.
+     */
+    fun clusterEffectiveDetail(): String = when (clusterDetailChoice().let { if (it == "follow") mapDetail() else it }) {
+        "lightest" -> "lightest"
+        "full" -> if (s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full") "full" else "lite"
+        else -> "lite"
+    }
+
+    /** Picks one part of the driver's display style, keeping the legacy switch in step (on while colours,
+     *  lettering and source all follow) so an older backup still shows the same. Picking Custom colours
+     *  starts them from the colours showing now, as in Settings > Map style, without touching the main
+     *  screen's own choice. Picking Full 3D detail also turns the 3D detail switch on, or the choice
+     *  would do nothing until it was found. */
+    fun setClusterStyle(key: String, value: String) {
+        if (key == PreferenceKeys.CLUSTER_STYLE_COLOURS && value == "custom" && clusterColours() != "custom" &&
+            s(PreferenceKeys.MAP_COLOURS, "horizon") != "custom") {
+            put(PreferenceKeys.CUSTOM_BASE, clusterColours())
+            put(PreferenceKeys.CUSTOM_DAY, ""); put(PreferenceKeys.CUSTOM_NIGHT, ""); put(PreferenceKeys.CUSTOM_ROUTE_W, 100)
+        }
+        put(key, value)
+        if (key == PreferenceKeys.CLUSTER_STYLE_DETAIL && value == "full")
+            put(PreferenceKeys.CLUSTER_DETAIL, "full")
+        put(PreferenceKeys.CLUSTER_SAME_LOOK,
+            clusterColoursChoice() == "follow" && clusterFontChoice() == "follow" && clusterSourceChoice() == "follow")
     }
 
     /**

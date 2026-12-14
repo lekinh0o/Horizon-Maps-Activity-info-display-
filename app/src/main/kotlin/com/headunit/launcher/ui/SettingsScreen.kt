@@ -1711,7 +1711,8 @@ private fun AndroidAutoSection(prefs: Prefs) {
 @Composable
 private fun DriverDisplaySection(prefs: Prefs) {
     val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
-    val clusterFull = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
+    val clusterFull = prefs.clusterEffectiveDetail() == "full"
+    val clusterDetailOn = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
     // The one zoom value, including the old Closer/Normal/Further choice until it is folded in (each old
     // step was 0.7 of a level). The slider shows small steps, not hundredths of a level.
     val zoomTotal = (prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 70 +
@@ -1734,13 +1735,33 @@ private fun DriverDisplaySection(prefs: Prefs) {
         if (cluster) {
             SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString(), L.t("Turn card and alerts")) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
-            SToggle(prefs, L.t("Main screen colours"), PreferenceKeys.CLUSTER_SAME_LOOK, true,
-                L.t("Follow the map style settings: colours, lettering, map source and detail"))
-            // (stored as "full"/"lite", not a boolean, so a switch of its own rather than SToggle)
+            // this display's own style, part by part: each follows the main screen (Settings > Map style)
+            // until a value of its own is picked, so the two displays can differ - lite here under a full
+            // 3D main screen, Twilight here under Horizon there. They replace the one Main screen colours
+            // switch, whose on/off is what they read as until first picked, so nothing jumps
+            SChoice(L.t("Colours"), listOf("follow" to L.t("Follow main screen"), "mapbox" to L.t("Mapbox"),
+                "horizon" to L.t("Horizon"), "twilight" to L.t("Twilight"), "faded" to L.t("Faded"),
+                "grey" to L.t("Grey"), "ember" to L.t("Ember"), "mono" to L.t("Mono Night"),
+                "forest" to L.t("Forest"), "arctic" to L.t("Arctic"), "contrast" to L.t("High Contrast"),
+                "sepia" to L.t("Sepia"), "neon" to L.t("Neon"), "pastel" to L.t("Pastel"),
+                "car" to L.t("Match my car"), "custom" to L.t("Custom")),
+                prefs.clusterColoursChoice(), L.t("Each follows the main screen until you pick its own"),
+                wrap = true) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_COLOURS, it) }
+            SChoice(L.t("Font"), listOf("follow" to L.t("Follow main screen"), "standard" to L.t("Standard")) +
+                com.headunit.launcher.MAP_FONTS.map { it to it },
+                prefs.clusterFontChoice(), wrap = true) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_FONT, it) }
+            SChoice(L.t("Map source"), listOf("follow" to L.t("Follow main screen"), "mapbox" to L.t("Mapbox"),
+                "tomtom" to L.t("TomTom"), "osm" to L.t("OpenStreetMap")),
+                prefs.clusterSourceChoice(), wrap = true) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_SOURCE, it) }
+            SChoice(L.t("Map detail"), listOf("follow" to L.t("Follow main screen"), "full" to L.t("Full 3D"),
+                "lite" to L.t("Lite"), "lightest" to L.t("Lightest")),
+                prefs.clusterDetailChoice(), wrap = true) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_DETAIL, it) }
+            // (stored as "full"/"lite", not a boolean, so a switch of its own rather than SToggle; it trims
+            // below the detail chosen above, and picking Full 3D there turns it on)
             SItem(L.t("3D detail"),
-                L.t("Buildings and objects with height; needs 3D complete in the map style settings"),
-                onClick = { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (clusterFull) "lite" else "full") }) {
-                Switch(clusterFull, { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") })
+                L.t("Buildings and objects with height; needs Full 3D in the map detail above"),
+                onClick = { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (clusterDetailOn) "lite" else "full") }) {
+                Switch(clusterDetailOn, { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") })
             }
             if (clusterFull) {
                 SToggle(prefs, L.t("Buildings"), PreferenceKeys.CLUSTER_BUILDINGS, true)
