@@ -1755,20 +1755,38 @@ class CarSettingsScreen(carContext: CarContext, private val holder: CarHolder, p
             .addText(L.t(if (cluster) "On (on cars that offer it) · tap to turn off" else "Off · tap to turn on"))
             .setOnClickListener { prefs.put(PreferenceKeys.CLUSTER_MAP, !cluster); invalidate() }.build()
         if (cluster) {
-            val cz = prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1)
             val ct = prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)
             rows += Row.Builder().setTitle(L.t("Driver's display text size"))
                 .addText(L.t(when (ct) { -1 -> "Smaller"; 1 -> "Larger"; 2 -> "Largest"; else -> "Normal" }) + L.t(" · tap to change"))
                 .setOnClickListener { prefs.put(PreferenceKeys.CLUSTER_TEXT, when (ct) { 0 -> 1; 1 -> 2; 2 -> -1; else -> 0 }); invalidate() }.build()
-            // where the turn card sits on the driver's display, clear of the car's own pictures: each tap moves it a quarter down (#566)
-            val cp = prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100)
-            rows += Row.Builder().setTitle(L.t("Driver's display card"))
-                .addText(L.t("{0} · tap to move it", if (cp == 0) L.t("Top") else if (cp >= 100) L.t("Bottom") else "$cp%"))
-                .setOnClickListener { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, if (cp >= 100) 0 else (cp + 25).coerceAtMost(100)); invalidate() }.build()
-            rows += toggleRow("Same look on the driver's display", PreferenceKeys.CLUSTER_SAME_LOOK, true, "The main screen's map and colours, kept flat. Off gives Mapbox's plain driving map, lighter for the phone")
+            // where the turn card sits on the driver's display, clear of the car's own pictures: the same one
+            // up/down setting as the other menus (the old place percentage is folded into it by the cluster,
+            // so writing it here would do nothing once that has happened); each tap moves it 5% down (#566)
+            val cardAnchor = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
+            val cardY = if (prefs.has(PreferenceKeys.CLUSTER_CARD_Y)) prefs.i(PreferenceKeys.CLUSTER_CARD_Y, 0).coerceIn(-100, 100)
+                else (prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50) +
+                    (if (cardAnchor == "bl" || cardAnchor == "cb" || cardAnchor == "br") -1 else 1) *
+                    prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100) * 67 / 100).coerceIn(-100, 100)
+            rows += Row.Builder().setTitle(L.t("Driver's display card up/down"))
+                .addText(L.t("{0} · tap to move it down", (if (cardY > 0) "+" else "") + "$cardY%"))
+                .setOnClickListener {
+                    prefs.put(PreferenceKeys.CLUSTER_CARD_Y, if (cardY >= 50) -50 else cardY + 5)
+                    prefs.put(PreferenceKeys.CLUSTER_CARD_POS, 0); prefs.put(PreferenceKeys.CLUSTER_CARD_DY, 0)
+                    invalidate()
+                }.build()
+            rows += toggleRow("Main screen colours", PreferenceKeys.CLUSTER_SAME_LOOK, true, "When the main screen shows a Mapbox map")
+            // the same one zoom setting as the other menus, in small steps (0 is the usual distance): the old
+            // Closer/Normal/Further choice is folded into it, so writing that here would only be folded back
+            val zoomTotal = (prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 70 +
+                prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)).coerceIn(-290, 320)
+            val zoomStep = (zoomTotal / 5.0).let { kotlin.math.round(it).toInt() }.coerceIn(-58, 64)
             rows += Row.Builder().setTitle(L.t("Driver's display zoom"))
-                .addText(L.t(when (cz) { 1 -> "Closer"; -1 -> "Further out"; -2 -> "Furthest out"; else -> "Normal" }) + L.t(" · tap to change"))
-                .setOnClickListener { prefs.put(PreferenceKeys.CLUSTER_ZOOM, when (cz) { 0 -> -1; -1 -> -2; -2 -> 1; else -> 0 }); invalidate() }.build()
+                .addText(L.t("{0} · tap to zoom in", (if (zoomStep > 0) "+" else "") + "$zoomStep"))
+                .setOnClickListener {
+                    val next = if (zoomStep >= 64) -58 else (zoomStep + 7).coerceAtMost(64)
+                    prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, next * 5); prefs.put(PreferenceKeys.CLUSTER_ZOOM, 0)
+                    invalidate()
+                }.build()
         }
         val max = limit.coerceIn(2, 12)
         val list = ItemList.Builder()

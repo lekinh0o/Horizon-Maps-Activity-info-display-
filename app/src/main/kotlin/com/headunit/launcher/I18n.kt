@@ -873,6 +873,7 @@ object L {
         for (code in m.keys) addOwn(m, code, I18nNoToll.rows(code))
         for (code in m.keys) addOwn(m, code, I18nShowLimits.rows(code))
         for (code in m.keys) addOwn(m, code, I18nClusterText.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nDriverDisplay.rows(code))
         for (code in m.keys) addOwn(m, code, I18nReportUpdate.rows(code))
         for (code in m.keys) addOwn(m, code, I18nPostcodes.rows(code))
         for (code in m.keys) addOwn(m, code, I18nCarGps.rows(code))

@@ -30,6 +30,7 @@ import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.Prefs
 import com.headunit.launcher.mapDetail
+import kotlin.math.roundToInt
 
 /**
  * The main car screen's engine, for the driver's display to follow (each Android Auto screen gets its own session, and they can't
@@ -116,7 +117,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val m = MapBinding(p.context, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f), smoothing = if (com.headunit.launcher.DeviceClass.strong()) 4 else 2)
             // optional full detail (the car's settings: Active Info Display): the main screen's detail, with the driver's
             // display's own switches for its 3D objects (all on unless turned off there), so what the cluster shows can be
-            // trimmed without touching the main screen. Default stays the lightest map: no 3D extras, no lamps (it's a
+            // trimmed without touching the main screen. Full here means full even if the main screen is set lighter,
+            // or the Buildings and Map details switches below would quietly do nothing. Default stays the lightest map: no 3D extras, no lamps (it's a
             // second map for the phone to draw, on top of the main screen's), so a second 3D render only happens on request.
             // (Read here, as the map is made: changing the switches takes a reconnect to show)
             val clusterFull = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
@@ -145,7 +147,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             m.setTheme("immersive")
             // (flat by default: with Same look on, it's the main screen's map without its 3D extras; set before any map loads.
             //  With full detail on, it takes the main screen's own detail preference instead)
-            m.setMapDetail(if (clusterFull) prefs.mapDetail() else "lite")
+            m.setMapDetail(if (clusterFull) "full" else "lite")
             // the car model / arrow is applied in follow(), as its switch changes: applied only here, turning the
             // car model off left nothing in its place until a reconnect (the arrow never came back)
             locatorApplied = null; pitchNow = -1.0; destShown = null; turnArrowShown = null
@@ -291,13 +293,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val room = (bottom - top - 2 * gap - v.height).coerceAtLeast(0)
         val baseY = if (anchor.second < 0) top + gap + room * pos / 100
             else bottom - gap - v.height - room * pos / 100
-        lp.topMargin = (baseY + (bottom - top) * dy.coerceIn(-50, 50) / 100)
+        lp.topMargin = (baseY + (bottom - top) * dy.coerceIn(-100, 100) / 100)
             .coerceIn(top, (bottom - v.height).coerceAtLeast(top))
         v.layoutParams = lp
     }
 
     /** The turn card inside the part of the display the driver can see, at its anchor (centre-top as it always was),
-     *  with the fine offset in from that edge. The alert pill follows under it. */
+     *  with its one up/down adjustment from that edge. The alert pill follows under it. */
     private fun placeCard() {
         val v = cardView ?: return
         try {
@@ -307,9 +309,23 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val maxW = (area.width() - 2 * gap).coerceAtLeast((120 * barDens).toInt())
             cardTrip?.maxWidth = maxW
             cardStreet?.maxWidth = (maxW - (cardArrow?.width ?: 0) - (24 * barDens).toInt()).coerceAtLeast((60 * barDens).toInt())
-            placeAnchored(v, anchorOf(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"),
-                prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100),
-                prefs.i(PreferenceKeys.CLUSTER_CARD_DX, 0), prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0))
+            val anchor = anchorOf(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
+            // One up/down setting now, not two: fold the legacy position (percent of the room in from the
+            // anchor's edge) and the legacy nudge (percent of the visible height) into CLUSTER_CARD_Y the
+            // first time the card is measured, using this display's real geometry so the card does not jump.
+            // For example, 34% of the room with a -24% nudge at a top anchor becomes about -1% overall.
+            if (!prefs.has(PreferenceKeys.CLUSTER_CARD_Y) && v.height > 0 && area.height() > 0) {
+                val room = (area.height() - 2 * gap - v.height).coerceAtLeast(0)
+                val sign = if (anchor.second < 0) 1 else -1
+                val combined = (prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50) +
+                    sign * prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100) * room.toDouble() / area.height())
+                    .roundToInt().coerceIn(-100, 100)
+                prefs.put(PreferenceKeys.CLUSTER_CARD_Y, combined)
+                prefs.put(PreferenceKeys.CLUSTER_CARD_POS, 0)
+                prefs.put(PreferenceKeys.CLUSTER_CARD_DY, 0)
+            }
+            placeAnchored(v, anchor, 0,
+                prefs.i(PreferenceKeys.CLUSTER_CARD_DX, 0), prefs.i(PreferenceKeys.CLUSTER_CARD_Y, 0))
             placeAlert()
         } catch (e: Exception) { }
     }
@@ -383,11 +399,17 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // the main screen does (Venus1504 #583)
         val noMapbox = com.headunit.launcher.Plus.free ||
             (e?.hasMapToken?.not() ?: !com.headunit.launcher.MapboxRest.looksValid(com.headunit.launcher.MapboxRest.clean(prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""))))
-        val look = if (noMapbox) "osm|$night" else if (same) "std|${src!!.coloursNow}|$night" else "nav|$night"
+        // With 3D detail on, the plain driving map cannot draw buildings, trees or facades, so those switches
+        // would do nothing there: use Mapbox's Standard map in its own colours instead (the main screen's
+        // colours only when Main screen colours is on and the main screen is showing a Mapbox map).
+        val clusterFull = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
+        val look = if (noMapbox) "osm|$night" else if (same) "std|${src!!.coloursNow}|$night"
+            else if (clusterFull) "std|mapbox|$night" else "nav|$night"
         if (look != lookSet || night != dark) {
             lookSet = look; dark = night
             if (noMapbox) { m.nightStyle = night; m.setStyleUrl(com.headunit.launcher.OsmStyle.json(night)) }
             else if (same) { m.nightStyle = night; m.setColours(src!!.coloursNow); m.setLightPreset(src.lightNow); lightSet = src.lightNow; m.setStyleUrl(m.baseStyle()) }
+            else if (clusterFull) { m.nightStyle = night; m.setColours("mapbox"); m.setLightPreset(if (night) "night" else "day"); lightSet = if (night) "night" else "day"; m.setStyleUrl(m.baseStyle()) }
             else m.setStyleUrl(if (night) "mapbox://styles/mapbox/navigation-night-v1" else "mapbox://styles/mapbox/navigation-day-v1")
         }
         // (the light follows the main screen's as it changes through the day: dawn, day, dusk, night)
@@ -430,8 +452,15 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // at speed so there's more road ahead, and Closer / Further from the car's settings
         val kmh = (e?.fix?.speed ?: 0.0) * 3.6
         val speedOut = ((kmh - 50.0) / 70.0).coerceIn(0.0, 1.0) * 0.8
-        val user = prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 0.7 +
-            prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 250) / 100.0
+        // One zoom setting now, not a choice plus a fine adjustment: fold the old choice into the fine
+        // value once (each old step was 0.7 of a level), so the total the driver picked does not change.
+        val legacyZoom = prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1)
+        if (legacyZoom != 0) {
+            prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE,
+                (legacyZoom * 70 + prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 250)).coerceIn(-290, 320))
+            prefs.put(PreferenceKeys.CLUSTER_ZOOM, 0)
+        }
+        val user = prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320) / 100.0
         // (closer as a turn comes up, as on the main screen: a little in the last 300 m, #430)
         val turnIn = e?.turn?.takeIf { route.isNotEmpty() }?.let { ((300.0 - it.dist) / 300.0).coerceIn(0.0, 1.0) * 0.7 } ?: 0.0
         // capped at the main screen's closest (18.7, NavigationPolicy): the fine zoom now reaches it from here
@@ -478,7 +507,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private fun updateAlert(e: NavEngine?) {
         val a = alertView ?: return
         val now = if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) e?.alert else null
-        if (now === alertShown) return
+        if (now === alertShown) {
+            // the text size still applies to an alert already showing
+            if (now != null) a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+            return
+        }
         alertShown = now
         if (now == null) { a.visibility = android.view.View.GONE; return }
         a.text = now.text

@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
@@ -166,57 +167,154 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         item { SetSwitch("st-home", L.t("Home button"), L.t("Under the search bar"), prefs.b(PreferenceKeys.HOME_BTN, true)) { prefs.put(PreferenceKeys.HOME_BTN, it) } }
                         item { SetSwitch("st-work", L.t("Work button"), L.t("Under the search bar"), prefs.b(PreferenceKeys.WORK_BTN, true)) { prefs.put(PreferenceKeys.WORK_BTN, it) } }
                         item { SetSwitch("st-cargps", L.t("Use the car's GPS"), L.t("Off uses only the phone's GPS for your position and direction. Try off if the arrow turns sideways or lags behind"), prefs.b(PreferenceKeys.CAR_GPS, true)) { prefs.put(PreferenceKeys.CAR_GPS, it) } }
-                        // ---- Active Info Display: the driver's display map and what it shows (its switches are read as
-                        // its map is made, so a change there shows after Android Auto reconnects)
+                        // ---- Driver's display: grouped the same way as the phone's Settings (Map, Car and arrow,
+                        // Turn card, Route timeline, Alerts), on the same preferences. Map style and 3D changes
+                        // show after Android Auto reconnects; zoom, tilt, positions and sizes apply straight away.
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
-                                Text(L.t("Active Info Display"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(L.t("Changes apply when Android Auto reconnects"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Driver's display"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Map, car, turn card and alerts in the instrument cluster"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
                         val clusterFull = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
-                        item { SetSwitch("st-clu", L.t("Map on the driver's display"), L.t("On cars that offer it"), cluster) { prefs.put(PreferenceKeys.CLUSTER_MAP, it) } }
+                        // the one zoom value, including the old Closer/Normal/Further choice until it is folded
+                        // in (each old step was 0.7 of a level); shown in small steps, not hundredths
+                        val zoomTotal = (prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 70 +
+                            prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)).coerceIn(-290, 320)
+                        // the one up/down value for the turn card; until the cluster folds the two old settings
+                        // into it with the display's real geometry, the same sum with the usual room (about two
+                        // thirds of the height), so 34% and -24% read as about -1% and the card does not jump
+                        val cardAnchor = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
+                        val cardY = if (prefs.has(PreferenceKeys.CLUSTER_CARD_Y)) prefs.i(PreferenceKeys.CLUSTER_CARD_Y, 0).coerceIn(-100, 100)
+                            else (prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50) +
+                                (if (cardAnchor == "bl" || cardAnchor == "cb" || cardAnchor == "br") -1 else 1) *
+                                prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100) * 67 / 100).coerceIn(-100, 100)
+                        fun setCardY(v: Int) {
+                            prefs.put(PreferenceKeys.CLUSTER_CARD_Y, v.coerceIn(-100, 100))
+                            prefs.put(PreferenceKeys.CLUSTER_CARD_POS, 0)
+                            prefs.put(PreferenceKeys.CLUSTER_CARD_DY, 0)
+                        }
+                        item {
+                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                Text(L.t("Map"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Map style and 3D changes apply when Android Auto reconnects. Zoom and tilt apply straight away."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        item { SetSwitch("st-clu", L.t("Show map"), L.t("On cars that offer it; applies when Android Auto reconnects"), cluster) { prefs.put(PreferenceKeys.CLUSTER_MAP, it) } }
                         if (cluster) item {
-                            SetChoice("st-clut", L.t("Driver's display text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
+                            SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
                         }
-                        // where the turn card sits on the driver's display (− up, + down), clear of the car's own pictures (#566)
+                        if (cluster) item { SetSwitch("st-clulook", L.t("Main screen colours"), L.t("When the main screen shows a Mapbox map"),
+                            prefs.b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) { prefs.put(PreferenceKeys.CLUSTER_SAME_LOOK, it) } }
+                        if (cluster) item { SetSwitch("st-cludetail", L.t("3D detail"), L.t("Buildings and objects with height; needs a Mapbox map and is heavier for the phone"),
+                            clusterFull) { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") } }
+                        if (cluster && clusterFull) item { SetSwitch("st-clubld", L.t("Buildings"), "",
+                            prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)) { prefs.put(PreferenceKeys.CLUSTER_BUILDINGS, it) } }
+                        if (cluster && clusterFull) item { SetSwitch("st-clutree", L.t("Trees"), "",
+                            prefs.b(PreferenceKeys.CLUSTER_TREES, true)) { prefs.put(PreferenceKeys.CLUSTER_TREES, it) } }
+                        if (cluster && clusterFull) item { SetSwitch("st-clulamp", L.t("Street lamps"), L.t("Mostly seen at night"),
+                            prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) { prefs.put(PreferenceKeys.CLUSTER_LAMPS, it) } }
+                        if (cluster && clusterFull) item { SetSwitch("st-cluextra", L.t("Map details"), L.t("Facades and landmarks need Buildings on; also paths, terrain and street furniture"),
+                            prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)) { prefs.put(PreferenceKeys.CLUSTER_EXTRAS, it) } }
                         if (cluster) item {
-                            val cp = prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100)
-                            SetStepper("st-clucard", L.t("Driver's display card"), if (cp == 0) L.t("Top") else if (cp == 100) L.t("Bottom") else "$cp%",
-                                { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp - 1).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp + 1).coerceAtMost(100)) })
+                            val v = (zoomTotal / 5f).roundToInt().coerceIn(-58, 64)
+                            SetStepper("st-cluzfine", L.t("Zoom"), (if (v > 0) "+" else "") + "$v",
+                                { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, ((v - 1) * 5).coerceAtLeast(-290)); prefs.put(PreferenceKeys.CLUSTER_ZOOM, 0) },
+                                { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, ((v + 1) * 5).coerceAtMost(320)); prefs.put(PreferenceKeys.CLUSTER_ZOOM, 0) })
                         }
-                        // the card's anchor place; one item per place, so picking the timeline's place swaps the two
                         if (cluster) item {
-                            SetChoice("st-clucardat", L.t("Driver's display card place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
-                                prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")) { pick ->
-                                val old = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
+                            val v = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
+                            SetStepper("st-cludpitch", L.t("Tilt"), "$v°", { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v - 5).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v + 5).coerceAtMost(75)) })
+                        }
+                        if (cluster) item {
+                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                Text(L.t("Car and arrow"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Position and size apply straight away."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (cluster) item { SetSwitch("st-clucar", L.t("Car model"), L.t("Show your car instead of the arrow"),
+                            prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) { prefs.put(PreferenceKeys.CLUSTER_CAR_MODEL, it) } }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20)
+                            SetStepper("st-clucarx", L.t("Car left/right"), (if (v > 0) "+" else "") + "$v",
+                                { prefs.put(PreferenceKeys.CLUSTER_CAR_X, (v - 1).coerceAtLeast(-20)) }, { prefs.put(PreferenceKeys.CLUSTER_CAR_X, (v + 1).coerceAtMost(20)) })
+                        }
+                        if (cluster) item {
+                            // past this the stepper would move without the car moving (the framing clamp in
+                            // Cluster.follow, which depends on the tilt), so it stops where the car stops
+                            val pitch = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
+                            val maxY = (((0.75 - (0.35 + ((pitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
+                            val v = prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, maxY)
+                            SetStepper("st-clucary", L.t("Car up/down"), (if (v > 0) "+" else "") + "$v",
+                                { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, (v - 1).coerceAtLeast(-10)) }, { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, (v + 1).coerceAtMost(maxY)) })
+                        }
+                        if (cluster) item {
+                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                Text(L.t("Car and arrow size"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Percentage of the main screen size, by map zoom"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200)
+                            SetStepper("st-cluarr13", L.t("Far away · zoom 13 or less"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200)
+                            SetStepper("st-cluarr14", L.t("Far · zoom 14"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200)
+                            SetStepper("st-cluarr15", L.t("Medium · zoom 15"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200)
+                            SetStepper("st-cluarr16", L.t("Close · zoom 16"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200)
+                            SetStepper("st-cluarr17", L.t("Very close · zoom 17 or more"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster) item {
+                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                Text(L.t("Turn card"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Place, size and adjustments apply straight away."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        // one item per place: picking the timeline's place swaps the two
+                        if (cluster) item {
+                            SetChoice("st-clucardat", L.t("Card place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                                cardAnchor) { pick ->
                                 if (prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false) &&
                                     pick == prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"))
-                                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, old)
+                                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, cardAnchor)
                                 prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, pick)
                             }
                         }
                         if (cluster) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150)
-                            SetStepper("st-clucardsz", L.t("Driver's display card size"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v - 5).coerceAtLeast(50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v + 5).coerceAtMost(150)) })
+                            SetStepper("st-clucardsz", L.t("Card size"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v - 5).coerceAtLeast(50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v + 5).coerceAtMost(150)) })
                         }
-                        // fine nudge for the card, sideways and up/down, in percent of the visible area; applies straight away
                         if (cluster) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_CARD_DX, 0).coerceIn(-50, 50)
-                            SetStepper("st-clucarddx", L.t("Driver's display card · left/right"), (if (v > 0) "+" else "") + "$v%",
+                            SetStepper("st-clucarddx", L.t("Card left/right"), (if (v > 0) "+" else "") + "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_CARD_DX, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_DX, (v + 1).coerceAtMost(50)) })
                         }
                         if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50)
-                            SetStepper("st-clucarddy", L.t("Driver's display card · up/down"), (if (v > 0) "+" else "") + "$v%",
-                                { prefs.put(PreferenceKeys.CLUSTER_CARD_DY, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_DY, (v + 1).coerceAtMost(50)) })
+                            SetStepper("st-clucarddy", L.t("Card up/down"), (if (cardY > 0) "+" else "") + "$cardY%",
+                                { setCardY(cardY - 1) }, { setCardY(cardY + 1) })
                         }
-                        if (cluster) item { SetSwitch("st-clutl", L.t("Route timeline on the driver's display"), L.t("Traffic, cameras, services and stops, with your progress"),
+                        if (cluster) item {
+                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                Text(L.t("Route timeline"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Place and adjustments apply straight away."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (cluster) item { SetSwitch("st-clutl", L.t("Show timeline"), L.t("Traffic, cameras, services and stops, with your progress"),
                             prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE, it) } }
                         if (cluster && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) item {
-                            SetChoice("st-clutlat", L.t("Driver's display timeline place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                            SetChoice("st-clutlat", L.t("Timeline place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                                 prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")) { pick ->
                                 val old = prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
                                 if (pick == prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"))
@@ -224,85 +322,23 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, pick)
                             }
                         }
-                        // the same fine nudge for the timeline
                         if (cluster && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50)
-                            SetStepper("st-clutldx", L.t("Driver's display timeline · left/right"), (if (v > 0) "+" else "") + "$v%",
+                            SetStepper("st-clutldx", L.t("Timeline left/right"), (if (v > 0) "+" else "") + "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, (v + 1).coerceAtMost(50)) })
                         }
                         if (cluster && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-50, 50)
-                            SetStepper("st-clutldy", L.t("Driver's display timeline · up/down"), (if (v > 0) "+" else "") + "$v%",
+                            SetStepper("st-clutldy", L.t("Timeline up/down"), (if (v > 0) "+" else "") + "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v + 1).coerceAtMost(50)) })
                         }
-                        if (cluster) item { SetSwitch("st-clualert", L.t("Alerts on the driver's display"), L.t("Speed, camera and hazard pop-ups, under the card"),
+                        if (cluster) item {
+                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                Text(L.t("Alerts"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (cluster) item { SetSwitch("st-clualert", L.t("Show alerts"), L.t("Speed, camera and hazard warnings below the turn card"),
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
-                        if (cluster) item { SetSwitch("st-clucar", L.t("Car model on the driver's display"), L.t("Your car instead of the arrow, as on the main screen"),
-                            prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) { prefs.put(PreferenceKeys.CLUSTER_CAR_MODEL, it) } }
-                        if (cluster) item { SetSwitch("st-clulook", L.t("Same look on the driver's display"), L.t("The main screen's map and colours, kept flat. Off gives Mapbox's plain driving map, lighter for the phone"),
-                            prefs.b(PreferenceKeys.CLUSTER_SAME_LOOK, true)) { prefs.put(PreferenceKeys.CLUSTER_SAME_LOOK, it) } }
-                        if (cluster) item { SetSwitch("st-cludetail", L.t("Full detail on the driver's display"), L.t("The main screen's detail, with the 3D objects below. Heavier for the phone to draw; off keeps the light flat map"),
-                            clusterFull) { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") } }
-                        // the driver's display's own 3D objects, with full detail on: trim them here without touching
-                        // the main screen's settings
-                        if (cluster && clusterFull) item { SetSwitch("st-clubld", L.t("3D buildings on the driver's display"), L.t("Buildings with height, as on the main screen"),
-                            prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)) { prefs.put(PreferenceKeys.CLUSTER_BUILDINGS, it) } }
-                        if (cluster && clusterFull) item { SetSwitch("st-clutree", L.t("Trees on the driver's display"), "",
-                            prefs.b(PreferenceKeys.CLUSTER_TREES, true)) { prefs.put(PreferenceKeys.CLUSTER_TREES, it) } }
-                        if (cluster && clusterFull) item { SetSwitch("st-clulamp", L.t("Street lamps on the driver's display"), "",
-                            prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) { prefs.put(PreferenceKeys.CLUSTER_LAMPS, it) } }
-                        if (cluster && clusterFull) item { SetSwitch("st-cluextra", L.t("Map extras on the driver's display"), L.t("Facades, landmarks, paths, terrain and street furniture"),
-                            prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)) { prefs.put(PreferenceKeys.CLUSTER_EXTRAS, it) } }
-                        if (cluster) item {
-                            SetChoice("st-cluz", L.t("Driver's display zoom"), listOf("1" to L.t("Closer"), "0" to L.t("Normal"), "-1" to L.t("Further out"), "-2" to L.t("Furthest out")),
-                                prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1).toString()) { prefs.put(PreferenceKeys.CLUSTER_ZOOM, it.toInt()) }
-                        }
-                        // fine zoom on top of the choice above, in hundredths of a level, 5 at a time; applies straight away
-                        if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 250)
-                            SetStepper("st-cluzfine", L.t("Driver's display fine zoom"), (if (v > 0) "+" else "") + "%.2f".format(v / 100.0),
-                                { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, (v - 5).coerceAtLeast(-150)) }, { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, (v + 5).coerceAtMost(250)) })
-                        }
-                        // the map's tilt on the driver's display; applies straight away
-                        if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
-                            SetStepper("st-cludpitch", L.t("Driver's display tilt"), "$v°", { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v - 5).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v + 5).coerceAtMost(75)) })
-                        }
-                        // where the car/arrow sits in the window (the driver's X/Y scale); applies straight away.
-                        // X: positive moves it right. Y: negative lifts it up, away from the panel's bottom bar;
-                        // -2 is where it sits today at a 75-degree tilt, so -5 lifts it clear of that bar
-                        if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20)
-                            SetStepper("st-clucarx", L.t("Driver's display car X (+ right)"), (if (v > 0) "+" else "") + "$v",
-                                { prefs.put(PreferenceKeys.CLUSTER_CAR_X, (v - 1).coerceAtLeast(-20)) }, { prefs.put(PreferenceKeys.CLUSTER_CAR_X, (v + 1).coerceAtMost(20)) })
-                        }
-                        if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10)
-                            SetStepper("st-clucary", L.t("Driver's display car Y (- up)"), (if (v > 0) "+" else "") + "$v",
-                                { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, (v - 1).coerceAtLeast(-10)) }, { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, (v + 1).coerceAtMost(10)) })
-                        }
-                        // the driver's display arrow's size at each map zoom, as a percentage of the car screen's Arrow
-                        // size: smaller far out, bigger close in, blended smoothly between zooms as the map moves
-                        if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200)
-                            SetStepper("st-cluarr13", L.t("Driver's display arrow · zoom 13 or less"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, (v + 5).coerceAtMost(200)) })
-                        }
-                        if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200)
-                            SetStepper("st-cluarr14", L.t("Driver's display arrow · zoom 14"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, (v + 5).coerceAtMost(200)) })
-                        }
-                        if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200)
-                            SetStepper("st-cluarr15", L.t("Driver's display arrow · zoom 15"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, (v + 5).coerceAtMost(200)) })
-                        }
-                        if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200)
-                            SetStepper("st-cluarr16", L.t("Driver's display arrow · zoom 16"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, (v + 5).coerceAtMost(200)) })
-                        }
-                        if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200)
-                            SetStepper("st-cluarr17", L.t("Driver's display arrow · zoom 17 or more"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, (v + 5).coerceAtMost(200)) })
-                        }
                         // how close the map zooms in for turns and junctions (also in the phone's Settings)
                         item {
                             SetChoice("st-jz", L.t("Junction zoom"), listOf("-1" to L.t("Further"), "0" to L.t("Usual"), "1" to L.t("Closer"), "2" to L.t("Closest")),

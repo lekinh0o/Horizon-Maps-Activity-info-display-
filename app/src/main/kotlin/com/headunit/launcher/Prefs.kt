@@ -383,13 +383,15 @@ internal object PreferenceKeys {
     const val ARROW_SIDE = "arrowside"
     /** The head unit's headlight setting (car_mode) reads the other way round on this unit. */
     const val LAMPS_INVERT = "lampsinvert"
-    /** How close the map on the driver's display is: -2 (furthest out) to 1 (closest), 0 normal. */
+    /** Legacy driver's display zoom choice (-2 to 1). Folded into CLUSTER_ZOOM_FINE by the cleaned-up menu;
+     *  kept so an older backup still means the same zoom. */
     const val CLUSTER_ZOOM = "clusterzoom"
     /** Android Auto: use the car's own GPS (position and direction) when it gives one; off uses only the phone's (on by default). */
     const val CAR_GPS = "cargps"
     /** The writing on the driver's display (the turn, time left, distance and arrival): -1 smaller, 0 normal (bigger than it was), 1 larger, 2 largest. */
     const val CLUSTER_TEXT = "clustertext"
-    /** Where the turn card sits on the driver's display: 0 (top, as it always was) to 100 (bottom) percent of the part the car shows. */
+    /** Legacy turn-card position on the driver's display (0 to 100 percent of the room). Folded into
+     *  CLUSTER_CARD_Y by the cleaned-up menu; kept so an older backup can be migrated exactly. */
     const val CLUSTER_CARD_POS = "clustercardpos"
     /** The driver's display shows the main car screen's map and colours, kept flat (on by default); off: Mapbox's plain driving map. */
     const val CLUSTER_SAME_LOOK = "clustersamelook"
@@ -415,7 +417,7 @@ internal object PreferenceKeys {
     /** Alert pop-ups (speed, cameras, hazards) also on the driver's display (off by default). */
     const val CLUSTER_ALERTS = "clusteralerts"
     /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
-     *  CLUSTER_CARD_POS stays the fine offset in from that edge, in percent of the room. */
+     *  CLUSTER_CARD_Y is the one up/down adjustment from that edge. */
     const val CLUSTER_CARD_ANCHOR = "clustercardanchor"
     /** The turn card's size on the driver's display, in percent (50 to 150, 100 as it always was). */
     const val CLUSTER_CARD_SIZE = "clustercardsize"
@@ -424,7 +426,8 @@ internal object PreferenceKeys {
     /** Where the route timeline is anchored: same six places as the card ("cb" by default); one item per place, so picking the
      *  card's place swaps the two. */
     const val CLUSTER_TIMELINE_ANCHOR = "clustertimelineanchor"
-    /** Fine zoom on the driver's display, in hundredths of a zoom level (-150 to 250, in steps of 5), on top of CLUSTER_ZOOM. */
+    /** The one zoom adjustment on the driver's display, in hundredths of a zoom level (-290 to 320, in steps of 5;
+     *  the menu shows steps). It includes the old CLUSTER_ZOOM choice once folded in. */
     const val CLUSTER_ZOOM_FINE = "clusterzoomfine"
     /** The driver's display map's tilt (pitch) in degrees, 0 (flat) to 75 (the map's own limit), 40 as it always was. */
     const val CLUSTER_PITCH = "clusterpitch"
@@ -433,10 +436,14 @@ internal object PreferenceKeys {
      *  lifts the locator away from the instrument panel's bottom information bar. */
     const val CLUSTER_CAR_X = "clustercarx"
     const val CLUSTER_CAR_Y = "clustercary"
-    /** Fine nudge for the turn card on the driver's display, sideways and up/down, in percent of the visible area
+    /** Fine sideways nudge for the turn card on the driver's display, in percent of the visible area
      *  (-50 to 50, 0 as anchored; clamped so the card stays inside). */
     const val CLUSTER_CARD_DX = "clustercarddx"
+    /** Legacy fine up/down nudge for the turn card. Folded into CLUSTER_CARD_Y by the cleaned-up menu. */
     const val CLUSTER_CARD_DY = "clustercarddy"
+    /** The one up/down adjustment for the turn card, in percent of the visible height (-100 to 100, 0 at its
+     *  anchor; positive moves down). Absent until the legacy position and nudge have been folded into it. */
+    const val CLUSTER_CARD_Y = "clustercardy"
     /** The same fine nudge for the route timeline on the driver's display. */
     const val CLUSTER_TIMELINE_DX = "clustertimelinedx"
     const val CLUSTER_TIMELINE_DY = "clustertimelinedy"
@@ -672,6 +679,8 @@ class Prefs(ctx: Context) {
     fun s(k: String, d: String) = state(k).value ?: d
     fun b(k: String, d: Boolean) = state(k).value?.toBooleanStrictOrNull() ?: d
     fun i(k: String, d: Int) = state(k).value?.toIntOrNull() ?: d
+    /** Whether a value has ever been stored under [k] (for one-time migrations that must tell "absent" from a default). */
+    fun has(k: String) = state(k).value != null
     fun f(k: String, d: Float) = state(k).value?.toFloatOrNull() ?: d
 
     /** Settings › Turn card colour: what you picked, or with none picked blue in the Horizon theme and the road signs' colours in Classic. */
