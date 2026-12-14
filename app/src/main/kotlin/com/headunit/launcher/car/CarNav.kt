@@ -1759,19 +1759,15 @@ class CarSettingsScreen(carContext: CarContext, private val holder: CarHolder, p
             rows += Row.Builder().setTitle(L.t("Driver's display text size"))
                 .addText(L.t(when (ct) { -1 -> "Smaller"; 1 -> "Larger"; 2 -> "Largest"; else -> "Normal" }) + L.t(" · tap to change"))
                 .setOnClickListener { prefs.put(PreferenceKeys.CLUSTER_TEXT, when (ct) { 0 -> 1; 1 -> 2; 2 -> -1; else -> 0 }); invalidate() }.build()
-            // where the turn card sits on the driver's display, clear of the car's own pictures: the same one
-            // up/down setting as the other menus (the old place percentage is folded into it by the cluster,
-            // so writing it here would do nothing once that has happened); each tap moves it 5% down (#566)
-            val cardAnchor = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
-            val cardY = if (prefs.has(PreferenceKeys.CLUSTER_CARD_Y)) prefs.i(PreferenceKeys.CLUSTER_CARD_Y, 0).coerceIn(-100, 100)
-                else (prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50) +
-                    (if (cardAnchor == "bl" || cardAnchor == "cb" || cardAnchor == "br") -1 else 1) *
-                    prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100) * 67 / 100).coerceIn(-100, 100)
+            // where the turn card sits on the driver's display, clear of the car's own pictures: the same
+            // pixel setting as the other menus' arrow buttons (the old percentages are folded into it by
+            // the cluster, so writing them here would do nothing once that has happened); each tap moves
+            // it 20 px down, wrapping back up (#566)
+            val cardPy = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0)
             rows += Row.Builder().setTitle(L.t("Driver's display card up/down"))
-                .addText(L.t("{0} · tap to move it down", (if (cardY > 0) "+" else "") + "$cardY%"))
+                .addText(L.t("{0} · tap to move it down", (if (cardPy > 0) "+" else "") + cardPy + " px"))
                 .setOnClickListener {
-                    prefs.put(PreferenceKeys.CLUSTER_CARD_Y, if (cardY >= 50) -50 else cardY + 5)
-                    prefs.put(PreferenceKeys.CLUSTER_CARD_POS, 0); prefs.put(PreferenceKeys.CLUSTER_CARD_DY, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_CARD_PY, if (cardPy >= 200) -200 else cardPy + 20)
                     invalidate()
                 }.build()
             rows += toggleRow("Main screen colours", PreferenceKeys.CLUSTER_SAME_LOOK, true, "When the main screen shows a Mapbox map")

@@ -456,14 +456,20 @@ internal object PreferenceKeys {
      *  lifts the locator away from the instrument panel's bottom information bar. */
     const val CLUSTER_CAR_X = "clustercarx"
     const val CLUSTER_CAR_Y = "clustercary"
-    /** Fine sideways nudge for the turn card on the driver's display, in percent of the visible area
-     *  (-50 to 50, 0 as anchored; clamped so the card stays inside). */
+    /** Legacy fine sideways nudge for the turn card, in percent of the visible area. Folded into
+     *  CLUSTER_CARD_PX by the cluster (with the display's real geometry) the first time the card is
+     *  placed; kept so an older backup still means the same place. */
     const val CLUSTER_CARD_DX = "clustercarddx"
     /** Legacy fine up/down nudge for the turn card. Folded into CLUSTER_CARD_Y by the cleaned-up menu. */
     const val CLUSTER_CARD_DY = "clustercarddy"
-    /** The one up/down adjustment for the turn card, in percent of the visible height (-100 to 100, 0 at its
-     *  anchor; positive moves down). Absent until the legacy position and nudge have been folded into it. */
+    /** Legacy up/down adjustment for the turn card, in percent of the visible height. Folded into
+     *  CLUSTER_CARD_PY like CLUSTER_CARD_DX above. */
     const val CLUSTER_CARD_Y = "clustercardy"
+    /** Where the turn card sits from its anchor on the driver's display, in pixels (0, 0 as anchored;
+     *  +x right, +y down). The arrow buttons in the menus move it 20 px a tap; clamped so the card
+     *  stays inside the visible area. Absent until the legacy percentages have been folded in. */
+    const val CLUSTER_CARD_PX = "clustercardpx"
+    const val CLUSTER_CARD_PY = "clustercardpy"
     /** The same fine nudge for the route timeline on the driver's display. */
     const val CLUSTER_TIMELINE_DX = "clustertimelinedx"
     const val CLUSTER_TIMELINE_DY = "clustertimelinedy"
@@ -476,6 +482,10 @@ internal object PreferenceKeys {
     /** Which corner the route mini map sits in: "tl", "bl", "tr" (default) or "br". Top right by default,
      *  clear of the turn card (centre top) and the route timeline (centre bottom) as they come. */
     const val CLUSTER_MINIMAP_ANCHOR = "clusterminimapanchor"
+    /** Where the route mini map sits from its corner, in pixels (0, 0 in the corner; +x right, +y
+     *  down), moved 20 px a tap by the arrow buttons, clamped inside the visible area. */
+    const val CLUSTER_MINI_PX = "clusterminipx"
+    const val CLUSTER_MINI_PY = "clusterminipy"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */

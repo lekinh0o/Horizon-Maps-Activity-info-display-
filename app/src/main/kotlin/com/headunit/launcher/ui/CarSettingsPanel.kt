@@ -183,19 +183,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         // in (each old step was 0.7 of a level); shown in small steps, not hundredths
                         val zoomTotal = (prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 70 +
                             prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)).coerceIn(-290, 320)
-                        // the one up/down value for the turn card; until the cluster folds the two old settings
-                        // into it with the display's real geometry, the same sum with the usual room (about two
-                        // thirds of the height), so 34% and -24% read as about -1% and the card does not jump
                         val cardAnchor = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
-                        val cardY = if (prefs.has(PreferenceKeys.CLUSTER_CARD_Y)) prefs.i(PreferenceKeys.CLUSTER_CARD_Y, 0).coerceIn(-100, 100)
-                            else (prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50) +
-                                (if (cardAnchor == "bl" || cardAnchor == "cb" || cardAnchor == "br") -1 else 1) *
-                                prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100) * 67 / 100).coerceIn(-100, 100)
-                        fun setCardY(v: Int) {
-                            prefs.put(PreferenceKeys.CLUSTER_CARD_Y, v.coerceIn(-100, 100))
-                            prefs.put(PreferenceKeys.CLUSTER_CARD_POS, 0)
-                            prefs.put(PreferenceKeys.CLUSTER_CARD_DY, 0)
-                        }
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Map"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -326,14 +314,21 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             val v = prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150)
                             SetStepper("st-clucardsz", L.t("Card size"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v - 5).coerceAtLeast(50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v + 5).coerceAtMost(150)) })
                         }
+                        // arrows, not steppers: each tap moves the card 20 px from its place (the old
+                        // percent nudges are folded into these pixels by the cluster)
                         if (cluster) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_CARD_DX, 0).coerceIn(-50, 50)
-                            SetStepper("st-clucarddx", L.t("Card left/right"), (if (v > 0) "+" else "") + "$v%",
-                                { prefs.put(PreferenceKeys.CLUSTER_CARD_DX, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_DX, (v + 1).coerceAtMost(50)) })
-                        }
-                        if (cluster) item {
-                            SetStepper("st-clucarddy", L.t("Card up/down"), (if (cardY > 0) "+" else "") + "$cardY%",
-                                { setCardY(cardY - 1) }, { setCardY(cardY + 1) })
+                            SetNudgeArrows("st-clucardpos", L.t("Card position"),
+                                prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0),
+                                move = { dx, dy ->
+                                    prefs.put(PreferenceKeys.CLUSTER_CARD_PX,
+                                        (prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) + dx).coerceIn(-2000, 2000))
+                                    prefs.put(PreferenceKeys.CLUSTER_CARD_PY,
+                                        (prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) + dy).coerceIn(-2000, 2000))
+                                },
+                                reset = {
+                                    prefs.put(PreferenceKeys.CLUSTER_CARD_PX, 0)
+                                    prefs.put(PreferenceKeys.CLUSTER_CARD_PY, 0)
+                                })
                         }
                         if (cluster) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
@@ -372,6 +367,20 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster && prefs.clusterShowsMiniMap()) item {
                             SetChoice("st-cluminiat", L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                                 prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr")) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
+                        }
+                        if (cluster && prefs.clusterShowsMiniMap()) item {
+                            SetNudgeArrows("st-cluminipos", L.t("Mini map position"),
+                                prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0), prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0),
+                                move = { dx, dy ->
+                                    prefs.put(PreferenceKeys.CLUSTER_MINI_PX,
+                                        (prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0) + dx).coerceIn(-2000, 2000))
+                                    prefs.put(PreferenceKeys.CLUSTER_MINI_PY,
+                                        (prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0) + dy).coerceIn(-2000, 2000))
+                                },
+                                reset = {
+                                    prefs.put(PreferenceKeys.CLUSTER_MINI_PX, 0)
+                                    prefs.put(PreferenceKeys.CLUSTER_MINI_PY, 0)
+                                })
                         }
                         if (cluster) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
@@ -449,5 +458,31 @@ private fun SetStepper(id: String, title: String, value: String, minus: () -> Un
         Box(Modifier.size(40.dp).clip(btnShape(LocalVw.current.rich, 40.dp)).background(c.line).carTap("$id-m", minus), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Remove, L.t("Smaller"), tint = c.text, modifier = Modifier.size(22.dp)) }
         Text(value, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.width(64.dp).padding(horizontal = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Box(Modifier.size(40.dp).clip(btnShape(LocalVw.current.rich, 40.dp)).background(c.line).carTap("$id-p", plus), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, L.t("Larger"), tint = c.text, modifier = Modifier.size(22.dp)) }
+    }
+}
+
+/** Arrow buttons that nudge something on the driver's display 20 px a tap, with where it sits now
+ *  (x/y in pixels from its place) and a reset back to the place itself. */
+@Composable
+private fun SetNudgeArrows(id: String, title: String, x: Int, y: Int, move: (Int, Int) -> Unit, reset: () -> Unit) {
+    val c = LocalVw.current
+    fun signed(v: Int) = (if (v > 0) "+" else "") + "$v"
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tile).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(L.t("Each tap moves it 20 px") + " · x " + signed(x) + " · y " + signed(y),
+            color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            for ((i, arrow) in listOf(Triple("◀", -20, 0), Triple("▲", 0, -20), Triple("▼", 0, 20), Triple("▶", 20, 0)).withIndex()) {
+                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(c.line)
+                    .carTap("$id-$i") { move(arrow.second, arrow.third) }, contentAlignment = Alignment.Center) {
+                    Text(arrow.first, color = c.text, fontSize = 18.sp)
+                }
+            }
+            Box(Modifier.weight(1.4f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(c.line)
+                .carTap("$id-reset", reset).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                Text(L.t("Reset"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }

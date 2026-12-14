@@ -347,8 +347,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     }
 
     /** Puts [v] at its anchor inside the part of the display the driver can see. [pos] is the fine offset in from the
-     *  anchor's edge, in percent of the room (the card's setting; the timeline sits right at its edge). */
-    private fun placeAnchored(v: android.view.View, anchor: Pair<Int, Int>, pos: Int, dx: Int = 0, dy: Int = 0) {
+     *  anchor's edge, in percent of the room (the timeline sits right at its edge). [dx]/[dy] nudge it in
+     *  percent of the visible area (the timeline); [px]/[py] nudge it in pixels (the card and the mini
+     *  map, moved by the menus' arrow buttons). Either way it is clamped inside the visible area. */
+    private fun placeAnchored(v: android.view.View, anchor: Pair<Int, Int>, pos: Int, dx: Int = 0, dy: Int = 0,
+                              px: Int = 0, py: Int = 0) {
         val area = visible ?: Rect(0, 0, width, height)
         val left = area.left.coerceAtLeast(0); val right = area.right.coerceAtMost(width).coerceAtLeast(left + 1)
         val top = area.top.coerceAtLeast(0); val bottom = area.bottom.coerceAtMost(height).coerceAtLeast(top + 1)
@@ -361,13 +364,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         // the fine nudge (the settings, in percent of the visible area), clamped so the item stays inside it:
         // it moves the item within its place, it never changes which place is whose
-        lp.leftMargin = (baseX + (right - left) * dx.coerceIn(-50, 50) / 100)
+        lp.leftMargin = (baseX + (right - left) * dx.coerceIn(-50, 50) / 100 + px)
             .coerceIn(left, (right - v.width).coerceAtLeast(left))
         lp.rightMargin = 0
         val room = (bottom - top - 2 * gap - v.height).coerceAtLeast(0)
         val baseY = if (anchor.second < 0) top + gap + room * pos / 100
             else bottom - gap - v.height - room * pos / 100
-        lp.topMargin = (baseY + (bottom - top) * dy.coerceIn(-100, 100) / 100)
+        lp.topMargin = (baseY + (bottom - top) * dy.coerceIn(-100, 100) / 100 + py)
             .coerceIn(top, (bottom - v.height).coerceAtLeast(top))
         v.layoutParams = lp
     }
@@ -384,22 +387,31 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             cardTrip?.maxWidth = maxW
             cardStreet?.maxWidth = (maxW - (cardArrow?.width ?: 0) - (24 * barDens).toInt()).coerceAtLeast((60 * barDens).toInt())
             val anchor = anchorOf(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
-            // One up/down setting now, not two: fold the legacy position (percent of the room in from the
-            // anchor's edge) and the legacy nudge (percent of the visible height) into CLUSTER_CARD_Y the
-            // first time the card is measured, using this display's real geometry so the card does not jump.
-            // For example, 34% of the room with a -24% nudge at a top anchor becomes about -1% overall.
-            if (!prefs.has(PreferenceKeys.CLUSTER_CARD_Y) && v.height > 0 && area.height() > 0) {
-                val room = (area.height() - 2 * gap - v.height).coerceAtLeast(0)
-                val sign = if (anchor.second < 0) 1 else -1
-                val combined = (prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50) +
-                    sign * prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100) * room.toDouble() / area.height())
-                    .roundToInt().coerceIn(-100, 100)
-                prefs.put(PreferenceKeys.CLUSTER_CARD_Y, combined)
-                prefs.put(PreferenceKeys.CLUSTER_CARD_POS, 0)
-                prefs.put(PreferenceKeys.CLUSTER_CARD_DY, 0)
+            // Pixels now, not percent: fold the legacy nudges into CLUSTER_CARD_PX/PY the first time the
+            // card is measured, using this display's real geometry so the card does not jump. Sideways
+            // was a percent of the visible width; up/down was the one percent of the visible height
+            // (itself folded from the older position and nudge, if that never happened). Each axis is
+            // folded only while it is still absent, so an arrow tap made before the card was ever
+            // placed is kept. The legacy values are left as they are for an older backup.
+            if ((!prefs.has(PreferenceKeys.CLUSTER_CARD_PX) || !prefs.has(PreferenceKeys.CLUSTER_CARD_PY)) &&
+                v.height > 0 && area.width() > 0 && area.height() > 0) {
+                if (!prefs.has(PreferenceKeys.CLUSTER_CARD_PX))
+                    prefs.put(PreferenceKeys.CLUSTER_CARD_PX,
+                        (area.width() * prefs.i(PreferenceKeys.CLUSTER_CARD_DX, 0).coerceIn(-50, 50) / 100.0).roundToInt())
+                if (!prefs.has(PreferenceKeys.CLUSTER_CARD_PY)) {
+                    val yPct = if (prefs.has(PreferenceKeys.CLUSTER_CARD_Y))
+                        prefs.i(PreferenceKeys.CLUSTER_CARD_Y, 0).coerceIn(-100, 100).toDouble()
+                    else {
+                        val room = (area.height() - 2 * gap - v.height).coerceAtLeast(0)
+                        val sign = if (anchor.second < 0) 1 else -1
+                        prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50) +
+                            sign * prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100) * room.toDouble() / area.height()
+                    }
+                    prefs.put(PreferenceKeys.CLUSTER_CARD_PY, (area.height() * yPct / 100.0).roundToInt())
+                }
             }
-            placeAnchored(v, anchor, 0,
-                prefs.i(PreferenceKeys.CLUSTER_CARD_DX, 0), prefs.i(PreferenceKeys.CLUSTER_CARD_Y, 0))
+            placeAnchored(v, anchor, 0, px = prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0),
+                py = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0))
             placeAlert()
         } catch (e: Exception) { }
     }
@@ -420,14 +432,16 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         } catch (e: Exception) { }
     }
 
-    /** The route mini map in its corner of the part of the display the driver can see. */
+    /** The route mini map in its corner of the part of the display the driver can see, nudged from
+     *  that corner in pixels by the menus' arrow buttons. */
     private fun placeMini() {
         val v = miniView ?: return
         try {
             val anchor = when (prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr")) {
                 "tl" -> -1 to -1; "bl" -> -1 to 1; "br" -> 1 to 1; else -> 1 to -1
             }
-            placeAnchored(v, anchor, 0)
+            placeAnchored(v, anchor, 0, px = prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0),
+                py = prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0))
         } catch (e: Exception) { }
     }
 

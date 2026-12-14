@@ -1708,6 +1708,28 @@ private fun AndroidAutoSection(prefs: Prefs) {
  * Settings and on the same preferences: set them here on the phone before connecting. Map style, 3D,
  * zoom, tilt, positions and sizes all apply straight away on the driver's display.
  */
+/** Arrow buttons that nudge something on the driver's display 20 px a tap, with where it sits now
+ *  (x/y in pixels from its place) and a reset back to the place itself. */
+@Composable
+private fun SNudgeArrows(title: String, x: Int, y: Int, move: (Int, Int) -> Unit, reset: () -> Unit) {
+    val c = LocalVw.current
+    fun signed(v: Int) = (if (v > 0) "+" else "") + "$v"
+    SItemStacked(title, L.t("Each tap moves it 20 px") + " · x " + signed(x) + " · y " + signed(y)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            for ((glyph, dx, dy) in listOf(Triple("◀", -20, 0), Triple("▲", 0, -20), Triple("▼", 0, 20), Triple("▶", 20, 0))) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(c.tile)
+                    .clickable { move(dx, dy) }, contentAlignment = Alignment.Center) {
+                    Text(glyph, color = c.text, fontSize = 18.sp)
+                }
+            }
+            Box(Modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(c.tile)
+                .clickable { reset() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Text(L.t("Reset"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
 @Composable
 private fun DriverDisplaySection(prefs: Prefs) {
     val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
@@ -1717,19 +1739,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
     // step was 0.7 of a level). The slider shows small steps, not hundredths of a level.
     val zoomTotal = (prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 70 +
         prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)).coerceIn(-290, 320)
-    // The one up/down value for the turn card. Until the cluster has folded the two old settings into it
-    // with the display's real geometry, show the same sum with the usual room (about two thirds of the
-    // height), so 34% and -24% read as about -1% here and the card does not jump when it is folded in.
     val cardAnchor = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
-    val cardY = if (prefs.has(PreferenceKeys.CLUSTER_CARD_Y)) prefs.i(PreferenceKeys.CLUSTER_CARD_Y, 0).coerceIn(-100, 100)
-        else (prefs.i(PreferenceKeys.CLUSTER_CARD_DY, 0).coerceIn(-50, 50) +
-            (if (cardAnchor == "bl" || cardAnchor == "cb" || cardAnchor == "br") -1 else 1) *
-            prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100) * 67 / 100).coerceIn(-100, 100)
-    fun setCardY(v: Int) {
-        prefs.put(PreferenceKeys.CLUSTER_CARD_Y, v.coerceIn(-100, 100))
-        prefs.put(PreferenceKeys.CLUSTER_CARD_POS, 0)
-        prefs.put(PreferenceKeys.CLUSTER_CARD_DY, 0)
-    }
     SGroup(L.t("Map"), footer = if (cluster) L.t("Map style and 3D changes apply straight away, like zoom and tilt.") else null) {
         SToggle(prefs, L.t("Show map"), PreferenceKeys.CLUSTER_MAP, true, L.t("On cars that offer it; applies when Android Auto reconnects"))
         if (cluster) {
@@ -1814,10 +1824,20 @@ private fun DriverDisplaySection(prefs: Prefs) {
         }
         SSlider(L.t("Card size"), prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150).toFloat(), 50f..150f, "%",
             steps = 19, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, it) }
-        SSlider(L.t("Card left/right"), prefs.i(PreferenceKeys.CLUSTER_CARD_DX, 0).coerceIn(-50, 50).toFloat(), -50f..50f, "%",
-            sub = L.t("Fine adjustment from its place"), steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CARD_DX, it) }
-        SSlider(L.t("Card up/down"), cardY.toFloat(), -100f..100f, "%",
-            sub = L.t("Fine adjustment from its place; + moves down"), steps = 199, reset = 0f) { setCardY(it) }
+        // arrows, not sliders: each tap moves the card 20 px from its place (the old percent nudges
+        // are folded into these pixels by the cluster, so the card stays where it was)
+        SNudgeArrows(L.t("Card position"),
+            prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0),
+            move = { dx, dy ->
+                prefs.put(PreferenceKeys.CLUSTER_CARD_PX,
+                    (prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) + dx).coerceIn(-2000, 2000))
+                prefs.put(PreferenceKeys.CLUSTER_CARD_PY,
+                    (prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) + dy).coerceIn(-2000, 2000))
+            },
+            reset = {
+                prefs.put(PreferenceKeys.CLUSTER_CARD_PX, 0)
+                prefs.put(PreferenceKeys.CLUSTER_CARD_PY, 0)
+            })
     }
     SGroup(L.t("Route"), footer = L.t("Place and adjustments apply straight away.")) {
         // one choice instead of a switch each: the timeline, the mini map, both or neither. Until it is
@@ -1843,6 +1863,18 @@ private fun DriverDisplaySection(prefs: Prefs) {
         if (prefs.clusterShowsMiniMap()) {
             SChoice(L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                 prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr"), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
+            SNudgeArrows(L.t("Mini map position"),
+                prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0), prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0),
+                move = { dx, dy ->
+                    prefs.put(PreferenceKeys.CLUSTER_MINI_PX,
+                        (prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0) + dx).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_MINI_PY,
+                        (prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0) + dy).coerceIn(-2000, 2000))
+                },
+                reset = {
+                    prefs.put(PreferenceKeys.CLUSTER_MINI_PX, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_MINI_PY, 0)
+                })
         }
     }
     SGroup(L.t("Alerts")) {
