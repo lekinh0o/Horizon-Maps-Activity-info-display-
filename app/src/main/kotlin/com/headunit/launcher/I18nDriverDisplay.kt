@@ -103,6 +103,11 @@ internal object I18nDriverDisplay {
         "Move the route timeline sideways on the driver's display",
         "Move the route timeline up or down on the driver's display",
         "Speed, camera and hazard warnings on the driver's display",
+        "Route mini map",
+        "The whole route in a corner, with you and the destination; only while navigating",
+        "Mini map place",
+        "Route mini map on the driver's display",
+        "Where the route mini map sits on the driver's display",
         "Reset"
     )
 
@@ -204,6 +209,11 @@ internal object I18nDriverDisplay {
         "Mover a linha do percurso para os lados no ecrã do condutor",
         "Mover a linha do percurso para cima ou para baixo no ecrã do condutor",
         "Avisos de velocidade, câmaras e perigos no ecrã do condutor",
+        "Mini mapa do percurso",
+        "O percurso inteiro num canto, consigo e o destino; só durante a navegação",
+        "Lugar do mini mapa",
+        "Mini mapa do percurso no ecrã do condutor",
+        "Onde fica o mini mapa do percurso no ecrã do condutor",
         "Repor"
     ),
         "ptbr" to listOf(
@@ -303,6 +313,11 @@ internal object I18nDriverDisplay {
         "Mover a linha do trajeto para os lados na tela do motorista",
         "Mover a linha do trajeto para cima ou para baixo na tela do motorista",
         "Avisos de velocidade, radares e perigos na tela do motorista",
+        "Mini mapa do trajeto",
+        "O trajeto inteiro num canto, com você e o destino; só durante a navegação",
+        "Lugar do mini mapa",
+        "Mini mapa do trajeto na tela do motorista",
+        "Onde fica o mini mapa do trajeto na tela do motorista",
         "Redefinir"
     ),
     )

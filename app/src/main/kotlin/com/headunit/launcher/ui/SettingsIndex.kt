@@ -338,6 +338,8 @@ private val allSettingsIndex = listOf(
     SettingRef("Map details", "Facades, landmarks, paths, terrain and street furniture on the driver's display", "Driver's display", 19),
     SettingRef("Zoom", "How close the driver's display map sits", "Driver's display", 19),
     SettingRef("Tilt", "How tilted the driver's display map is", "Driver's display", 19),
+    SettingRef("Route mini map", "Route mini map on the driver's display", "Driver's display", 19),
+    SettingRef("Mini map place", "Where the route mini map sits on the driver's display", "Driver's display", 19),
     SettingRef("Car model", "Show your car instead of the arrow on the driver's display", "Driver's display", 19),
     SettingRef("Car left/right", "Move the car or arrow sideways on the driver's display", "Driver's display", 19),
     SettingRef("Car up/down", "Move the car or arrow up or down on the driver's display", "Driver's display", 19),

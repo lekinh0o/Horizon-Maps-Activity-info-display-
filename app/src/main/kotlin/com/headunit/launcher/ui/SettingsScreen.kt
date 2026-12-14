@@ -1756,6 +1756,12 @@ private fun DriverDisplaySection(prefs: Prefs) {
             }
             SSlider(L.t("Tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
                 sub = L.t("0° is flat, 40° is the usual view and 75° is the most tilted"), steps = 14, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
+            SToggle(prefs, L.t("Route mini map"), PreferenceKeys.CLUSTER_MINIMAP, true,
+                L.t("The whole route in a corner, with you and the destination; only while navigating"))
+            if (prefs.b(PreferenceKeys.CLUSTER_MINIMAP, true)) {
+                SChoice(L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                    prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr"), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
+            }
         }
     }
     if (!cluster) return

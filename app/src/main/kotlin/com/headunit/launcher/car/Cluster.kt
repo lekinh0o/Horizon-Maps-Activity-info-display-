@@ -240,6 +240,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // Anchors and nudges work off the measured height, so it grows from its own edge and stays inside
             root.addView(timeline, FrameLayout.LayoutParams((320 * dens).toInt(), (44 * dens).toInt(), android.view.Gravity.TOP or android.view.Gravity.START))
             timelineView = timeline
+            // the route mini map: the whole route in a corner (north up), only with a route and only when
+            // switched on in the settings; added after the timeline so it sits over the map, under nothing else
+            val mini = ClusterMiniMapView(ctx).apply { visibility = android.view.View.GONE }
+            root.addView(mini, FrameLayout.LayoutParams((132 * dens).toInt(), (132 * dens).toInt(), android.view.Gravity.TOP or android.view.Gravity.START))
+            miniView = mini; miniRoute = null; miniFrac = -1f; miniHead = -999.0
             // alert pop-ups (speed, cameras, hazards) as a pill under the turn card, when switched on in the car's
             // settings: the main screen's own alert, read from its engine as it shows there
             val alert = android.widget.TextView(ctx).apply {
@@ -283,7 +288,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         m.viewInset = Rect(visibleArea.left.coerceAtLeast(0), visibleArea.top.coerceAtLeast(0),
             (width - visibleArea.right).coerceAtLeast(0), (height - visibleArea.bottom).coerceAtLeast(0))
         visible = Rect(visibleArea)
-        placeCard(); placeTimeline()
+        placeCard(); placeTimeline(); placeMini()
     }
     private var cardView: android.widget.LinearLayout? = null
     private var cardTurn: android.view.View? = null
@@ -308,6 +313,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var cardStreet: android.widget.TextView? = null
     private var cardTrip: android.widget.TextView? = null
     private var timelineView: ClusterTimelineView? = null
+    private var miniView: ClusterMiniMapView? = null
+    /** The route the mini map's sampled points came from, and what it last drew (so it only redraws on change). */
+    private var miniRoute: com.headunit.launcher.Route? = null
+    private var miniFrac = -1f
+    private var miniHead = -999.0
     private var alertView: android.widget.TextView? = null
     private var alertShown: com.headunit.launcher.AlertInfo? = null
     private var barDens = 1f
@@ -395,6 +405,67 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             placeAnchored(v, anchor, 0,
                 prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0))
         } catch (e: Exception) { }
+    }
+
+    /** The route mini map in its corner of the part of the display the driver can see. */
+    private fun placeMini() {
+        val v = miniView ?: return
+        try {
+            val anchor = when (prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr")) {
+                "tl" -> -1 to -1; "bl" -> -1 to 1; "br" -> 1 to 1; else -> 1 to -1
+            }
+            placeAnchored(v, anchor, 0)
+        } catch (e: Exception) { }
+    }
+
+    /** The route mini map's data, from the main screen's route: its shape (sampled down once per route, so
+     *  a long route's thousands of points never reach the little canvas), traffic per sampled stretch and
+     *  progress. Only with a route and the mini map switched on; redrawn only when something moved. */
+    private fun updateMini(e: NavEngine?, routing: Boolean) {
+        val v = miniView ?: return
+        val r = if (routing && prefs.b(PreferenceKeys.CLUSTER_MINIMAP, true)) e?.route else null
+        if (r == null || e == null || r.pts.size < 2) {
+            if (v.visibility != android.view.View.GONE) v.visibility = android.view.View.GONE
+            miniRoute = null
+            return
+        }
+        if (r !== miniRoute) {
+            miniRoute = r
+            val len = maxOf(1.0, r.len)
+            // at most ~240 points: plenty for a 132dp panel, and the shape survives (turns are kept by
+            // sampling evenly along the route, not by dropping the ends)
+            val step = maxOf(1, r.pts.size / 240)
+            val pts = ArrayList<LL>(); val cum = ArrayList<Float>(); val sev = ArrayList<Int>()
+            var i = 0
+            while (i < r.pts.size) {
+                pts.add(r.pts[i])
+                cum.add(((r.cum.getOrElse(i) { len }) / len).coerceIn(0.0, 1.0).toFloat())
+                i += step
+            }
+            if (pts.last() !== r.pts.last()) {
+                pts.add(r.pts.last()); cum.add(1f)
+            }
+            // traffic for each sampled stretch: the worst level inside it, as the timeline bins it
+            var from = 0
+            for (k in 1 until pts.size) {
+                val to = minOf(r.pts.size - 1, from + step)
+                var worst = 0
+                for (j in from until to) if (j < r.sev.size && r.sev[j] > worst) worst = r.sev[j]
+                sev.add(worst); from = to
+            }
+            v.pts = pts; v.cumFrac = cum.toFloatArray(); v.sev = sev.toIntArray()
+            miniFrac = -1f; miniHead = -999.0
+        }
+        val frac = (e.barProgress / maxOf(1.0, r.len)).coerceIn(0.0, 1.0).toFloat()
+        val head = e.fix?.heading ?: -999.0
+        v.night = dark == true
+        if (v.visibility != android.view.View.VISIBLE) { v.visibility = android.view.View.VISIBLE; placeMini() }
+        // cheap: this runs once a second, and the panel only redraws when progress or heading really moved
+        if (kotlin.math.abs(frac - miniFrac) > 0.0015f || kotlin.math.abs(head - miniHead) > 4.0) {
+            miniFrac = frac; miniHead = head
+            v.frac = frac; v.heading = head
+            v.invalidate()
+        }
     }
 
     /** The alert pill centred under the turn card (or at the top, with no card showing). */
@@ -584,8 +655,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (now - barAt < 1000L) return
         barAt = now
         // moved or resized in the car's settings: put where it was asked (cheap, once a second)
-        placeCard(); placeTimeline()
+        placeCard(); placeTimeline(); placeMini()
         updateTimeline(e, routing)
+        updateMini(e, routing)
         val eta = if (routing) e?.eta else null
         val imp = e?.imperial == true
         val turn = if (eta != null) e?.turn else null
@@ -721,7 +793,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { presentation?.dismiss() } catch (e: Throwable) { }
         try { display?.release() } catch (e: Throwable) { }
         try { owner.stop() } catch (e: Throwable) { }
-        map = null; presentation = null; display = null; cardView = null; cardBgView = null; turnBgView = null; timelineView = null; alertView = null; alertShown = null
+        map = null; presentation = null; display = null; cardView = null; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null
     }
 }
 
@@ -938,5 +1010,131 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
             paint.color = 0xFFD7DEE6.toInt()
             canvas.drawCircle(wx, yb - wheelR, 1f * u, paint)
         }
+    }
+}
+
+/**
+ * The route mini map on the driver's display: the whole route in a small glass panel in a corner, north up
+ * as an overview should be (it never turns with the car, so the shape of the journey stays put). The route
+ * is fitted into the panel with a margin, longitude squeezed by the latitude so the shape is true; the part
+ * already driven is dimmed to slate, the rest is blue with traffic amber/red where it slows, you are a white
+ * arrow with a blue heart pointing the way you face, the start a quiet white dot and the destination the red
+ * flag in its disc, as on the route timeline. Same glass family as the turn card and the capsule, so the
+ * three read as one set. Points arrive already sampled (ClusterSurface.updateMini); this only draws.
+ */
+class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) {
+    var pts: List<LL> = emptyList()
+    /** Each point's place along the route, 0 to 1 (same length as [pts]). */
+    var cumFrac: FloatArray = FloatArray(0)
+    /** Traffic level of each stretch between points (0 clear, 1 slow, 2 heavy), as Route.sev has it. */
+    var sev: IntArray = IntArray(0)
+    var frac: Float = 0f
+    /** The way the car faces, degrees from north; -999 when not known (the arrow follows the route then). */
+    var heading: Double = -999.0
+    var night: Boolean = false
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0 || h <= 0 || pts.size < 2) return
+        val dens = resources.displayMetrics.density
+        // the glass panel, the card's own fills: dark and see-through in both lights, brighter edge
+        val panel = android.graphics.RectF(1f, 1f, w - 1f, h - 1f)
+        val rad = 16f * dens
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = if (night) 0xA610151D.toInt() else 0xC210151D.toInt()
+        canvas.drawRoundRect(panel, rad, rad, paint)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = (1f * dens).coerceAtLeast(1f)
+        paint.color = 0x38FFFFFF
+        canvas.drawRoundRect(panel, rad, rad, paint)
+        // fit the route inside, with room for the flag disc and the arrow at the edges; longitude is
+        // squeezed by cos(latitude) so a route's shape is not stretched sideways away from the equator
+        var minLat = Double.MAX_VALUE; var maxLat = -Double.MAX_VALUE
+        var minLon = Double.MAX_VALUE; var maxLon = -Double.MAX_VALUE
+        for (q in pts) {
+            if (q.lat < minLat) minLat = q.lat; if (q.lat > maxLat) maxLat = q.lat
+            if (q.lon < minLon) minLon = q.lon; if (q.lon > maxLon) maxLon = q.lon
+        }
+        val squeeze = kotlin.math.cos(kotlin.math.toRadians((minLat + maxLat) / 2.0)).coerceIn(0.2, 1.0)
+        val spanX = maxOf(1e-9, (maxLon - minLon) * squeeze)
+        val spanY = maxOf(1e-9, maxLat - minLat)
+        val inset = 14f * dens
+        val scale = minOf((w - 2 * inset) / spanX, (h - 2 * inset) / spanY)
+        val ox = (w - (spanX * scale).toFloat()) / 2f
+        val oy = (h - (spanY * scale).toFloat()) / 2f
+        fun x(q: LL) = ox + ((q.lon - minLon) * squeeze * scale).toFloat()
+        fun y(q: LL) = oy + ((maxLat - q.lat) * scale).toFloat()
+        // a soft white casing under the route first, so it reads over the glass whatever is behind it
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeCap = android.graphics.Paint.Cap.ROUND
+        paint.strokeJoin = android.graphics.Paint.Join.ROUND
+        val path = android.graphics.Path()
+        path.moveTo(x(pts[0]), y(pts[0]))
+        for (i in 1 until pts.size) path.lineTo(x(pts[i]), y(pts[i]))
+        paint.strokeWidth = 6.5f * dens; paint.color = 0x59FFFFFF
+        canvas.drawPath(path, paint)
+        // stretch by stretch: driven slate, then blue, amber or red with the traffic
+        paint.strokeWidth = 4f * dens
+        for (i in 0 until pts.size - 1) {
+            val driven = (cumFrac.getOrElse(i + 1) { 1f }) <= frac
+            paint.color = when {
+                driven -> 0xFF64748B.toInt()
+                (sev.getOrElse(i) { 0 }) >= 2 -> 0xFFEF4444.toInt()
+                (sev.getOrElse(i) { 0 }) == 1 -> 0xFFF59E0B.toInt()
+                else -> 0xFF3B82F6.toInt()
+            }
+            canvas.drawLine(x(pts[i]), y(pts[i]), x(pts[i + 1]), y(pts[i + 1]), paint)
+        }
+        paint.style = android.graphics.Paint.Style.FILL
+        // the start, quietly; the destination flag in its disc, as on the timeline
+        paint.color = 0xCCFFFFFF.toInt()
+        canvas.drawCircle(x(pts.first()), y(pts.first()), 3f * dens, paint)
+        val dx = x(pts.last()); val dy = y(pts.last())
+        paint.color = android.graphics.Color.WHITE
+        canvas.drawCircle(dx, dy, 8f * dens, paint)
+        val flag = android.graphics.Path().apply {
+            moveTo(dx - 2.5f * dens, dy + 5f * dens)
+            lineTo(dx - 2.5f * dens, dy - 5.5f * dens)
+            lineTo(dx + 4.5f * dens, dy - 2.5f * dens)
+            lineTo(dx - 2.5f * dens, dy + 0.5f * dens)
+            close()
+        }
+        paint.color = 0xFFDC2626.toInt()
+        canvas.drawPath(flag, paint)
+        // you: on the route at your progress, an arrow the way you face (the route's own direction at that
+        // point when the heading isn't known), white with a blue heart and a soft halo, as the timeline's car
+        var seg = 0
+        while (seg < cumFrac.size - 2 && cumFrac[seg + 1] < frac) seg++
+        val f0 = cumFrac.getOrElse(seg) { 0f }; val f1 = cumFrac.getOrElse(seg + 1) { 1f }
+        val t = if (f1 > f0) ((frac - f0) / (f1 - f0)).coerceIn(0f, 1f) else 0f
+        val mx = x(pts[seg]) + (x(pts[seg + 1]) - x(pts[seg])) * t
+        val my = y(pts[seg]) + (y(pts[seg + 1]) - y(pts[seg])) * t
+        val routeBearing = Math.toDegrees(kotlin.math.atan2(
+            (x(pts[seg + 1]) - x(pts[seg])).toDouble(), -(y(pts[seg + 1]) - y(pts[seg])).toDouble()))
+        val face = if (heading > -900.0) heading else routeBearing
+        paint.color = 0x593B82F6
+        canvas.drawCircle(mx, my, 11f * dens, paint)
+        canvas.save()
+        canvas.translate(mx, my)
+        canvas.rotate(face.toFloat())
+        val arrow = android.graphics.Path().apply {
+            moveTo(0f, -8f * dens)
+            lineTo(5.5f * dens, 6f * dens)
+            lineTo(0f, 3f * dens)
+            lineTo(-5.5f * dens, 6f * dens)
+            close()
+        }
+        paint.color = android.graphics.Color.WHITE
+        canvas.drawPath(arrow, paint)
+        paint.color = 0xFF2563EB.toInt()
+        canvas.drawCircle(0f, 0f, 2.6f * dens, paint)
+        canvas.restore()
+        // north, quietly in the corner, since the panel never turns
+        paint.color = 0xB3FFFFFF.toInt()
+        paint.textSize = 10f * dens
+        paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        canvas.drawText("N", 8f * dens, 15f * dens, paint)
     }
 }

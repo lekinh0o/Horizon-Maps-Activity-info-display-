@@ -447,6 +447,12 @@ internal object PreferenceKeys {
     /** The same fine nudge for the route timeline on the driver's display. */
     const val CLUSTER_TIMELINE_DX = "clustertimelinedx"
     const val CLUSTER_TIMELINE_DY = "clustertimelinedy"
+    /** The route mini map (the whole route in a corner: driven part, traffic, you and the destination)
+     *  on the driver's display, only while navigating (on by default). */
+    const val CLUSTER_MINIMAP = "clusterminimap"
+    /** Which corner the route mini map sits in: "tl", "bl", "tr" (default) or "br". Top right by default,
+     *  clear of the turn card (centre top) and the route timeline (centre bottom) as they come. */
+    const val CLUSTER_MINIMAP_ANCHOR = "clusterminimapanchor"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
