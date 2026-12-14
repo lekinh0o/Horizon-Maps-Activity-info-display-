@@ -266,6 +266,28 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             prefs.b(PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_CONVENIENCE, it) } }
                         if (cluster && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoimall", L.t("Shopping centres"), "",
                             prefs.b(PreferenceKeys.CLUSTER_POI_MALL, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_MALL, it) } }
+                        // Light & 3D, this display's own switches, all off to start with; circling
+                        // takes the traffic overview's place, as on the main screen
+                        if (cluster) item {
+                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                Text(L.t("Light & 3D"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Applies straight away on the driver's display."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        // the plain driving map has no light to move (as Trees above)
+                        if (cluster && (clusterFull || prefs.clusterSource() != "mapbox")) item { SetSwitch("st-clusun", L.t("Sun in its real place"),
+                            L.t("Light and shadows come from where the sun really is right now, and at night from the moon"),
+                            prefs.b(PreferenceKeys.CLUSTER_SUN, false)) { prefs.put(PreferenceKeys.CLUSTER_SUN, it) } }
+                        if (cluster) item { SetSwitch("st-cluflat", L.t("Flatten the map to 2D at turns"), "",
+                            prefs.b(PreferenceKeys.CLUSTER_FLAT_TURN, false)) { prefs.put(PreferenceKeys.CLUSTER_FLAT_TURN, it) } }
+                        if (cluster) item { SetSwitch("st-clupitchsp", L.t("Tilt with speed"), L.t("Your tilt when slow, flatter at speed for a longer view"),
+                            prefs.b(PreferenceKeys.CLUSTER_PITCH_SPEED, false)) { prefs.put(PreferenceKeys.CLUSTER_PITCH_SPEED, it) } }
+                        if (cluster) item { SetSwitch("st-cluorbit", L.t("Circle the car when stopped"),
+                            L.t("After you've been stopped a while, the camera slowly circles your car, and comes back round as soon as you move off. It takes the place of the traffic overview. More work for a slow head unit"),
+                            prefs.b(PreferenceKeys.CLUSTER_ORBIT, false)) { prefs.put(PreferenceKeys.CLUSTER_ORBIT, it) } }
+                        if (cluster && !prefs.b(PreferenceKeys.CLUSTER_ORBIT, false)) item { SetSwitch("st-clutraffic", L.t("Traffic overview when stopped"),
+                            L.t("After 30 seconds stopped (lights, a queue), the map pulls back to a top-down view of the traffic round you, and back again when you move off"),
+                            prefs.b(PreferenceKeys.CLUSTER_TRAFFIC_VIEW, false)) { prefs.put(PreferenceKeys.CLUSTER_TRAFFIC_VIEW, it) } }
                         if (cluster) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Car and arrow"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

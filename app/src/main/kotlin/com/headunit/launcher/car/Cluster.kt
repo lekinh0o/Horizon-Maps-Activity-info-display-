@@ -170,6 +170,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // the car model / arrow is applied in follow(), as its switch changes: applied only here, turning the
             // car model off left nothing in its place until a reconnect (the arrow never came back)
             locatorApplied = null; pitchNow = -1.0; destShown = null; turnArrowShown = null
+            sunSet = null; clusterStoppedSince = 0L; clusterLastDrivingAt = 0L
+            camBearing = Double.NaN; orbitBearing = Double.NaN; orbitAt = 0L; orbitReturn = false
+            padNow = -1.0; sidePadNow = Double.NaN
             // (a new card: its colour, size, arrow and words all set afresh, or it stayed hidden until the words next changed)
             arrowScaleSet = -1f; turnColSet = 0; glassSet = null; alertBaseCol = 0; alertAlphaSet = -1; barText = ""; barSize = 0f; barAt = 0L
             val root = FrameLayout(p.context)
@@ -638,6 +641,17 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // (the light follows the main screen's as it changes through the day: dawn, day, dusk, night,
         // whatever colours this display wears - day and night are the car's, not the style's)
         if (!noMapbox && source == "mapbox" && standard) { val lp = src?.lightNow; if (lp != null && lp != lightSet) { lightSet = lp; m.setLightPreset(lp) } }
+        // the sun in its real place (this display's own Light & 3D switch): the map's own light
+        // opts, only the sun changed from their defaults, so nothing else about the light moves.
+        // It bites on the Standard map's day/night presets and on the TomTom/OpenStreetMap maps'
+        // own soft light, as on the main screen; the plain driving map has no light to move, so
+        // the menus only offer the switch while one of those is showing. Applied on change only:
+        // turning it off hands the light back (the map reloads its style, as the main screen's does)
+        val sunOn = prefs.b(PreferenceKeys.CLUSTER_SUN, false)
+        if (sunOn != sunSet) {
+            if (sunSet != null || sunOn) try { m.setLightOpts(MapBinding.LightOpts(sunReal = sunOn)) } catch (x: Exception) { }
+            sunSet = sunOn
+        }
         val st = e?.clusterState()
         val pos = st?.first ?: lastKnown() ?: return
         val bearing = st?.second ?: 0.0
@@ -687,8 +701,29 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val user = prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320) / 100.0
         // (closer as a turn comes up, as on the main screen: a little in the last 300 m, #430)
         val turnIn = e?.turn?.takeIf { route.isNotEmpty() }?.let { ((300.0 - it.dist) / 300.0).coerceIn(0.0, 1.0) * 0.7 } ?: 0.0
-        // capped at the main screen's closest (18.7, NavigationPolicy): the fine zoom now reaches it from here
-        val target = ((if (route.isNotEmpty()) 15.1 else 14.7) - speedOut + user + turnIn).coerceAtMost(18.7)
+        // Light & 3D when stopped, as the main screen has it (its own switches here): circling the
+        // car, or the traffic overview in its place - never both. Only stopped in traffic: driving
+        // within the last 10 minutes (not the phone lying still), and not near a turn or the end of
+        // the route, where the close-up matters more. No engine (the main screen away) means no
+        // speed either, so neither ever starts from the last known place alone.
+        val sp = e?.fix?.speed ?: 0.0
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        if (sp < 0.8) { if (clusterStoppedSince == 0L) clusterStoppedSince = nowMs }
+        else if (sp > 2.5) clusterStoppedSince = 0L
+        if (sp > 4.0) clusterLastDrivingAt = nowMs
+        val nearEnd = route.isNotEmpty() && ((e?.eta?.dist ?: Double.MAX_VALUE) < 400.0 ||
+            (e?.turn?.dist ?: Double.MAX_VALUE) < 200.0)
+        val stoppedInTraffic = e != null && clusterStoppedSince > 0L && clusterLastDrivingAt > 0L &&
+            nowMs - clusterLastDrivingAt < 10 * 60_000L && !nearEnd
+        val orbiting = prefs.b(PreferenceKeys.CLUSTER_ORBIT, false) && stoppedInTraffic &&
+            nowMs - clusterStoppedSince > 30_000L
+        val overview = !orbiting && prefs.b(PreferenceKeys.CLUSTER_TRAFFIC_VIEW, false) &&
+            stoppedInTraffic && nowMs - clusterStoppedSince > 30_000L
+        // capped at the main screen's closest (18.7, NavigationPolicy): the fine zoom now reaches it from here.
+        // The traffic overview pulls back about two zoom levels, as the main screen's does; the fine
+        // zoom still counts underneath, so it comes back to exactly where it was on moving off
+        val target = (((if (route.isNotEmpty()) 15.1 else 14.7) - speedOut + user + turnIn).coerceAtMost(18.7) -
+            if (overview) 1.8 else 0.0).coerceAtLeast(if (overview) 12.5 else 0.0)
         // eased, so the speed part doesn't make the map breathe in and out
         zoomNow = if (zoomNow < 0) target else zoomNow + (target - zoomNow) * 0.05
         // the arrow follows the car screen's Arrow size (it used to stay at the map's own, much bigger, size on the
@@ -702,7 +737,33 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         // the tilt eased like the zoom (and as the main screen eases its tilt): jumped in one step, the car
         // vanished from the driver's display when the tilt was adjusted
-        val pitchTarget = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toDouble()
+        var pitchTarget = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toDouble()
+        // tilt with speed, anchored on this display's own tilt: the chosen tilt (75 degrees, say)
+        // is the slow view, kept whole up to about 30 km/h, and the camera flattens from there as
+        // speed builds - 18 degrees flatter by about 110 km/h (75 -> 57, about 66 at 70 km/h) for
+        // the longer, calmer view at speed - easing back to the chosen tilt as you slow down. (The
+        // main screen anchors the other way, flatter when slow; here the driver's tilt is the
+        // starting point, never a ceiling trimmed from below.) The easing below smooths the rest
+        if (prefs.b(PreferenceKeys.CLUSTER_PITCH_SPEED, false)) {
+            val f = ((sp - 8.0) / 23.0).coerceIn(0.0, 1.0)  // 0 up to ~30 km/h, 1 at about 110 km/h
+            pitchTarget = (pitchTarget - 18.0 * f).coerceAtLeast(0.0)
+        }
+        // flatten to 2D at turns, as the main screen: coming up to a junction or roundabout the view
+        // eases down flat so the turn is easy to read, then tilts back up once away from it. Only for
+        // a real turn or roundabout, only in the last stretch before it, and not at speed. It
+        // multiplies whatever tilt stands (the chosen one, speed tilt included), so the two compose
+        if (route.isNotEmpty() && prefs.b(PreferenceKeys.CLUSTER_FLAT_TURN, false)) {
+            val t = e?.turn
+            if (t != null && sp < 22.0 && t.maneuver.uppercase().let {
+                    it.contains("ROUNDABOUT") || it.contains("TURN") || it.startsWith("SHARP") }) {
+                val reach = (sp * 5.0).coerceIn(80.0, 130.0)
+                val f = ((t.dist - 25.0) / (reach - 25.0)).coerceIn(0.0, 1.0)     // 0 at the turn, 1 when it is still a way off
+                pitchTarget *= f
+            }
+        }
+        // the traffic overview is flat top-down: it wins over the tilt, speed tilt and flattening
+        // alike (circling keeps the tilt, as the main screen's does)
+        if (overview) pitchTarget = 0.0
         pitchNow = if (pitchNow < 0) pitchTarget else pitchNow + (pitchTarget - pitchNow) * 0.08
         if (kotlin.math.abs(pitchTarget - pitchNow) < 0.05) pitchNow = pitchTarget
         // the steeper the tilt, the lower the car sits in the window (as on the main screen, pad 0.5-0.6): at a
@@ -719,9 +780,32 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // the locator's centre inside 30-70% across and 52.5-87.5% down the visible area.
         val carX = prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20)
         val carY = prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10)
-        val pad = (basePad + (carY + 2) * 0.04).coerceIn(0.05, 0.75)
-        val sidePad = (carX * 0.02).coerceIn(-0.4, 0.4)
-        m.cameraSet(pos, bearing, pitchNow, zoomNow, pad, sidePad)
+        // the traffic overview centres the car (the whole point is the traffic round it), easing
+        // there and back; circling and normal driving keep the driver's own X/Y place exactly
+        val padTarget = if (overview) 0.0 else (basePad + (carY + 2) * 0.04).coerceIn(0.05, 0.75)
+        val sideTarget = if (overview) 0.0 else (carX * 0.02).coerceIn(-0.4, 0.4)
+        padNow = if (padNow < 0) padTarget else padNow + (padTarget - padNow) * 0.08
+        sidePadNow = if (sidePadNow.isNaN()) sideTarget else sidePadNow + (sideTarget - sidePadNow) * 0.08
+        // circling: the camera slowly goes round the car (6 degrees a second, the main screen's
+        // slow setting), starting from the way it already faces so there is no jump; the car model
+        // itself keeps its real heading (setMe above). On moving off the bearing eases back the
+        // short way round to the road ahead, then follows it directly again as always
+        if (orbiting) {
+            if (orbitBearing.isNaN()) { orbitBearing = bearing; orbitAt = nowMs }
+            orbitBearing = ((orbitBearing + 6.0 * (nowMs - orbitAt) / 1000.0) % 360.0 + 360.0) % 360.0
+            orbitAt = nowMs
+            camBearing = orbitBearing
+            orbitReturn = true
+        } else {
+            orbitBearing = Double.NaN
+            if (camBearing.isNaN() || !orbitReturn) camBearing = bearing
+            else {
+                val d = ((bearing - camBearing + 540.0) % 360.0) - 180.0
+                if (kotlin.math.abs(d) < 1.0) { camBearing = bearing; orbitReturn = false }
+                else camBearing = ((camBearing + d * 0.08) % 360.0 + 360.0) % 360.0
+            }
+        }
+        m.cameraSet(pos, camBearing, pitchNow, zoomNow, padNow, sidePadNow)
         updateAlert(e)
         updateTripBar(e, route.isNotEmpty())
         updatePois(m, pos, route)
@@ -954,6 +1038,19 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     }
     private var locatorApplied: Boolean? = null
     private var pitchNow = -1.0
+    /** Light & 3D bookkeeping: the sun switch as last applied to the map, when this display last
+     *  saw driving and standing still (for circling / the traffic overview), the camera bearing
+     *  as shown (eased back after circling) and the framing pad as shown (eased to centred for
+     *  the overview and back). */
+    private var sunSet: Boolean? = null
+    private var clusterStoppedSince = 0L
+    private var clusterLastDrivingAt = 0L
+    private var camBearing = Double.NaN
+    private var orbitBearing = Double.NaN
+    private var orbitAt = 0L
+    private var orbitReturn = false
+    private var padNow = -1.0
+    private var sidePadNow = Double.NaN
     private var destShown: LL? = null
     private var turnArrowShown: List<LL>? = null
     private var turnColSet = 0

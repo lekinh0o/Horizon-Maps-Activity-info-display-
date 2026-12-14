@@ -505,6 +505,16 @@ internal object PreferenceKeys {
     const val CLUSTER_POI_BAKERY = "clusterpoibakery"
     const val CLUSTER_POI_CONVENIENCE = "clusterpoiconvenience"
     const val CLUSTER_POI_MALL = "clusterpoimall"
+    /** Light & 3D on the driver's display, its own switches (the main screen has its own in
+     *  Settings > Light & 3D): the sun in its real place, flattening to 2D at turns, tilt with
+     *  speed, circling the car when stopped and the traffic overview when stopped. All off to
+     *  start with, as this display always behaved; circling and the overview take each other's
+     *  place, as on the main screen. */
+    const val CLUSTER_SUN = "clustersun"
+    const val CLUSTER_FLAT_TURN = "clusterflatturn"
+    const val CLUSTER_PITCH_SPEED = "clusterpitchspeed"
+    const val CLUSTER_ORBIT = "clusterorbit"
+    const val CLUSTER_TRAFFIC_VIEW = "clustertrafficview"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */

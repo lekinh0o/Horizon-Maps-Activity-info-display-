@@ -2,7 +2,7 @@ package com.headunit.launcher
 
 /**
  * The driver's display menus (phone Settings, the car screen's Settings card and Android Auto's own list),
- * grouped as Map / Places / Car and arrow / Turn card / Route / Alerts. Portuguese only for now; other
+ * grouped as Map / Places / Light & 3D / Car and arrow / Turn card / Route / Alerts. Portuguese only for now; other
  * languages keep the English fallback until they are translated.
  */
 internal object I18nDriverDisplay {
@@ -142,7 +142,14 @@ internal object I18nDriverDisplay {
         "Fast food places on the driver's display",
         "Bakeries on the driver's display",
         "Convenience stores on the driver's display",
-        "Shopping centres on the driver's display"
+        "Shopping centres on the driver's display",
+        "Applies straight away on the driver's display.",
+        "Sun and moon light on the driver's display",
+        "Flatten the driver's display map at turns",
+        "Driver's display tilt with speed",
+        "Circle the car on the driver's display when stopped",
+        "Traffic overview on the driver's display when stopped",
+        "Your tilt when slow, flatter at speed for a longer view"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -282,7 +289,14 @@ internal object I18nDriverDisplay {
         "Locais de fast food no ecrã do condutor",
         "Padarias no ecrã do condutor",
         "Lojas de conveniência no ecrã do condutor",
-        "Centros comerciais no ecrã do condutor"
+        "Centros comerciais no ecrã do condutor",
+        "Aplica-se já no ecrã do condutor.",
+        "Luz do sol e da lua no ecrã do condutor",
+        "Achatar o mapa do ecrã do condutor nas manobras",
+        "Inclinação do ecrã do condutor com a velocidade",
+        "Rodar à volta do carro no ecrã do condutor quando parado",
+        "Vista do trânsito no ecrã do condutor quando parado",
+        "A sua inclinação devagar, mais plana em velocidade para ver mais longe"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -420,7 +434,14 @@ internal object I18nDriverDisplay {
         "Locais de fast food na tela do motorista",
         "Padarias na tela do motorista",
         "Lojas de conveniência na tela do motorista",
-        "Shoppings na tela do motorista"
+        "Shoppings na tela do motorista",
+        "Vale na hora na tela do motorista.",
+        "Luz do sol e da lua na tela do motorista",
+        "Achatar o mapa da tela do motorista nas manobras",
+        "Inclinação da tela do motorista com a velocidade",
+        "Girar em volta do carro na tela do motorista quando parado",
+        "Visão do trânsito na tela do motorista quando parado",
+        "Sua inclinação devagar, mais plana em velocidade para ver mais longe"
     ),
     )
 

@@ -1809,6 +1809,24 @@ private fun DriverDisplaySection(prefs: Prefs) {
             SToggle(prefs, L.t("Shopping centres"), PreferenceKeys.CLUSTER_POI_MALL, true)
         }
     }
+    // Light & 3D, this display's own switches (the main screen has its own): all off to start
+    // with, as this display always behaved. Circling takes the traffic overview's place, as on
+    // the main screen, so the overview switch is only offered while circling is off
+    SGroup(L.t("Light & 3D"), footer = L.t("Applies straight away on the driver's display.")) {
+        // the plain driving map has no light to move: only offered while the Standard map (full
+        // detail) or the TomTom/OpenStreetMap maps' own soft light is showing, as Trees above
+        if (clusterFull || prefs.clusterSource() != "mapbox")
+            SToggle(prefs, L.t("Sun in its real place"), PreferenceKeys.CLUSTER_SUN, false,
+                L.t("Light and shadows come from where the sun really is right now, and at night from the moon"))
+        SToggle(prefs, L.t("Flatten the map to 2D at turns"), PreferenceKeys.CLUSTER_FLAT_TURN, false)
+        SToggle(prefs, L.t("Tilt with speed"), PreferenceKeys.CLUSTER_PITCH_SPEED, false,
+            L.t("Your tilt when slow, flatter at speed for a longer view"))
+        SToggle(prefs, L.t("Circle the car when stopped"), PreferenceKeys.CLUSTER_ORBIT, false,
+            L.t("After you've been stopped a while, the camera slowly circles your car, and comes back round as soon as you move off. It takes the place of the traffic overview. More work for a slow head unit"))
+        if (!prefs.b(PreferenceKeys.CLUSTER_ORBIT, false))
+            SToggle(prefs, L.t("Traffic overview when stopped"), PreferenceKeys.CLUSTER_TRAFFIC_VIEW, false,
+                L.t("After 30 seconds stopped (lights, a queue), the map pulls back to a top-down view of the traffic round you, and back again when you move off"))
+    }
     // the lowest the car can sit depends on the tilt (the framing clamp in Cluster.follow): past this the
     // slider would move without the car moving, so the range stops where the car stops
     val carPitch = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
