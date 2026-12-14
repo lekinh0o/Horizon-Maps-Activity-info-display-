@@ -1705,8 +1705,8 @@ private fun AndroidAutoSection(prefs: Prefs) {
 
 /**
  * The instrument cluster map (Active Info Display and the like), grouped the same way as the car screen's
- * Settings and on the same preferences: set them here on the phone before connecting. Map style and 3D
- * changes show after Android Auto reconnects; zoom, tilt, positions and sizes apply straight away.
+ * Settings and on the same preferences: set them here on the phone before connecting. Map style, 3D,
+ * zoom, tilt, positions and sizes all apply straight away on the driver's display.
  */
 @Composable
 private fun DriverDisplaySection(prefs: Prefs) {
@@ -1758,14 +1758,19 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 prefs.clusterDetailChoice(), wrap = true) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_DETAIL, it) }
             // (stored as "full"/"lite", not a boolean, so a switch of its own rather than SToggle; it trims
             // below the detail chosen above, and picking Full 3D there turns it on)
-            SItem(L.t("3D detail"),
+            // only while the detail ceiling above is Full 3D: under Lite/Lightest (chosen here or followed
+            // from a lighter main screen) this switch could not change anything on the map, so it is not
+            // shown at all - picking Full 3D above brings it back, already on
+            if (prefs.clusterDetailCeiling() == "full") SItem(L.t("3D detail"),
                 L.t("Buildings and objects with height; needs Full 3D in the map detail above"),
                 onClick = { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (clusterDetailOn) "lite" else "full") }) {
                 Switch(clusterDetailOn, { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") })
             }
             if (clusterFull) {
                 SToggle(prefs, L.t("Buildings"), PreferenceKeys.CLUSTER_BUILDINGS, true)
-                SToggle(prefs, L.t("Trees"), PreferenceKeys.CLUSTER_TREES, true)
+                // Mapbox Standard draws the 3D trees; the TomTom and OpenStreetMap maps have none to
+                // switch, so the toggle is only offered while this display's source is Mapbox's
+                if (prefs.clusterSource() == "mapbox") SToggle(prefs, L.t("Trees"), PreferenceKeys.CLUSTER_TREES, true)
                 SToggle(prefs, L.t("Street lamps"), PreferenceKeys.CLUSTER_LAMPS, true, L.t("Mostly seen at night"))
                 SToggle(prefs, L.t("Map details"), PreferenceKeys.CLUSTER_EXTRAS, true,
                     L.t("Facades and landmarks need Buildings on; also paths, terrain and street furniture"))

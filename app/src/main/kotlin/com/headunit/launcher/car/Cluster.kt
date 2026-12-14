@@ -548,7 +548,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val styleKey = "$source|$cols|$font|$detail|" +
             (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") + prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100)
              else if (cols == "car") prefs.s(PreferenceKeys.CAR_TINT, "#8A5AD0") + prefs.i(PreferenceKeys.CAR_TINT_STR, 40) else "") +
-            "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}"
+            "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}"
         if (styleKey != styleSet) {
             styleSet = styleKey
             m.setMapDetail(detail)

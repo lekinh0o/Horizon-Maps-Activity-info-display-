@@ -168,8 +168,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         item { SetSwitch("st-work", L.t("Work button"), L.t("Under the search bar"), prefs.b(PreferenceKeys.WORK_BTN, true)) { prefs.put(PreferenceKeys.WORK_BTN, it) } }
                         item { SetSwitch("st-cargps", L.t("Use the car's GPS"), L.t("Off uses only the phone's GPS for your position and direction. Try off if the arrow turns sideways or lags behind"), prefs.b(PreferenceKeys.CAR_GPS, true)) { prefs.put(PreferenceKeys.CAR_GPS, it) } }
                         // ---- Driver's display: grouped the same way as the phone's Settings (Map, Car and arrow,
-                        // Turn card, Route, Alerts), on the same preferences. Map style and 3D changes
-                        // show after Android Auto reconnects; zoom, tilt, positions and sizes apply straight away.
+                        // Turn card, Route, Alerts), on the same preferences. Map style, 3D, zoom, tilt,
+                        // positions and sizes all apply straight away.
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Driver's display"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -235,11 +235,14 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 "lite" to L.t("Lite"), "lightest" to L.t("Lightest")),
                                 prefs.clusterDetailChoice()) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_DETAIL, it) }
                         }
-                        if (cluster) item { SetSwitch("st-cludetail", L.t("3D detail"), L.t("Buildings and objects with height; needs Full 3D in the map detail above"),
+                        // only while the detail ceiling above is Full 3D: under Lite/Lightest this switch
+                        // could not change anything on the map, so it is not shown at all
+                        if (cluster && prefs.clusterDetailCeiling() == "full") item { SetSwitch("st-cludetail", L.t("3D detail"), L.t("Buildings and objects with height; needs Full 3D in the map detail above"),
                             clusterDetailOn) { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") } }
                         if (cluster && clusterFull) item { SetSwitch("st-clubld", L.t("Buildings"), "",
                             prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)) { prefs.put(PreferenceKeys.CLUSTER_BUILDINGS, it) } }
-                        if (cluster && clusterFull) item { SetSwitch("st-clutree", L.t("Trees"), "",
+                        // Mapbox Standard draws the 3D trees; TomTom/OpenStreetMap have none to switch
+                        if (cluster && clusterFull && prefs.clusterSource() == "mapbox") item { SetSwitch("st-clutree", L.t("Trees"), "",
                             prefs.b(PreferenceKeys.CLUSTER_TREES, true)) { prefs.put(PreferenceKeys.CLUSTER_TREES, it) } }
                         if (cluster && clusterFull) item { SetSwitch("st-clulamp", L.t("Street lamps"), L.t("Mostly seen at night"),
                             prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) { prefs.put(PreferenceKeys.CLUSTER_LAMPS, it) } }

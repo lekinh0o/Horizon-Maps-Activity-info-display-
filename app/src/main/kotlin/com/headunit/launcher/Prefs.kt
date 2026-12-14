@@ -793,7 +793,10 @@ class Prefs(ctx: Context) {
      * chosen and the switch on); Lightest stays lightest; anything else is lite. So the 3D switches there
      * never promise objects the chosen detail cannot draw, and this second map is never heavier than asked.
      */
-    fun clusterEffectiveDetail(): String = when (clusterDetailChoice().let { if (it == "follow") mapDetail() else it }) {
+    /** The detail ceiling for this display before its 3D switch trims it: its own choice, or the main screen's while following. */
+    fun clusterDetailCeiling(): String = clusterDetailChoice().let { if (it == "follow") mapDetail() else it }
+
+    fun clusterEffectiveDetail(): String = when (clusterDetailCeiling()) {
         "lightest" -> "lightest"
         "full" -> if (s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full") "full" else "lite"
         else -> "lite"
