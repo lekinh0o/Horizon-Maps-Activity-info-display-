@@ -730,7 +730,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
  * progress) redrawn as a modern capsule, since the cluster has no Compose and the old drawing was a thin
  * line floating on the map. A dark glass capsule (the card's glass, so the two read as one family) carries
  * a thick rounded track: traffic colours blended into each other as the main screen's bar blends them, the
- * part already driven dimmed to slate, a haloed marker gliding along it, event discs on stems above the
+ * part already driven dimmed to slate, a little side-profile car gliding along it, event discs on stems above the
  * track (dimmed once passed), and the destination flag in its disc at the end, as the main screen has it.
  * No figures of its own: time and distance already sit in the turn card, and repeating them here would
  * only crowd a small window.
@@ -758,7 +758,7 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0 || h <= 0) return
         val dens = resources.displayMetrics.density
-        // progress arrives about once a second; the marker glides between updates instead of jumping
+        // progress arrives about once a second; the car glides between updates instead of jumping
         if (fracShown < 0f) fracShown = frac
         val diff = frac - fracShown
         if (kotlin.math.abs(diff) > 0.0004f) { fracShown += diff * 0.16f; postInvalidateDelayed(16L) } else fracShown = frac
@@ -781,7 +781,7 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
         paint.strokeCap = android.graphics.Paint.Cap.ROUND
         canvas.drawLine(capR, cap.top + 1.5f * dens, w - capR, cap.top + 1.5f * dens, paint)
         paint.style = android.graphics.Paint.Style.FILL
-        // the track, inset so the marker and the flag disc sit inside the capsule at both ends
+        // the track, inset so the car and the flag disc sit inside the capsule at both ends
         val trackL = 16f * dens; val trackR = w - 16f * dens; val trackW = (trackR - trackL).coerceAtLeast(1f)
         val th = 10f * dens
         val cy = h - 15f * dens
@@ -860,17 +860,83 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
         }
         paint.color = 0xFFEA4335.toInt()
         canvas.drawPath(flag, paint)
-        // where you are: a haloed marker riding the track, white-ringed with a bright heart
-        val ax = (trackL + fracShown * trackW).coerceIn(trackL, trackR)
-        paint.color = 0x402F6BF6
-        canvas.drawCircle(ax, cy, 11f * dens, paint)
-        paint.color = 0x59000000
-        canvas.drawCircle(ax, cy + 1f * dens, 8f * dens, paint)
+        // where you are: a little car in side profile riding the track, nose towards the flag. White body
+        // with a dark outline, so it reads over every traffic colour and over the dark glass in both
+        // lights; dark glasshouse, near-black wheels. 30dp long, clamped so it never leaves the capsule:
+        // at the very start and at arrival it sits a hair inside the track's ends, under the flag disc
+        // (its roof stays below the disc), never covering the flag.
+        val u = dens
+        val ax = (trackL + fracShown * trackW).coerceIn(17f * u, w - 17f * u)
+        val yb = cy + 5f * u // the wheels' contact line, on the track's lower edge
+        // a soft shadow grounding it on the track
+        paint.color = 0x40000000
+        canvas.drawOval(android.graphics.RectF(ax - 15f * u, yb - 1.5f * u, ax + 15f * u, yb + 2f * u), paint)
+        // the silhouette: hatch tail, roof, windscreen slope, bonnet, rounded nose, sill
+        val body = android.graphics.Path().apply {
+            moveTo(ax - 14f * u, yb - 3.5f * u)
+            lineTo(ax - 14.5f * u, yb - 8f * u)
+            quadTo(ax - 14.5f * u, yb - 9.5f * u, ax - 12.5f * u, yb - 10f * u)
+            lineTo(ax - 8f * u, yb - 14f * u)
+            quadTo(ax - 7.2f * u, yb - 14.8f * u, ax - 5.5f * u, yb - 14.8f * u)
+            lineTo(ax + 1.5f * u, yb - 14.8f * u)
+            quadTo(ax + 3f * u, yb - 14.8f * u, ax + 4f * u, yb - 13.8f * u)
+            lineTo(ax + 8f * u, yb - 9.5f * u)
+            lineTo(ax + 13f * u, yb - 8f * u)
+            quadTo(ax + 15f * u, yb - 7.5f * u, ax + 15f * u, yb - 5.5f * u)
+            quadTo(ax + 15f * u, yb - 3.5f * u, ax + 13.5f * u, yb - 3.5f * u)
+            close()
+        }
+        paint.style = android.graphics.Paint.Style.FILL
         paint.color = 0xFFFFFFFF.toInt()
-        canvas.drawCircle(ax, cy, 8f * dens, paint)
+        canvas.drawPath(body, paint)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 1f * u
+        paint.strokeJoin = android.graphics.Paint.Join.ROUND
+        paint.color = 0xFF20262E.toInt()
+        canvas.drawPath(body, paint)
+        paint.style = android.graphics.Paint.Style.FILL
+        // the glasshouse, inset from the roofline, with a pillar split
+        val glass = android.graphics.Path().apply {
+            moveTo(ax - 7.8f * u, yb - 10.2f * u)
+            lineTo(ax - 5f * u, yb - 13.4f * u)
+            lineTo(ax + 1f * u, yb - 13.4f * u)
+            lineTo(ax + 5.6f * u, yb - 10.2f * u)
+            close()
+        }
+        paint.color = 0xFF2B3A47.toInt()
+        canvas.drawPath(glass, paint)
+        paint.color = 0xFFFFFFFF.toInt()
+        canvas.drawRect(ax - 1.6f * u, yb - 13.4f * u, ax - 0.4f * u, yb - 10.2f * u, paint)
+        // a blue rub strip along the flank, tying it to the route colour
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 1.4f * u
+        paint.strokeCap = android.graphics.Paint.Cap.ROUND
         paint.color = 0xFF2F6BF6.toInt()
-        canvas.drawCircle(ax, cy, 5f * dens, paint)
-        paint.color = 0xFFFFFFFF.toInt()
-        canvas.drawCircle(ax, cy, 1.8f * dens, paint)
+        canvas.drawLine(ax - 12f * u, yb - 6.2f * u, ax + 12.5f * u, yb - 6.2f * u, paint)
+        paint.style = android.graphics.Paint.Style.FILL
+        // wheels in dark arches; the spokes turn with the distance travelled along the track, so the
+        // glide reads as rolling rather than sliding (three spokes each, near-free to draw)
+        val wheelR = 3.2f * u
+        val spin = ax / wheelR
+        for (wx in floatArrayOf(ax - 8.5f * u, ax + 8.5f * u)) {
+            paint.color = 0xFF20262E.toInt()
+            canvas.drawCircle(wx, yb - wheelR, wheelR + 1f * u, paint)
+            paint.color = 0xFF11161C.toInt()
+            canvas.drawCircle(wx, yb - wheelR, wheelR, paint)
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = 0.9f * u
+            paint.color = 0xFFD7DEE6.toInt()
+            for (k in 0..2) {
+                val a = spin + k * 2.094f
+                canvas.drawLine(
+                    wx, yb - wheelR,
+                    wx + kotlin.math.cos(a) * wheelR * 0.78f,
+                    yb - wheelR + kotlin.math.sin(a) * wheelR * 0.78f, paint
+                )
+            }
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = 0xFFD7DEE6.toInt()
+            canvas.drawCircle(wx, yb - wheelR, 1f * u, paint)
+        }
     }
 }
