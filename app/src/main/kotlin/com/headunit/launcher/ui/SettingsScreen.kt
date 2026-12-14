@@ -89,6 +89,13 @@ import com.headunit.launcher.OwnModel
 import com.headunit.launcher.Place
 import com.headunit.launcher.Trip
 import com.headunit.launcher.Prefs
+import com.headunit.launcher.LL
+import com.headunit.launcher.MapBinding
+import com.headunit.launcher.MapboxRest
+import com.headunit.launcher.OsmStyle
+import com.headunit.launcher.TomTomRest
+import com.headunit.launcher.car.ClusterMiniMapView
+import com.headunit.launcher.car.ClusterTimelineView
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.carSpeedSpot
 import com.headunit.launcher.setCarSpeedSpot
@@ -264,6 +271,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
            // the map pages show the real map at the top, so every change can be seen as it's made
            val withPreview = cat in 0..3
            val cardsPreview = cat == 6 || cat == 13 || cat == 14
+           val clusterPreview = cat == 19
            // (the card preview stays put at the top while the settings scroll under it, so each change can be seen without scrolling
            // back up. In landscape it always does, kept to under two fifths of the height on a short screen (a phone on its side) so the
            // settings keep room; upright it's taller, and only a really short upright screen scrolls it away with the settings)
@@ -291,6 +299,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             // the card pages show the real turn card with an example turn, and the trip card and speed sign, at the chosen sizes and
             // places, so each change can be seen as it's made, without a demo drive (ole1993)
             if (cardsPreview && pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
+            if (clusterPreview && pinPreview) DriverDisplayPreview(engine, prefs, if (narrowS) 150 else 200)
             // (the on-screen keyboard takes the bottom of the screen: the settings scroll in the space above it, so the box being
             // typed in can be seen, smikkelvriend #200)
             // (Text and button size and Text size make this page bigger or smaller too, and it jumped, losing the place: the
@@ -324,6 +333,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
              }.padding(horizontal = 4.dp, vertical = 4.dp)) {
                 if (withPreview && !pinPreview) SettingsMapPreview(engine, 170)
                 if (cardsPreview && !pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
+                if (clusterPreview && !pinPreview) DriverDisplayPreview(engine, prefs, 150)
                 // (in portrait the page name is already in the bar above, so only its short description starts the page)
                 if (!narrowS) Text(sections[cat].title, color = c.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
                 Text(sections[cat].sub, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = if (narrowS) 2.dp else 0.dp, bottom = 16.dp))
@@ -2442,6 +2452,281 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
     }
 }
 
+
+
+/**
+ * Live preview at the top of the Driver's display page, as the map pages preview the main map: a second,
+ * small map wearing this display's own choices (colours, lettering, source, detail and the 3D switches,
+ * each following Settings > Map style until picked here), at its zoom and tilt, with the turn card, route
+ * timeline and mini map laid over it at their places, sizes and transparency - so the arrows and sliders
+ * below can be seen working without connecting the car. The card, timeline and mini map show an example
+ * turn and route (the real route when one is running), labelled as a preview like the other pages'.
+ * Day / Night / Now show it in that light for a moment, as on the map pages. It lives only while this
+ * page is open and never touches the real driver's display, which keeps following the same settings.
+ */
+@Composable
+private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int) {
+    val c = LocalVw.current
+    val ctx = LocalContext.current
+    var mode by remember { mutableStateOf("now") }
+    // its own map, made once for this page and let go on leaving, set up as the cluster's is
+    val map = remember {
+        val dens = ctx.resources.displayMetrics.density
+        MapBinding(ctx, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f),
+            smoothing = if (com.headunit.launcher.DeviceClass.strong()) 4 else 2).apply {
+            setTheme("immersive")
+            setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
+            val tok = MapboxRest.clean(prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""))
+            if (tok.isNotEmpty()) setToken(tok)
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        try { map.mapView.onStart() } catch (e: Throwable) { }
+        onDispose { try { map.destroy() } catch (e: Throwable) { } }
+    }
+    // where the example sits: where you are, else where the map last was, else a city centre to look at
+    val fix = engine.fix
+    val pos = fix?.pos ?: engine.map.center() ?: run {
+        val q = prefs.s(PreferenceKeys.STARTPOS, "").split(",")
+        val la = q.getOrNull(0)?.toDoubleOrNull(); val lo = q.getOrNull(1)?.toDoubleOrNull()
+        if (la != null && lo != null) LL(la, lo) else LL(-19.9167, -43.9345)
+    }
+    val bearing = fix?.heading?.takeIf { it >= 0.0 } ?: 0.0
+    // the example route: the real one while navigating, else a short made-up stretch ahead of the car
+    // (only drawn here, in the preview: nothing is routed or announced from it)
+    val realRoute = engine.route?.pts?.takeIf { it.size > 1 }
+    val routePts = realRoute ?: run {
+        val rad = Math.toRadians(bearing)
+        val dLat = Math.cos(rad) / 111320.0; val dLon = Math.sin(rad) / (111320.0 * Math.cos(Math.toRadians(pos.lat)))
+        (0..8).map { i ->
+            val ahead = i * 220.0; val side = if (i > 4) (i - 4) * 90.0 else 0.0
+            LL(pos.lat + ahead * dLat - side * dLon, pos.lon + ahead * dLon + side * dLat)
+        }
+    }
+    // this display's style, read from the settings as the cluster reads it, applied on change only
+    val detail = prefs.clusterEffectiveDetail()
+    val clusterFull = detail == "full"
+    val cols = prefs.clusterColours()
+    val font = prefs.clusterFont()
+    val noMapbox = com.headunit.launcher.Plus.free ||
+        !MapboxRest.looksValid(MapboxRest.clean(prefs.s(PreferenceKeys.MAPBOX_TOKEN, "")))
+    val ttKey = prefs.s(PreferenceKeys.API_KEY, "").ifBlank { BuildConfig.TOMTOM_API_KEY }.trim()
+    val source = if (noMapbox) "osm" else prefs.clusterSource().let {
+        if (it == "tomtom" && (ttKey.isEmpty() || ttKey.startsWith("YOUR_"))) "mapbox" else it }
+    val night = when (mode) {
+        "day" -> false; "night" -> true
+        else -> engine.map.lightNow == "night" || engine.map.lightNow == "dusk"
+    }
+    val styleKey = "$source|$cols|$font|$detail|$night|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|" +
+        "${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|" +
+        "${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|" +
+        "${prefs.b(PreferenceKeys.CLUSTER_SUN, false)}|${prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)}|" +
+        (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") +
+            prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100) else "")
+    val applied = remember { arrayOf("") }
+    if (applied[0] != styleKey) {
+        applied[0] = styleKey
+        try {
+            map.setMapDetail(detail)
+            map.setColours(if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols)
+            map.setCustom(cols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""),
+                prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
+            map.setFont(font)
+            val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
+            map.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
+            map.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
+            map.lampsEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))
+            if (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) {
+                map.setDetailMinZoom(13.5)
+                map.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
+            }
+            // terrain off, as on the real display: it occludes the location-indicator car model
+            map.setExtras(extras, extras, extras, false, false, extras, extras)
+            map.setLightOpts(MapBinding.LightOpts(sunReal = prefs.b(PreferenceKeys.CLUSTER_SUN, false)))
+            if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
+                map.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
+                map.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
+                    (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
+            } else map.setLocator("arrow", prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
+            val standard = cols != "mapbox" || font.isNotEmpty() || clusterFull ||
+                prefs.clusterColoursChoice() == "follow" || prefs.clusterSourceChoice() == "follow"
+            when {
+                source == "osm" -> { map.nightStyle = night; map.recolourBase = cols != "mapbox"
+                    map.setStyleUrl(OsmStyle.json(night)) }
+                source == "tomtom" -> { map.nightStyle = night; map.recolourBase = true
+                    map.setStyleUrl(TomTomRest.styleUrl(ttKey, night, prefs.b(PreferenceKeys.TRAFFIC, true))) }
+                standard -> { map.nightStyle = night; map.recolourBase = false
+                    map.setLightPreset(if (night) "night" else "day"); map.setStyleUrl(map.baseStyle()) }
+                else -> map.setStyleUrl(if (night) "mapbox://styles/mapbox/navigation-night-v1"
+                    else "mapbox://styles/mapbox/navigation-day-v1")
+            }
+            map.setRoute(routePts, emptyList())
+            map.setDest(routePts.lastOrNull())
+        } catch (e: Throwable) { }
+    }
+    // camera at this display's zoom and tilt, the car where its X/Y place puts it (the same framing
+    // sums as the cluster: 15.1 with a route, the tilt's progressive pad, Y=-2 today's place)
+    val userZoom = prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320) / 100.0
+    val zoom = (15.1 + userZoom).coerceAtMost(18.7)
+    val pitch = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toDouble()
+    val basePad = 0.35 + ((pitch - 40.0) / 35.0).coerceIn(0.0, 1.0) * 0.2
+    val pad = (basePad + (prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10) + 2) * 0.04).coerceIn(0.05, 0.75)
+    val sidePad = (prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20) * 0.02).coerceIn(-0.4, 0.4)
+    val camKey = "$pos|$bearing|$zoom|$pitch|$pad|$sidePad"
+    val camApplied = remember { arrayOf("") }
+    if (camApplied[0] != camKey) {
+        camApplied[0] = camKey
+        try {
+            map.setMe(pos, bearing, 0)
+            map.cameraSet(pos, bearing, pitch, zoom, pad, sidePad)
+            val band = when {
+                zoom <= 14.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70)
+                zoom <= 15.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85)
+                zoom <= 16.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100)
+                else -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115)
+            }.coerceIn(30, 200)
+            map.setArrowScale(1.2f * prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f * band / 100f)
+        } catch (e: Throwable) { }
+    }
+    // overlays laid out in the cluster window's own pixels (about 1010x376 visible), scaled to fit
+    var boxW by remember { mutableIntStateOf(0) }
+    var boxH by remember { mutableIntStateOf(0) }
+    val scale = if (boxW > 0) boxW / 1010f else 0.35f
+    fun anchorXY(anchor: String): Pair<Float, Float> = when (anchor) {
+        "tl" -> 0f to 0f; "bl" -> 0f to 1f; "tr" -> 1f to 0f; "br" -> 1f to 1f
+        "cb" -> 0.5f to 1f; else -> 0.5f to 0f
+    }
+    Box(Modifier.fillMaxWidth().widthIn(max = 820.dp).height(heightDp.dp).padding(bottom = 10.dp)
+        .clip(RoundedCornerShape(20.dp)).border(1.dp, c.line, RoundedCornerShape(20.dp))
+        .background(Color(0xFF10151D))
+        .onSizeChanged { boxW = it.width; boxH = it.height }) {
+        if (prefs.b(PreferenceKeys.CLUSTER_MAP, true)) {
+            MapHost(map, Modifier.fillMaxSize(), cornerDp = 20)
+            // (touches stop here: the preview only shows, as on the map pages)
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
+            // the example turn card, at its place, size and transparency (the arrows below move it here)
+            val (cax, cay) = anchorXY(prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"))
+            val cardScale = prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150) / 100f
+            val cardAlpha = if (prefs.has(PreferenceKeys.CLUSTER_CARD_ALPHA))
+                (100 - prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, 20).coerceIn(0, 70)) / 100f
+                else if (prefs.b(PreferenceKeys.GLASS, false)) 0.65f else 0.8f
+            val textK = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
+                -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f }
+            Column(
+                Modifier.align(when {
+                        cax == 0f && cay == 0f -> Alignment.TopStart
+                        cax == 1f && cay == 0f -> Alignment.TopEnd
+                        cax == 0f -> Alignment.BottomStart
+                        cax == 1f -> Alignment.BottomEnd
+                        cay == 0f -> Alignment.TopCenter
+                        else -> Alignment.BottomCenter
+                    })
+                    .padding(horizontal = (10 * scale * 2).dp, vertical = (8 * scale * 2).dp)
+                    .graphicsLayer {
+                        translationX = prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) * scale
+                        translationY = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) * scale
+                    }
+                    .clip(RoundedCornerShape((14 * scale * 2).dp))
+                    .background(Color(0xFF0C1119).copy(alpha = cardAlpha))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((14 * scale * 2).dp)),
+            ) {
+                Row(Modifier.background(Color(0xFF0E5F54).copy(alpha = (cardAlpha + 0.05f).coerceAtMost(1f)))
+                    .padding(horizontal = (12 * scale * 2 * cardScale).dp, vertical = (7 * scale * 2 * cardScale).dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.TurnRight, null, tint = Color.White,
+                        modifier = Modifier.size((26 * scale * 2 * cardScale).dp))
+                    Column(Modifier.padding(start = (8 * scale * 2).dp)) {
+                        Text("300 m", color = Color.White, fontWeight = FontWeight.Bold,
+                            fontSize = (17 * scale * 2 * cardScale * textK).sp, maxLines = 1)
+                        Text(L.t("Example turn"), color = Color.White.copy(alpha = 0.9f),
+                            fontSize = (13 * scale * 2 * cardScale * textK).sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Text("12 min · 8,4 km · 16:32", color = Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = (13 * scale * 2 * cardScale * textK).sp, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = (12 * scale * 2 * cardScale).dp,
+                        vertical = (4 * scale * 2 * cardScale).dp))
+            }
+            // the route timeline and mini map: the real views, with the example route in them
+            if (prefs.clusterShowsTimeline()) {
+                val (tax, tay) = anchorXY(prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"))
+                val tlW = (if (tax == 0.5f) 0.8f else 0.55f)
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { vctx -> ClusterTimelineView(vctx) },
+                    update = { v ->
+                        v.levels = intArrayOf(0, 0, 1, 0, 2, 0, 0, 1, 0, 0)
+                        v.events = listOf(0.45f to "camera", 0.72f to "hazard")
+                        v.frac = 0.32f; v.night = night
+                        v.bgAlpha = if (prefs.has(PreferenceKeys.CLUSTER_TIMELINE_ALPHA))
+                            (100 - prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70)) * 255 / 100 else -1
+                        v.invalidate()
+                    },
+                    modifier = Modifier.align(when {
+                            tax == 0f && tay == 0f -> Alignment.TopStart
+                            tax == 1f && tay == 0f -> Alignment.TopEnd
+                            tax == 0f -> Alignment.BottomStart
+                            tax == 1f -> Alignment.BottomEnd
+                            tay == 0f -> Alignment.TopCenter
+                            else -> Alignment.BottomCenter
+                        })
+                        .fillMaxWidth(tlW).height((44 * scale * 2).dp)
+                        .padding(horizontal = (10 * scale * 2).dp, vertical = (8 * scale * 2).dp)
+                        .graphicsLayer {
+                            translationX = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50) / 100f * boxW
+                            translationY = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100) / 100f * boxH
+                        },
+                )
+            }
+            if (prefs.clusterShowsMiniMap()) {
+                val (max_, may) = anchorXY(prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr"))
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { vctx -> ClusterMiniMapView(vctx) },
+                    update = { v ->
+                        v.pts = routePts
+                        v.cumFrac = FloatArray(routePts.size) { i ->
+                            if (routePts.size > 1) i.toFloat() / (routePts.size - 1) else 0f }
+                        v.sev = IntArray(maxOf(0, routePts.size - 1)) { if (it == 3) 1 else 0 }
+                        v.frac = 0.32f; v.heading = bearing; v.night = night
+                        v.bgAlpha = if (prefs.has(PreferenceKeys.CLUSTER_MINI_ALPHA))
+                            (100 - prefs.i(PreferenceKeys.CLUSTER_MINI_ALPHA, 24).coerceIn(0, 70)) * 255 / 100 else -1
+                        v.invalidate()
+                    },
+                    modifier = Modifier.align(when {
+                            max_ == 0f && may == 0f -> Alignment.TopStart
+                            max_ == 1f -> Alignment.TopEnd
+                            max_ == 0f -> Alignment.BottomStart
+                            else -> Alignment.BottomEnd
+                        })
+                        .size((132 * scale * 2).dp)
+                        .padding((10 * scale * 2).dp)
+                        .graphicsLayer {
+                            translationX = prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0) * scale
+                            translationY = prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0) * scale
+                        },
+                )
+            }
+        }
+        Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(L.t("Live preview"), color = Color.White, fontSize = 12.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(10.dp))
+                    .background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 4.dp))
+            Box(Modifier.weight(1f).width(8.dp))
+            Row(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x99000000))) {
+                for ((id, label) in listOf("day" to L.t("Day"), "night" to L.t("Night"), "now" to L.t("Now"))) {
+                    val sel = id == mode
+                    Box(Modifier.background(if (sel) c.accent else Color.Transparent)
+                        .pressClick { mode = id }.padding(horizontal = 14.dp, vertical = 7.dp)) {
+                        Text(label, color = Color.White, fontSize = 13.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** GitHub edition: a small banner at the top of the Settings list about the coming Google Play version (tap: the invitation). */
 @Composable
