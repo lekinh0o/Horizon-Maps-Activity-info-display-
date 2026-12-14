@@ -221,12 +221,18 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 gravity = android.view.Gravity.CENTER
                 val ph = (10 * dens).toInt(); val pv = (3 * dens).toInt(); setPadding(ph, pv, ph, pv)
             }
+            // a hairline of light between the turn and the trip figures, as the glass panels' brighter edge.
+            // It is the layout's divider, NOT a plain View child: a plain View with MATCH_PARENT width in a
+            // wrap-content card measures at the full width on offer (View's default measure takes the whole
+            // AT_MOST size), which stretched the card into a band across the whole display. The divider is
+            // drawn across whatever width the words give the card and takes no part in measuring it; with
+            // the turn row gone it is not drawn either, as the hairline view was hidden then.
+            card.showDividers = android.widget.LinearLayout.SHOW_DIVIDER_MIDDLE
+            card.dividerDrawable = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0x33FFFFFF)
+                setSize(0, (1f * dens).toInt().coerceAtLeast(1))
+            }
             card.addView(turnRow, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
-            // a hairline of light between the turn and the trip figures, as the glass panels' brighter edge
-            val hair = android.view.View(ctx).apply { setBackgroundColor(0x33FFFFFF) }
-            cardHair = hair
-            card.addView(hair,
-                android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, (1f * dens).toInt().coerceAtLeast(1)))
             card.addView(trip, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
             root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.START).apply { topMargin = (8 * dens).toInt() })
             // (placed again once it has its size, so the bottom setting keeps it just inside the display)
@@ -296,7 +302,6 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var cardBgView: android.graphics.drawable.GradientDrawable? = null
     private var turnBgView: android.graphics.drawable.GradientDrawable? = null
     private var glassSet: Boolean? = null
-    private var cardHair: android.view.View? = null
 
     /** [c] at alpha [a] (0-255), its colour unchanged. */
     private fun withAlpha(c: Int, a: Int): Int = (a shl 24) or (c and 0x00FFFFFF)
@@ -713,7 +718,6 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (tripText.isEmpty()) { card.visibility = android.view.View.GONE; return }
         val parts = turnText.split("|")
         cardTurn?.visibility = if (turnText.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-        cardHair?.visibility = cardTurn?.visibility ?: android.view.View.GONE
         if (turnText.isNotEmpty()) {
             try { cardArrow?.setImageResource(com.headunit.launcher.NavService.arrowRes(parts.getOrNull(0).orEmpty(), e?.mirrored != true, e?.roundaboutClockwise == true)) } catch (x: Exception) { }
             cardDist?.text = parts.getOrNull(1).orEmpty()

@@ -1809,8 +1809,10 @@ private fun DriverDisplaySection(prefs: Prefs) {
             }
             SSlider(L.t("Timeline left/right"), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50).toFloat(), -50f..50f, "%",
                 sub = L.t("Fine adjustment from its place"), steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, it) }
-            SSlider(L.t("Timeline up/down"), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-50, 50).toFloat(), -50f..50f, "%",
-                sub = L.t("Fine adjustment from its place; + moves down"), steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, it) }
+            // up/down runs the whole height, as the card's does: at ±50 a timeline anchored at the top
+            // stopped halfway down, around the car, and could never reach the bottom of the display
+            SSlider(L.t("Timeline up/down"), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100).toFloat(), -100f..100f, "%",
+                sub = L.t("Fine adjustment from its place; + moves down"), steps = 199, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, it) }
         }
         if (prefs.clusterShowsMiniMap()) {
             SChoice(L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),

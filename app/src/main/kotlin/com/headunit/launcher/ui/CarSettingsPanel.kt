@@ -333,9 +333,11 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, (v + 1).coerceAtMost(50)) })
                         }
                         if (cluster && prefs.clusterShowsTimeline()) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-50, 50)
+                            // the whole height, as the card's up/down: at ±50 a top-anchored timeline
+                            // stopped halfway down and could never reach the bottom of the display
+                            val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100)
                             SetStepper("st-clutldy", L.t("Timeline up/down"), (if (v > 0) "+" else "") + "$v%",
-                                { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v + 1).coerceAtMost(50)) })
+                                { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v - 1).coerceAtLeast(-100)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v + 1).coerceAtMost(100)) })
                         }
                         if (cluster && prefs.clusterShowsMiniMap()) item {
                             SetChoice("st-cluminiat", L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
