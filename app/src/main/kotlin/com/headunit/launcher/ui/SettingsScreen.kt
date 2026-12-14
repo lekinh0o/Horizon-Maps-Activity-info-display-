@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -2588,10 +2590,17 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             map.setArrowScale(1.2f * prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f * band / 100f)
         } catch (e: Throwable) { }
     }
-    // overlays laid out in the cluster window's own pixels (about 1010x376 visible), scaled to fit
+    // overlays in the cluster window's own units (about 1010x376 visible), shrunk by one factor to
+    // fit this preview, so card, timeline and mini map keep the size they have on the real display,
+    // in miniature: the smaller of the width and height factors, so nothing is stretched. (Sizes
+    // below are dp/sp, so the factor is worked out in dp; the 20px arrow nudges are real cluster
+    // pixels, turned into preview pixels by the same factor times this screen's density.)
     var boxW by remember { mutableIntStateOf(0) }
     var boxH by remember { mutableIntStateOf(0) }
-    val scale = if (boxW > 0) boxW / 1010f else 0.35f
+    val dens = LocalDensity.current.density
+    val k = if (boxW > 0 && boxH > 0)
+        minOf(boxW / dens / 1010f, boxH / dens / 376f) else 0.3f
+    val nudgeK = k * dens
     fun anchorXY(anchor: String): Pair<Float, Float> = when (anchor) {
         "tl" -> 0f to 0f; "bl" -> 0f to 1f; "tr" -> 1f to 0f; "br" -> 1f to 1f
         "cb" -> 0.5f to 1f; else -> 0.5f to 0f
@@ -2622,37 +2631,52 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         cay == 0f -> Alignment.TopCenter
                         else -> Alignment.BottomCenter
                     })
-                    .padding(horizontal = (10 * scale * 2).dp, vertical = (8 * scale * 2).dp)
+                    .padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
                     .graphicsLayer {
-                        translationX = prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) * scale
-                        translationY = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) * scale
+                        translationX = prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) * nudgeK
+                        translationY = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) * nudgeK
                     }
-                    .clip(RoundedCornerShape((14 * scale * 2).dp))
+                    .clip(RoundedCornerShape((14 * k).dp))
                     .background(Color(0xFF0C1119).copy(alpha = cardAlpha))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((14 * scale * 2).dp)),
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((14 * k).dp)),
             ) {
                 Row(Modifier.background(Color(0xFF0E5F54).copy(alpha = (cardAlpha + 0.05f).coerceAtMost(1f)))
-                    .padding(horizontal = (12 * scale * 2 * cardScale).dp, vertical = (7 * scale * 2 * cardScale).dp),
+                    .padding(horizontal = (12 * k * cardScale).dp, vertical = (7 * k * cardScale).dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.TurnRight, null, tint = Color.White,
-                        modifier = Modifier.size((26 * scale * 2 * cardScale).dp))
-                    Column(Modifier.padding(start = (8 * scale * 2).dp)) {
+                        modifier = Modifier.size((26 * k * cardScale).dp))
+                    Column(Modifier.padding(start = (8 * k).dp)) {
                         Text("300 m", color = Color.White, fontWeight = FontWeight.Bold,
-                            fontSize = (17 * scale * 2 * cardScale * textK).sp, maxLines = 1)
+                            fontSize = (17 * k * cardScale * textK).sp, maxLines = 1)
                         Text(L.t("Example turn"), color = Color.White.copy(alpha = 0.9f),
-                            fontSize = (13 * scale * 2 * cardScale * textK).sp, maxLines = 1,
+                            fontSize = (13 * k * cardScale * textK).sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Text("12 min · 8,4 km · 16:32", color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = (13 * scale * 2 * cardScale * textK).sp, maxLines = 1,
-                    modifier = Modifier.padding(horizontal = (12 * scale * 2 * cardScale).dp,
-                        vertical = (4 * scale * 2 * cardScale).dp))
+                    fontSize = (13 * k * cardScale * textK).sp, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = (12 * k * cardScale).dp,
+                        vertical = (4 * k * cardScale).dp))
             }
             // the route timeline and mini map: the real views, with the example route in them
             if (prefs.clusterShowsTimeline()) {
                 val (tax, tay) = anchorXY(prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"))
-                val tlW = (if (tax == 0.5f) 0.8f else 0.55f)
+                // the real view at its real size, shrunk whole by k: its insides are drawn in dp,
+                // so a smaller layout size would leave the car, discs and track full-size inside
+                Box(Modifier.align(when {
+                        tax == 0f && tay == 0f -> Alignment.TopStart
+                        tax == 1f && tay == 0f -> Alignment.TopEnd
+                        tax == 0f -> Alignment.BottomStart
+                        tax == 1f -> Alignment.BottomEnd
+                        tay == 0f -> Alignment.TopCenter
+                        else -> Alignment.BottomCenter
+                    })
+                    .padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
+                    .graphicsLayer {
+                        translationX = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50) / 100f * 1010f * nudgeK
+                        translationY = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100) / 100f * 376f * nudgeK
+                    }
+                    .size((320 * k).dp, (44 * k).dp)) {
                 androidx.compose.ui.viewinterop.AndroidView(
                     factory = { vctx -> ClusterTimelineView(vctx) },
                     update = { v ->
@@ -2663,24 +2687,25 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                             (100 - prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70)) * 255 / 100 else -1
                         v.invalidate()
                     },
-                    modifier = Modifier.align(when {
-                            tax == 0f && tay == 0f -> Alignment.TopStart
-                            tax == 1f && tay == 0f -> Alignment.TopEnd
-                            tax == 0f -> Alignment.BottomStart
-                            tax == 1f -> Alignment.BottomEnd
-                            tay == 0f -> Alignment.TopCenter
-                            else -> Alignment.BottomCenter
-                        })
-                        .fillMaxWidth(tlW).height((44 * scale * 2).dp)
-                        .padding(horizontal = (10 * scale * 2).dp, vertical = (8 * scale * 2).dp)
-                        .graphicsLayer {
-                            translationX = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50) / 100f * boxW
-                            translationY = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100) / 100f * boxH
-                        },
+                    modifier = Modifier.requiredSize(320.dp, 44.dp)
+                        .graphicsLayer { scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0f) },
                 )
+                }
             }
             if (prefs.clusterShowsMiniMap()) {
                 val (max_, may) = anchorXY(prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr"))
+                Box(Modifier.align(when {
+                        max_ == 0f && may == 0f -> Alignment.TopStart
+                        max_ == 1f -> Alignment.TopEnd
+                        max_ == 0f -> Alignment.BottomStart
+                        else -> Alignment.BottomEnd
+                    })
+                    .padding((10 * k).dp)
+                    .graphicsLayer {
+                        translationX = prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0) * nudgeK
+                        translationY = prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0) * nudgeK
+                    }
+                    .size((132 * k).dp)) {
                 androidx.compose.ui.viewinterop.AndroidView(
                     factory = { vctx -> ClusterMiniMapView(vctx) },
                     update = { v ->
@@ -2693,19 +2718,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                             (100 - prefs.i(PreferenceKeys.CLUSTER_MINI_ALPHA, 24).coerceIn(0, 70)) * 255 / 100 else -1
                         v.invalidate()
                     },
-                    modifier = Modifier.align(when {
-                            max_ == 0f && may == 0f -> Alignment.TopStart
-                            max_ == 1f -> Alignment.TopEnd
-                            max_ == 0f -> Alignment.BottomStart
-                            else -> Alignment.BottomEnd
-                        })
-                        .size((132 * scale * 2).dp)
-                        .padding((10 * scale * 2).dp)
-                        .graphicsLayer {
-                            translationX = prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0) * scale
-                            translationY = prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0) * scale
-                        },
+                    modifier = Modifier.requiredSize(132.dp)
+                        .graphicsLayer { scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0f) },
                 )
+                }
             }
         }
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
