@@ -268,6 +268,19 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             val v = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
                             SetStepper("st-cludpitch", L.t("Driver's display tilt"), "$v°", { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v - 5).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v + 5).coerceAtMost(75)) })
                         }
+                        // where the car/arrow sits in the window (the driver's X/Y scale); applies straight away.
+                        // X: positive moves it right. Y: negative lifts it up, away from the panel's bottom bar;
+                        // -2 is where it sits today at a 75-degree tilt, so -5 lifts it clear of that bar
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20)
+                            SetStepper("st-clucarx", L.t("Driver's display car X (+ right)"), (if (v > 0) "+" else "") + "$v",
+                                { prefs.put(PreferenceKeys.CLUSTER_CAR_X, (v - 1).coerceAtLeast(-20)) }, { prefs.put(PreferenceKeys.CLUSTER_CAR_X, (v + 1).coerceAtMost(20)) })
+                        }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10)
+                            SetStepper("st-clucary", L.t("Driver's display car Y (- up)"), (if (v > 0) "+" else "") + "$v",
+                                { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, (v - 1).coerceAtLeast(-10)) }, { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, (v + 1).coerceAtMost(10)) })
+                        }
                         // the driver's display arrow's size at each map zoom, as a percentage of the car screen's Arrow
                         // size: smaller far out, bigger close in, blended smoothly between zooms as the map moves
                         if (cluster) item {

@@ -1783,6 +1783,12 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // the map's tilt on the driver's display; applies straight away
             SSlider(L.t("Driver's display tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
                 sub = L.t("0 is flat, 40 as it always was, 75 the most the map allows"), steps = 14, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
+            // where the car/arrow sits in the window, on the driver's X/Y scale; applies straight away
+            SSlider(L.t("Driver's display car X"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
+                sub = L.t("Left/right place of the car or arrow: 0 centred, positive moves it right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
+            SSlider(L.t("Driver's display car Y"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10).toFloat(), -10f..10f, "",
+                sub = L.t("Up/down place of the car or arrow: negative lifts it up, positive lowers it. -2 is where it sits today at a 75-degree tilt; -5 lifts it clear of the panel's bottom bar"),
+                steps = 19, reset = -2f) { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, it) }
         }
     }
     if (cluster) SGroup(L.t("Driver's display arrow"), footer = L.t("Size at each map zoom, as a percentage of the car screen's Navigation arrow size: smaller far out, bigger close in, blended smoothly between zooms as the map moves. Applies straight away")) {

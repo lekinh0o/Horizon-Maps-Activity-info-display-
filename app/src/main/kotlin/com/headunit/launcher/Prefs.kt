@@ -428,6 +428,11 @@ internal object PreferenceKeys {
     const val CLUSTER_ZOOM_FINE = "clusterzoomfine"
     /** The driver's display map's tilt (pitch) in degrees, 0 (flat) to 75 (the map's own limit), 40 as it always was. */
     const val CLUSTER_PITCH = "clusterpitch"
+    /** Where the car/arrow sits in the driver's display window, on the driver's own scale: X -20 (left) to +20
+     *  (right), 0 centred; Y -10 (up) to +10 (down), -2 as it sits today at a 75-degree tilt. More negative Y
+     *  lifts the locator away from the instrument panel's bottom information bar. */
+    const val CLUSTER_CAR_X = "clustercarx"
+    const val CLUSTER_CAR_Y = "clustercary"
     /** Fine nudge for the turn card on the driver's display, sideways and up/down, in percent of the visible area
      *  (-50 to 50, 0 as anchored; clamped so the card stays inside). */
     const val CLUSTER_CARD_DX = "clustercarddx"

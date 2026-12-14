@@ -454,8 +454,21 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (kotlin.math.abs(pitchTarget - pitchNow) < 0.05) pitchNow = pitchTarget
         // the steeper the tilt, the lower the car sits in the window (as on the main screen, pad 0.5-0.6): at a
         // high tilt with the old 0.35 the car rode up towards the horizon and the road ahead shrank
-        val pad = 0.35 + ((pitchNow - 40.0) / 35.0).coerceIn(0.0, 1.0) * 0.2
-        m.cameraSet(pos, bearing, pitchNow, zoomNow, pad, 0.0)
+        val basePad = 0.35 + ((pitchNow - 40.0) / 35.0).coerceIn(0.0, 1.0) * 0.2
+        // The driver's own X/Y place for the locator (car or arrow alike), read every tick so it applies live.
+        // X is -20..+20 (positive right; one step is 1% of the visible width on screen, so the camera's side
+        // padding moves twice that). Y is -10..+10 with the sign the driver asked for: negative lifts the car
+        // up the window, positive lowers it. Y=-2 is today's place at 75 degrees, so only the distance from
+        // -2 is added to the progressive framing above; that makes the default exactly today's framing at
+        // every tilt, not only at 75. One Y step is 2% of the visible height on screen (twice that in top
+        // padding, whose centre sits at (1 + pad) / 2), so Y=-5 lifts the car about 6% of the window height
+        // (roughly 23 px in a 376 px window), clear of the panel's bottom information bar. The clamps keep
+        // the locator's centre inside 30-70% across and 52.5-87.5% down the visible area.
+        val carX = prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20)
+        val carY = prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10)
+        val pad = (basePad + (carY + 2) * 0.04).coerceIn(0.05, 0.75)
+        val sidePad = (carX * 0.02).coerceIn(-0.4, 0.4)
+        m.cameraSet(pos, bearing, pitchNow, zoomNow, pad, sidePad)
         updateAlert(e)
         updateTripBar(e, route.isNotEmpty())
     }
