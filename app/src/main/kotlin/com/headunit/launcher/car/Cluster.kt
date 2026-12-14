@@ -131,9 +131,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                     m.setDetailMinZoom(13.5)
                     m.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
                 }
-                // facades, 3D landmarks, paths, terrain, street furniture and clear view together; tap-to-select stays
-                // off, as on the car screen (nothing on the driver's display can be tapped)
-                m.setExtras(extras, extras, extras, extras, false, extras, extras)
+                // facades, 3D landmarks, paths, street furniture and clear view together; tap-to-select stays
+                // off, as on the car screen (nothing on the driver's display can be tapped). Terrain stays off
+                // here, unlike the main screen's own switch: the car is a location-indicator model, which
+                // Mapbox occludes by terrain, and bundling terrain into this switch buried the car (the
+                // main screen never bundled it: its terrain switch defaults off)
+                m.setExtras(extras, extras, extras, false, false, extras, extras)
             } else {
                 m.lampsEnabled(false)
                 m.setExtras(false, false, false, false, false, false, false)
@@ -564,7 +567,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 m.setDetailMinZoom(13.5)
                 m.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
             }
-            m.setExtras(extras, extras, extras, extras, false, extras, extras)
+            // terrain off here, as at creation: it occludes the location-indicator car model
+            m.setExtras(extras, extras, extras, false, false, extras, extras)
             lookSet = "" // the style is loaded again below, in the new colours/source/detail
         }
         // Mapbox's Standard map whenever the chosen colours, lettering or detail need it (or while either

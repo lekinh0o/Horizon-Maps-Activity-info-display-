@@ -1773,7 +1773,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 if (prefs.clusterSource() == "mapbox") SToggle(prefs, L.t("Trees"), PreferenceKeys.CLUSTER_TREES, true)
                 SToggle(prefs, L.t("Street lamps"), PreferenceKeys.CLUSTER_LAMPS, true, L.t("Mostly seen at night"))
                 SToggle(prefs, L.t("Map details"), PreferenceKeys.CLUSTER_EXTRAS, true,
-                    L.t("Facades and landmarks need Buildings on; also paths, terrain and street furniture"))
+                    L.t("Facades and landmarks need Buildings on; also paths and street furniture"))
             }
             SSlider(L.t("Zoom"), (zoomTotal / 5f).roundToInt().toFloat(), -58f..64f, "",
                 sub = L.t("0 is the usual distance; + is closer and − is further away"), steps = 121, reset = 0f) {

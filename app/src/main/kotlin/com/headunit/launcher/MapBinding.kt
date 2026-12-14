@@ -3363,14 +3363,17 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
             .iconSize((if (im) 0.25 else 0.625) * arrowScale)
             .visibility(vis(locatorStyle == "flat")))
-        // the real 3D model (Full 3D only); otherwise the 3D locator is drawn by locatorView over the map, see pushModel
+        pushAll()
+        // the extras go in before the locator model: their clear-view clip layer removes model layers
+        // below it, and the car sat below it, so switching Map details on took the car away
+        installExtras(st)
+        // the real 3D model (Full 3D only); otherwise the 3D locator is drawn by locatorView over the map, see pushModel.
+        // Last, above the extras, so nothing they add can clip or cover it
         modelOn = false; modelAt = null
         if (modelWanted && !modelBroken && MapStylePolicy.supportsFullDetailFeatures(mapDetail)) installModel(st)
         // (the road-name pill is roadView, see placeLocator)
         spriteName = null
         placeLocator()
-        pushAll()
-        installExtras(st)
         // the rain radar, if it's on, goes back under the route
         pushRadar()
     }
