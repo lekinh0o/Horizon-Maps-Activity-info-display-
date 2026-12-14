@@ -2,7 +2,7 @@ package com.headunit.launcher
 
 /**
  * The driver's display menus (phone Settings, the car screen's Settings card and Android Auto's own list),
- * grouped as Map / Car and arrow / Turn card / Route timeline / Alerts. Portuguese only for now; other
+ * grouped as Map / Car and arrow / Turn card / Route / Alerts. Portuguese only for now; other
  * languages keep the English fallback until they are translated.
  */
 internal object I18nDriverDisplay {
@@ -108,6 +108,12 @@ internal object I18nDriverDisplay {
         "Mini map place",
         "Route mini map on the driver's display",
         "Where the route mini map sits on the driver's display",
+        "Route",
+        "Route view",
+        "Both",
+        "Neither",
+        "Only while navigating; applies straight away",
+        "Route timeline, mini map, both or neither on the driver's display",
         "Reset"
     )
 
@@ -214,6 +220,12 @@ internal object I18nDriverDisplay {
         "Lugar do mini mapa",
         "Mini mapa do percurso no ecrã do condutor",
         "Onde fica o mini mapa do percurso no ecrã do condutor",
+        "Percurso",
+        "Vista do percurso",
+        "Ambos",
+        "Nenhum",
+        "Só durante a navegação; aplica-se já",
+        "Linha do percurso, mini mapa, ambos ou nenhum no ecrã do condutor",
         "Repor"
     ),
         "ptbr" to listOf(
@@ -318,6 +330,12 @@ internal object I18nDriverDisplay {
         "Lugar do mini mapa",
         "Mini mapa do trajeto na tela do motorista",
         "Onde fica o mini mapa do trajeto na tela do motorista",
+        "Trajeto",
+        "Vista do trajeto",
+        "Ambos",
+        "Nenhum",
+        "Só durante a navegação; vale na hora",
+        "Linha do trajeto, mini mapa, ambos ou nenhum na tela do motorista",
         "Redefinir"
     ),
     )

@@ -1756,12 +1756,6 @@ private fun DriverDisplaySection(prefs: Prefs) {
             }
             SSlider(L.t("Tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
                 sub = L.t("0° is flat, 40° is the usual view and 75° is the most tilted"), steps = 14, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
-            SToggle(prefs, L.t("Route mini map"), PreferenceKeys.CLUSTER_MINIMAP, true,
-                L.t("The whole route in a corner, with you and the destination; only while navigating"))
-            if (prefs.b(PreferenceKeys.CLUSTER_MINIMAP, true)) {
-                SChoice(L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
-                    prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr"), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
-            }
         }
     }
     if (!cluster) return
@@ -1787,7 +1781,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
         // one item per place: picking the timeline's place swaps the two
         SChoice(L.t("Card place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
             cardAnchor, wrap = true) { pick ->
-            if (prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false) &&
+            if (prefs.clusterShowsTimeline() &&
                 pick == prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"))
                 prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, cardAnchor)
             prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, pick)
@@ -1799,10 +1793,13 @@ private fun DriverDisplaySection(prefs: Prefs) {
         SSlider(L.t("Card up/down"), cardY.toFloat(), -100f..100f, "%",
             sub = L.t("Fine adjustment from its place; + moves down"), steps = 199, reset = 0f) { setCardY(it) }
     }
-    SGroup(L.t("Route timeline"), footer = L.t("Place and adjustments apply straight away.")) {
-        SToggle(prefs, L.t("Show timeline"), PreferenceKeys.CLUSTER_TIMELINE, false,
-            L.t("Traffic, cameras, services and stops, with your progress"))
-        if (prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) {
+    SGroup(L.t("Route"), footer = L.t("Place and adjustments apply straight away.")) {
+        // one choice instead of a switch each: the timeline, the mini map, both or neither. Until it is
+        // picked it reads as whatever the two old switches said, so the display does not jump
+        SChoice(L.t("Route view"), listOf("timeline" to L.t("Route timeline"), "minimap" to L.t("Route mini map"),
+            "both" to L.t("Both"), "none" to L.t("Neither")),
+            prefs.clusterRouteMode(), L.t("Only while navigating; applies straight away"), wrap = true) { prefs.setClusterRouteMode(it) }
+        if (prefs.clusterShowsTimeline()) {
             SChoice(L.t("Timeline place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                 prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"), wrap = true) { pick ->
                 val old = prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
@@ -1814,6 +1811,10 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 sub = L.t("Fine adjustment from its place"), steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, it) }
             SSlider(L.t("Timeline up/down"), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-50, 50).toFloat(), -50f..50f, "%",
                 sub = L.t("Fine adjustment from its place; + moves down"), steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, it) }
+        }
+        if (prefs.clusterShowsMiniMap()) {
+            SChoice(L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr"), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
         }
     }
     SGroup(L.t("Alerts")) {

@@ -168,7 +168,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         item { SetSwitch("st-work", L.t("Work button"), L.t("Under the search bar"), prefs.b(PreferenceKeys.WORK_BTN, true)) { prefs.put(PreferenceKeys.WORK_BTN, it) } }
                         item { SetSwitch("st-cargps", L.t("Use the car's GPS"), L.t("Off uses only the phone's GPS for your position and direction. Try off if the arrow turns sideways or lags behind"), prefs.b(PreferenceKeys.CAR_GPS, true)) { prefs.put(PreferenceKeys.CAR_GPS, it) } }
                         // ---- Driver's display: grouped the same way as the phone's Settings (Map, Car and arrow,
-                        // Turn card, Route timeline, Alerts), on the same preferences. Map style and 3D changes
+                        // Turn card, Route, Alerts), on the same preferences. Map style and 3D changes
                         // show after Android Auto reconnects; zoom, tilt, positions and sizes apply straight away.
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
@@ -228,12 +228,6 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             val v = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
                             SetStepper("st-cludpitch", L.t("Tilt"), "$v°", { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v - 5).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v + 5).coerceAtMost(75)) })
                         }
-                        if (cluster) item { SetSwitch("st-clumini", L.t("Route mini map"), L.t("The whole route in a corner, with you and the destination; only while navigating"),
-                            prefs.b(PreferenceKeys.CLUSTER_MINIMAP, true)) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP, it) } }
-                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_MINIMAP, true)) item {
-                            SetChoice("st-cluminiat", L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
-                                prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr")) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
-                        }
                         if (cluster) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Car and arrow"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -292,7 +286,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster) item {
                             SetChoice("st-clucardat", L.t("Card place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                                 cardAnchor) { pick ->
-                                if (prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false) &&
+                                if (prefs.clusterShowsTimeline() &&
                                     pick == prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"))
                                     prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, cardAnchor)
                                 prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, pick)
@@ -313,13 +307,18 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         if (cluster) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
-                                Text(L.t("Route timeline"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Route"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(L.t("Place and adjustments apply straight away."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        if (cluster) item { SetSwitch("st-clutl", L.t("Show timeline"), L.t("Traffic, cameras, services and stops, with your progress"),
-                            prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE, it) } }
-                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) item {
+                        // one choice instead of a switch each: the timeline, the mini map, both or neither.
+                        // Until it is picked it reads as whatever the two old switches said
+                        if (cluster) item {
+                            SetChoice("st-cluroute", L.t("Route view"), listOf("timeline" to L.t("Route timeline"), "minimap" to L.t("Route mini map"),
+                                "both" to L.t("Both"), "none" to L.t("Neither")),
+                                prefs.clusterRouteMode()) { prefs.setClusterRouteMode(it) }
+                        }
+                        if (cluster && prefs.clusterShowsTimeline()) item {
                             SetChoice("st-clutlat", L.t("Timeline place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                                 prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")) { pick ->
                                 val old = prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
@@ -328,15 +327,19 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, pick)
                             }
                         }
-                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) item {
+                        if (cluster && prefs.clusterShowsTimeline()) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50)
                             SetStepper("st-clutldx", L.t("Timeline left/right"), (if (v > 0) "+" else "") + "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, (v + 1).coerceAtMost(50)) })
                         }
-                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) item {
+                        if (cluster && prefs.clusterShowsTimeline()) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-50, 50)
                             SetStepper("st-clutldy", L.t("Timeline up/down"), (if (v > 0) "+" else "") + "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v + 1).coerceAtMost(50)) })
+                        }
+                        if (cluster && prefs.clusterShowsMiniMap()) item {
+                            SetChoice("st-cluminiat", L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                                prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr")) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
                         }
                         if (cluster) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {

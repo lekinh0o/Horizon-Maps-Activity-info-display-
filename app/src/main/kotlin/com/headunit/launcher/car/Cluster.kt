@@ -420,10 +420,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
 
     /** The route mini map's data, from the main screen's route: its shape (sampled down once per route, so
      *  a long route's thousands of points never reach the little canvas), traffic per sampled stretch and
-     *  progress. Only with a route and the mini map switched on; redrawn only when something moved. */
+     *  progress. Only with a route and the mini map in the picked route view; redrawn only when something moved. */
     private fun updateMini(e: NavEngine?, routing: Boolean) {
         val v = miniView ?: return
-        val r = if (routing && prefs.b(PreferenceKeys.CLUSTER_MINIMAP, true)) e?.route else null
+        val r = if (routing && prefs.clusterShowsMiniMap()) e?.route else null
         if (r == null || e == null || r.pts.size < 2) {
             if (v.visibility != android.view.View.GONE) v.visibility = android.view.View.GONE
             miniRoute = null
@@ -726,10 +726,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var arrowScaleSet = -1f
 
     /** The route timeline's data, from the main screen's route: traffic per stretch, event markers and progress,
-     *  as its route bar has them. Only with a route and the timeline switched on. */
+     *  as its route bar has them. Only with a route and the timeline in the picked route view. */
     private fun updateTimeline(e: NavEngine?, routing: Boolean) {
         val v = timelineView ?: return
-        val r = if (routing && prefs.b(PreferenceKeys.CLUSTER_TIMELINE, false)) e?.route else null
+        val r = if (routing && prefs.clusterShowsTimeline()) e?.route else null
         if (r == null || e == null) { if (v.visibility != android.view.View.GONE) v.visibility = android.view.View.GONE; return }
         val len = maxOf(1.0, r.len)
         val bins = 120

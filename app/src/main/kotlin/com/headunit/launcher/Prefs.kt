@@ -421,7 +421,9 @@ internal object PreferenceKeys {
     const val CLUSTER_CARD_ANCHOR = "clustercardanchor"
     /** The turn card's size on the driver's display, in percent (50 to 150, 100 as it always was). */
     const val CLUSTER_CARD_SIZE = "clustercardsize"
-    /** The route timeline (the route bar: traffic, events and progress) on the driver's display (off by default). */
+    /** Legacy route-timeline switch (off by default). Superseded by CLUSTER_ROUTE_MODE; kept so the mode can be
+     *  derived from it (and from CLUSTER_MINIMAP) without the display jumping, and so an older backup still
+     *  means the same. Written in step with the mode whenever the mode is picked. */
     const val CLUSTER_TIMELINE = "clustertimeline"
     /** Where the route timeline is anchored: same six places as the card ("cb" by default); one item per place, so picking the
      *  card's place swaps the two. */
@@ -447,9 +449,12 @@ internal object PreferenceKeys {
     /** The same fine nudge for the route timeline on the driver's display. */
     const val CLUSTER_TIMELINE_DX = "clustertimelinedx"
     const val CLUSTER_TIMELINE_DY = "clustertimelinedy"
-    /** The route mini map (the whole route in a corner: driven part, traffic, you and the destination)
-     *  on the driver's display, only while navigating (on by default). */
+    /** Legacy route-mini-map switch (on by default). Superseded by CLUSTER_ROUTE_MODE, like CLUSTER_TIMELINE. */
     const val CLUSTER_MINIMAP = "clusterminimap"
+    /** Which route view the driver's display shows while navigating: "timeline" (the route bar), "minimap"
+     *  (the whole route in a corner), "both" or "none". Absent until picked: until then it is derived from the
+     *  two legacy switches above, with their old defaults (timeline off, mini map on), so nothing jumps. */
+    const val CLUSTER_ROUTE_MODE = "clusterroutemode"
     /** Which corner the route mini map sits in: "tl", "bl", "tr" (default) or "br". Top right by default,
      *  clear of the turn card (centre top) and the route timeline (centre bottom) as they come. */
     const val CLUSTER_MINIMAP_ANCHOR = "clusterminimapanchor"
@@ -691,6 +696,40 @@ class Prefs(ctx: Context) {
 
     /** Settings › Turn card colour: what you picked, or with none picked blue in the Horizon theme and the road signs' colours in Classic. */
     fun turnCardColour(): String = s(PreferenceKeys.TURN_CARD_COLOUR, "signs")
+
+    /**
+     * The driver's display route view: "timeline", "minimap", "both" or "none". Until it is picked in the
+     * menus it is derived from the two switches it replaced, with their old defaults (timeline off, mini map
+     * on): both on reads as "both", only one on as that one, both off as "none", and a fresh install (neither
+     * stored) as "minimap", exactly as the display behaved before. Read-only: nothing is written until the
+     * driver picks a mode, so opening a menu never changes what the cluster shows.
+     */
+    fun clusterRouteMode(): String {
+        val picked = s(PreferenceKeys.CLUSTER_ROUTE_MODE, "")
+        if (picked == "timeline" || picked == "minimap" || picked == "both" || picked == "none") return picked
+        val timeline = b(PreferenceKeys.CLUSTER_TIMELINE, false)
+        val minimap = b(PreferenceKeys.CLUSTER_MINIMAP, true)
+        return when {
+            timeline && minimap -> "both"
+            timeline -> "timeline"
+            minimap -> "minimap"
+            else -> "none"
+        }
+    }
+
+    /** Whether the route timeline is part of the picked route view. */
+    fun clusterShowsTimeline(): Boolean = clusterRouteMode().let { it == "timeline" || it == "both" }
+
+    /** Whether the route mini map is part of the picked route view. */
+    fun clusterShowsMiniMap(): Boolean = clusterRouteMode().let { it == "minimap" || it == "both" }
+
+    /** Picks the route view, keeping the two legacy switches in step so an older backup (or a downgrade)
+     *  still shows the same thing. */
+    fun setClusterRouteMode(mode: String) {
+        put(PreferenceKeys.CLUSTER_ROUTE_MODE, mode)
+        put(PreferenceKeys.CLUSTER_TIMELINE, mode == "timeline" || mode == "both")
+        put(PreferenceKeys.CLUSTER_MINIMAP, mode == "minimap" || mode == "both")
+    }
 
     /**
      * Everything as JSON text (settings, saved places, logs...). The API keys go in only with [includeKeys] (Settings > Backup >
