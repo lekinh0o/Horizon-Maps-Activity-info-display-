@@ -434,6 +434,20 @@ internal object PreferenceKeys {
     const val CLUSTER_CAR_MODEL = "clustercarmodel"
     /** Alert pop-ups (speed, cameras, hazards) also on the driver's display (off by default). */
     const val CLUSTER_ALERTS = "clusteralerts"
+    /** Where the alert pill sits: 20 px nudges from where it has always sat, centred under
+     *  the turn card (or at the top with no card showing), 0,0 to start with so nothing
+     *  jumps, clamped inside the visible area. Shared by all three visual styles, as the
+     *  pill itself is. */
+    const val CLUSTER_ALERT_PX = "clusteralertpx"
+    const val CLUSTER_ALERT_PY = "clusteralertpy"
+    /** The alert pill's colour by kind, as it has always been (on by default): red for
+     *  cameras and limits, teal for zones, blue for plans and rain, amber for the rest.
+     *  Off, every alert wears the one colour picked below instead. */
+    const val CLUSTER_ALERT_COLOUR_BY_KIND = "clusteralertcolourbykind"
+    /** The one alert pill colour ("#RRGGBB", the HUD red to start with), read only while
+     *  the colour-by-kind switch above is off; light colours are shaded down on the
+     *  display so the white writing stays readable, as the HUD card's fill is. */
+    const val CLUSTER_ALERT_COLOUR = "clusteralertcolour"
     /** The speed limit sign in a corner of the driver's display (on by default): the road's limit
      *  as the main screen knows it, in all three visual styles; hidden while no limit is known. */
     const val CLUSTER_LIMIT_SIGN = "clusterlimitsign"
@@ -914,6 +928,11 @@ class Prefs(ctx: Context) {
      *  (an edited backup) falls back to the amber rather than breaking the route's colour. */
     fun clusterHudColour(): String =
         s(PreferenceKeys.CLUSTER_HUD_COLOUR, "#FF9E00").takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) } ?: "#FF9E00"
+
+    /** The one alert colour picked for the driver's display, red until another is picked;
+     *  a malformed saved value falls back to the red, as the HUD colour does. */
+    fun clusterAlertColour(): String =
+        s(PreferenceKeys.CLUSTER_ALERT_COLOUR, "#FF4D5E").takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) } ?: "#FF4D5E"
 
     /** The Immersive HUD profile's own camera and glass, with the reference's look as the
      *  defaults: close in (zoom +1.4 levels over the usual), steep (68 degrees), glass a third

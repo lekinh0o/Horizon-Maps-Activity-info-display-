@@ -193,7 +193,13 @@ internal object I18nDriverDisplay {
         "Arrow HUD arrow tilt on the driver's display",
         "Move the speed limit sign with the arrows on the driver's display",
         "Arrow HUD trip position",
-        "Move Arrow HUD's trip figures with the arrows on the driver's display"
+        "Move Arrow HUD's trip figures with the arrows on the driver's display",
+        "Alert position",
+        "Alert colour by kind",
+        "Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest",
+        "Alert colour",
+        "Move the alert with the arrows on the driver's display",
+        "Alert colour on the driver's display"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -384,7 +390,13 @@ internal object I18nDriverDisplay {
         "Inclinação da seta do Arrow HUD no ecrã do condutor",
         "Mover o sinal de limite de velocidade com as setas no ecrã do condutor",
         "Posição do trajeto no Arrow HUD",
-        "Mover os dados do trajeto do Arrow HUD com as setas no ecrã do condutor"
+        "Mover os dados do trajeto do Arrow HUD com as setas no ecrã do condutor",
+        "Posição do alerta",
+        "Cor do alerta por tipo",
+        "Vermelho para radares e limites, verde-azulado para zonas, azul para planos e chuva, âmbar para o resto",
+        "Cor do alerta",
+        "Mover o alerta com as setas no ecrã do condutor",
+        "Cor do alerta no ecrã do condutor"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -573,7 +585,13 @@ internal object I18nDriverDisplay {
         "Inclinação da seta do Arrow HUD na tela do motorista",
         "Mover a placa de limite de velocidade com as setas na tela do motorista",
         "Posição do trajeto no Arrow HUD",
-        "Mover os dados do trajeto do Arrow HUD com as setas na tela do motorista"
+        "Mover os dados do trajeto do Arrow HUD com as setas na tela do motorista",
+        "Posição do alerta",
+        "Cor do alerta por tipo",
+        "Vermelho para radar e limite, verde-azulado para zonas, azul para planos e chuva, âmbar para o resto",
+        "Cor do alerta",
+        "Mover o alerta com as setas na tela do motorista",
+        "Cor do alerta na tela do motorista"
     ),
     )
 

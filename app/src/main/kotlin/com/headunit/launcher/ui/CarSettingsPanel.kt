@@ -561,6 +561,36 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         if (cluster) item { SetSwitch("st-clualert", L.t("Show alerts"), L.t("Speed, camera and hazard warnings below the turn card"),
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
+                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) item {
+                            SetNudgeArrows("st-clualertpos", L.t("Alert position"),
+                                prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0),
+                                move = { dx, dy ->
+                                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PX,
+                                        (prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0) + dx).coerceIn(-2000, 2000))
+                                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PY,
+                                        (prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0) + dy).coerceIn(-2000, 2000))
+                                },
+                                reset = {
+                                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PX, 0)
+                                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PY, 0)
+                                })
+                        }
+                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) item {
+                            SetSwitch("st-clualertcolkind", L.t("Alert colour by kind"),
+                                L.t("Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest"),
+                                prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true)) {
+                                prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, it)
+                            }
+                        }
+                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false) &&
+                            !prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true)) item {
+                            SetChoice("st-clualertcol", L.t("Alert colour"), listOf(
+                                "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
+                                "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
+                                "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
+                                "#F2F2F6" to L.t("White")),
+                                prefs.clusterAlertColour()) { prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) }
+                        }
                         if (cluster) item { SetSwitch("st-clulimit", L.t("Speed limit sign"), L.t("The road's speed limit in a corner of the driver's display"),
                             prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) { prefs.put(PreferenceKeys.CLUSTER_LIMIT_SIGN, it) } }
                         if (cluster && prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) item {

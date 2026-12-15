@@ -2051,6 +2051,29 @@ private fun DriverDisplaySection(prefs: Prefs) {
     SGroup(L.t("Alerts")) {
         SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
             L.t("Speed, camera and hazard warnings below the turn card"))
+        if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
+            SNudgeArrows(L.t("Alert position"),
+                prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0),
+                move = { dx, dy ->
+                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PX,
+                        (prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0) + dx).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PY,
+                        (prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0) + dy).coerceIn(-2000, 2000))
+                },
+                reset = {
+                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PX, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PY, 0)
+                })
+            SToggle(prefs, L.t("Alert colour by kind"), PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true,
+                L.t("Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest"))
+            if (!prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
+                SColours(L.t("Alert colour"), listOf(
+                    "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
+                    "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
+                    "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
+                    "#F2F2F6" to L.t("White")),
+                    prefs.clusterAlertColour()) { prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) }
+        }
         SToggle(prefs, L.t("Speed limit sign"), PreferenceKeys.CLUSTER_LIMIT_SIGN, true,
             L.t("The road's speed limit in a corner of the driver's display"))
         if (prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) SNudgeArrows(L.t("Speed limit sign position"),
@@ -2739,6 +2762,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
     // pixels, turned into preview pixels by the same factor times this screen's density.)
     var boxW by remember { mutableIntStateOf(0) }
     var boxH by remember { mutableIntStateOf(0) }
+    // the example alert pill's measured size, so its nudges clamp inside the preview
+    var alertW by remember { mutableIntStateOf(0) }
+    var alertH by remember { mutableIntStateOf(0) }
     val dens = LocalDensity.current.density
     val k = if (boxW > 0 && boxH > 0)
         minOf(boxW / dens / 1010f, boxH / dens / 376f) else 0.3f
@@ -2955,6 +2981,44 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             contentAlignment = Alignment.Center) {
             Text("50", color = Color(0xFF111111), fontWeight = FontWeight.Bold,
                 fontSize = (24 * k).sp, maxLines = 1)
+        }
+        // the example alert pill, centred under the example turn card as on the display
+        // (at the top in Arrow HUD, where there is no card), nudged from there by the
+        // same 20 px arrows and held inside the preview, in every style; its colour
+        // follows the by-kind switch and the colour picked, shaded as the cluster
+        // shades it, at the card transparency the display gives it
+        if (prefs.b(PreferenceKeys.CLUSTER_MAP, true) && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
+            val alertBase = if (prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
+                Color(0xFFB3261E)
+            else Color(android.graphics.Color.parseColor(prefs.clusterAlertColour())).let { a ->
+                val lum = 0.299f * a.red + 0.587f * a.green + 0.114f * a.blue
+                val f = if (lum > 0.75f) 0.5f else if (lum > 0.55f) 0.68f else 0.88f
+                Color(a.red * f, a.green * f, a.blue * f)
+            }
+            val alertAlpha = if (hud || arrowHud) (100 - prefs.clusterHudAlpha()) / 100f
+                else if (prefs.has(PreferenceKeys.CLUSTER_CARD_ALPHA))
+                (100 - prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, 20).coerceIn(0, 70)) / 100f
+                else 0.85f
+            val alertTopDp = if (arrowHud) 8f * k else 84f * k
+            Box(Modifier.align(Alignment.TopCenter)
+                .padding(top = alertTopDp.dp)
+                .onSizeChanged { alertW = it.width; alertH = it.height }
+                .graphicsLayer {
+                    translationX = (prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0) * nudgeK)
+                        .coerceIn(-maxOf(0f, (boxW - alertW) / 2f), maxOf(0f, (boxW - alertW) / 2f))
+                    translationY = (prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0) * nudgeK)
+                        .coerceIn(-alertTopDp * dens,
+                            maxOf(-alertTopDp * dens, boxH - alertTopDp * dens - alertH))
+                }
+                .clip(RoundedCornerShape((18 * k).dp))
+                .background(alertBase.copy(alpha = alertAlpha))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((18 * k).dp))
+                .padding(horizontal = (14 * k).dp, vertical = (7 * k).dp),
+                contentAlignment = Alignment.Center) {
+                Text(L.t("Speed camera ahead"), color = Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = (when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
+                        -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * k).sp, maxLines = 1)
+            }
         }
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(L.t("Live preview"), color = Color.White, fontSize = 12.sp, maxLines = 1,

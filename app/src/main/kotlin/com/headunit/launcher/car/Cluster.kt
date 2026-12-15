@@ -400,6 +400,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var miniFrac = -1f
     private var miniHead = -999.0
     private var alertView: android.widget.TextView? = null
+    /** The alert nudges last placed, so a move in the menus while an alert is showing
+     *  puts it again without waiting for the next alert (or laying out every tick). */
+    private var alertPlacedPx = Int.MAX_VALUE
+    private var alertPlacedPy = Int.MAX_VALUE
     private var limitSignView: ClusterLimitSignView? = null
     private var limitSignNum = -1
     private var limitSignOver = false
@@ -590,7 +594,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
     }
 
-    /** The alert pill centred under the turn card (or at the top, with no card showing). */
+    /** The alert pill centred under the turn card (or at the top, with no card showing),
+     *  nudged from there in pixels by the menus' arrow buttons and clamped whole inside
+     *  the visible area, as the card, the mini map and the limit sign are. */
     private fun placeAlert() {
         val a = alertView ?: return
         if (a.visibility != android.view.View.VISIBLE) return
@@ -599,11 +605,16 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val gap = (8 * barDens).toInt()
             val card = cardView?.takeIf { it.visibility == android.view.View.VISIBLE }
             val lp = a.layoutParams as FrameLayout.LayoutParams
+            val px = prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0).coerceIn(-2000, 2000)
+            val py = prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0).coerceIn(-2000, 2000)
+            alertPlacedPx = px; alertPlacedPy = py
             val cx = if (card != null) lp0(card) + card.width / 2 else (area.left + area.right) / 2
-            lp.leftMargin = (cx - a.width / 2).coerceIn(area.left.coerceAtLeast(0),
+            lp.leftMargin = (cx - a.width / 2 + px).coerceIn(area.left.coerceAtLeast(0),
                 (area.right - gap - a.width).coerceAtLeast(area.left.coerceAtLeast(0)))
-            lp.topMargin = if (card != null) (card.layoutParams as FrameLayout.LayoutParams).topMargin + card.height + gap
+            val baseY = if (card != null) (card.layoutParams as FrameLayout.LayoutParams).topMargin + card.height + gap
                 else area.top.coerceAtLeast(0) + gap
+            lp.topMargin = (baseY + py).coerceIn(area.top.coerceAtLeast(0),
+                (area.bottom - gap - a.height).coerceAtLeast(area.top.coerceAtLeast(0)))
             a.layoutParams = lp
         } catch (e: Exception) { }
     }
@@ -1164,10 +1175,16 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val a = alertView ?: return
         val now = if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) e?.alert else null
         if (now === alertShown) {
-            // the text size and the card's transparency still apply to an alert already showing
+            // the text size, the card's transparency, the colour picked and the 20 px
+            // nudges still apply to an alert already showing
             if (now != null) {
                 a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+                val col = alertColour(now.kind)
+                if (col != alertBaseCol) { alertBaseCol = col; alertAlphaSet = -1 }
                 applyAlertAlpha()
+                if (prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0).coerceIn(-2000, 2000) != alertPlacedPx ||
+                    prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0).coerceIn(-2000, 2000) != alertPlacedPy)
+                    main.post { placeAlert() }
             }
             return
         }
@@ -1175,17 +1192,29 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (now == null) { a.visibility = android.view.View.GONE; return }
         a.text = now.text
         a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
-        alertBaseCol = when (now.kind) {
-            "camera", "limit", "avg", "wrongway" -> 0xFFB3261E.toInt()
-            "zone" -> 0xFF127A6C.toInt()
-            "plan", "rain" -> 0xFF2F6BF6.toInt()
-            else -> 0xFFE8890C.toInt()
-        }
+        alertBaseCol = alertColour(now.kind)
         alertAlphaSet = -1
         applyAlertAlpha()
         a.visibility = android.view.View.VISIBLE
         main.post { placeAlert() }
     }
+
+    /** The alert pill's colour for [kind]: by kind as it has always been, or the one
+     *  colour picked in the menus for every alert - shaded down by luminance when it
+     *  is light, as the HUD card's fill is, so the white writing never washes out. */
+    private fun alertColour(kind: String): Int =
+        if (prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true)) when (kind) {
+            "camera", "limit", "avg", "wrongway" -> 0xFFB3261E.toInt()
+            "zone" -> 0xFF127A6C.toInt()
+            "plan", "rain" -> 0xFF2F6BF6.toInt()
+            else -> 0xFFE8890C.toInt()
+        } else {
+            val c = android.graphics.Color.parseColor(prefs.clusterAlertColour())
+            val lum = (0.299f * android.graphics.Color.red(c) +
+                0.587f * android.graphics.Color.green(c) +
+                0.114f * android.graphics.Color.blue(c)) / 255f
+            shade(c, if (lum > 0.75f) 0.5f else if (lum > 0.55f) 0.68f else 0.88f)
+        }
 
     /** The alert pill's fill at the card transparency slider's alpha (its old 85% until the slider
      *  is first moved); only the fill fades, the writing stays solid. */
@@ -1397,7 +1426,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { presentation?.dismiss() } catch (e: Throwable) { }
         try { display?.release() } catch (e: Throwable) { }
         try { owner.stop() } catch (e: Throwable) { }
-        map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null; limitSignView = null; limitSignNum = -1; limitSignOver = false; limitSignPlacedPx = Int.MAX_VALUE; limitSignPlacedPy = Int.MAX_VALUE
+        map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null; alertPlacedPx = Int.MAX_VALUE; alertPlacedPy = Int.MAX_VALUE; limitSignView = null; limitSignNum = -1; limitSignOver = false; limitSignPlacedPx = Int.MAX_VALUE; limitSignPlacedPy = Int.MAX_VALUE
     }
 }
 
@@ -1830,7 +1859,10 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         // shifts left to stay in the window rather than cutting the text. The lanes are
         // not repeated here: while they are active they stand in the arrow's place above.
         // Held inside the visible area by its own measured width and height, so it stops
-        // at the edge instead of running off
+        // at the edge instead of running off. Distance and road lines are centred on
+        // the block's own axis, not left-aligned: a short road under a long distance
+        // (or the other way round) read as crooked, the block's left edge staying
+        // where the size and nudges put it and the writing centred inside it
         paint.maskFilter = null
         paint.style = android.graphics.Paint.Style.FILL
         paint.textAlign = android.graphics.Paint.Align.LEFT
@@ -1897,6 +1929,9 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         }
         val tx = (left + aw * 0.545f + distPx * u)
             .coerceIn(left + 8f * u, maxOf(left + 8f * u, right - 8f * u - blockW))
+        // the block's axis: distance and every road line centred on it
+        val axisX = tx + blockW / 2f
+        paint.textAlign = android.graphics.Paint.Align.CENTER
         paint.typeface = android.graphics.Typeface.create(
             android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         paint.textSize = 66f * u * textScale * ds
@@ -1905,14 +1940,14 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         if (!waiting) paint.setShadowLayer(16f * u, 0f, 0f, alpha(accent, glowA))
         val distY = (top + ah / 2f + (if (roadLines.isEmpty()) 22f else 2f) * u * textScale * ds + distPy * u)
             .coerceIn(top + 4f * u + topOff, maxOf(top + 4f * u + topOff, bottom - 4f * u - botOff))
-        canvas.drawText(distText, tx, distY, paint)
+        canvas.drawText(distText, axisX, distY, paint)
         paint.clearShadowLayer()
         if (roadLines.isNotEmpty()) {
             paint.typeface = android.graphics.Typeface.DEFAULT
             paint.textSize = 29f * u * textScale * ds * roadShrink
             paint.color = alpha(android.graphics.Color.WHITE, (235 * dim).toInt())
             roadLines.forEachIndexed { i, line ->
-                canvas.drawText(line, tx,
+                canvas.drawText(line, axisX,
                     distY + (44f + i * 36f * roadShrink) * u * textScale * ds, paint)
             }
         }
