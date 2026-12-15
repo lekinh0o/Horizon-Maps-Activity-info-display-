@@ -1042,9 +1042,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // fills keep the alphas they always had, so nothing changes on its own. Only the fills
         // fade: the writing, the arrow and the brighter edge stay solid
         val cardSlider = glassAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA)
-        // Immersive HUD: the card is dark glass with the accent on its edge and its distance, as
-        // the reference has it, day and night (the fill stays dark so white writing reads in the
-        // sun too); the transparency slider still sets how see-through the fills are
+        // Immersive HUD: the card wears the alert pill's model (its shape, radius and light
+        // edge) filled with the chosen colour, so card and alert read as siblings, the alert
+        // keeping its own colour by kind. The fill deepens downwards and is shaded just
+        // enough that white writing stays readable on the pale colours too; the HUD
+        // transparency still sets how see-through the fills are
         val hud = if (prefs.clusterHud()) prefs.clusterHudColour() else null
         if (cardCol != turnColSet || glass != glassSet || cardSlider != cardAlphaSet || hud != hudCardSet) {
             turnColSet = cardCol; glassSet = glass; cardAlphaSet = cardSlider; hudCardSet = hud
@@ -1053,15 +1055,26 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val turnA = if (cardSlider >= 0) (cardA + 13).coerceAtMost(255) else if (glass) 0xB8 else 0xD9
             if (hud != null) {
                 val accent = android.graphics.Color.parseColor(hud)
-                turnBgView?.colors = intArrayOf(withAlpha(0xFF141B28.toInt(), turnA), withAlpha(0xFF0C1119.toInt(), turnA))
-                cardBgView?.setStroke((1.5f * barDens).toInt().coerceAtLeast(1), accent)
-                cardDist?.setTextColor(accent)
+                // pale accents (white, yellow, cyan) would wash the white writing out at full
+                // strength: shade by luminance, saturated colours barely at all
+                val lum = (0.299f * android.graphics.Color.red(accent) +
+                    0.587f * android.graphics.Color.green(accent) +
+                    0.114f * android.graphics.Color.blue(accent)) / 255f
+                val f = if (lum > 0.75f) 0.5f else if (lum > 0.55f) 0.68f else 0.88f
+                val top = shade(accent, f); val foot = shade(accent, f * 0.78f)
+                turnBgView?.colors = intArrayOf(withAlpha(top, turnA), withAlpha(foot, turnA))
+                cardBgView?.colors = intArrayOf(withAlpha(top, cardA), withAlpha(foot, cardA))
+                // the alert pill's own radius and light edge
+                cardBgView?.cornerRadius = 18f * barDens
+                cardBgView?.setStroke((1f * barDens).toInt().coerceAtLeast(1), 0x38FFFFFF)
+                cardDist?.setTextColor(android.graphics.Color.WHITE)
             } else {
                 turnBgView?.colors = intArrayOf(withAlpha(cardCol, turnA), withAlpha(shade(cardCol, 0.78f), turnA))
+                cardBgView?.colors = intArrayOf(withAlpha(0xFF141B28.toInt(), cardA), withAlpha(0xFF0C1119.toInt(), cardA))
+                cardBgView?.cornerRadius = 16f * barDens
                 cardBgView?.setStroke((1f * barDens).toInt().coerceAtLeast(1), 0x38FFFFFF)
                 cardDist?.setTextColor(android.graphics.Color.WHITE)
             }
-            cardBgView?.colors = intArrayOf(withAlpha(0xFF141B28.toInt(), cardA), withAlpha(0xFF0C1119.toInt(), cardA))
         }
         applyAlertAlpha()
         val t = turnText + "\n" + tripText

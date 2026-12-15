@@ -2673,6 +2673,13 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f }
             val hudAccent = if (prefs.clusterHud())
                 Color(android.graphics.Color.parseColor(prefs.clusterHudColour())) else null
+            // the HUD card wears the alert pill's model filled with the chosen colour, shaded
+            // by luminance as the cluster shades it, so the preview matches the display
+            val hudFill = hudAccent?.let { a ->
+                val lum = 0.299f * a.red + 0.587f * a.green + 0.114f * a.blue
+                val f = if (lum > 0.75f) 0.5f else if (lum > 0.55f) 0.68f else 0.88f
+                Color(a.red * f, a.green * f, a.blue * f)
+            }
             Column(
                 Modifier.align(when {
                         cax == 0f && cay == 0f -> Alignment.TopStart
@@ -2687,18 +2694,19 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         translationX = prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) * nudgeK
                         translationY = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) * nudgeK
                     }
-                    .clip(RoundedCornerShape((14 * k).dp))
-                    .background(Color(0xFF0C1119).copy(alpha = cardAlpha))
-                    .border(1.dp, hudAccent ?: Color.White.copy(alpha = 0.22f), RoundedCornerShape((14 * k).dp)),
+                    .clip(RoundedCornerShape(((if (hudFill != null) 18 else 14) * k).dp))
+                    .background((hudFill ?: Color(0xFF0C1119)).copy(alpha = cardAlpha))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f),
+                        RoundedCornerShape(((if (hudFill != null) 18 else 14) * k).dp)),
             ) {
-                Row(Modifier.background((if (hudAccent != null) Color(0xFF141B28) else Color(0xFF0E5F54))
+                Row(Modifier.background((hudFill ?: Color(0xFF0E5F54))
                         .copy(alpha = (cardAlpha + 0.05f).coerceAtMost(1f)))
                     .padding(horizontal = (12 * k * cardScale).dp, vertical = (7 * k * cardScale).dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.TurnRight, null, tint = Color.White,
                         modifier = Modifier.size((26 * k * cardScale).dp))
                     Column(Modifier.padding(start = (8 * k).dp)) {
-                        Text("300 m", color = hudAccent ?: Color.White, fontWeight = FontWeight.Bold,
+                        Text("300 m", color = Color.White, fontWeight = FontWeight.Bold,
                             fontSize = (17 * k * cardScale * textK).sp, maxLines = 1)
                         Text(L.t("Example turn"), color = Color.White.copy(alpha = 0.9f),
                             fontSize = (13 * k * cardScale * textK).sp, maxLines = 1,
