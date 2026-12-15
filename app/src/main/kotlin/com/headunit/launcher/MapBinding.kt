@@ -3205,7 +3205,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, glow, labelBelow); glowLayer = glow
         // by day a light blue edge, but deep enough to show against the light map. In Immersive HUD
         // this casing is the neon tube's bright rim: the accent itself, full strength, lightly blurred
-        addL(st, ln("dl-route-casing", "dl-route").lineColor(if (hudColour != null) sevColor(im, dayLook) else routeCasing(im, dayLook))
+        addL(st, ln("dl-route-casing", "dl-route").lineColor(if (hudColour != null) sevColor(im, dayLook) else col(routeCasing(im, dayLook)))
             .lineWidth(routeW(if (hudColour != null) 1.8f else if (im) 1.5f else 1.25f))
             .lineBlur(if (hudColour != null) 1.5 else 0.0)
             .lineOpacity(if (hudColour != null) 0.95 else if (dayLook) 1.0 else if (im) 0.95 else 0.92), labelBelow)
