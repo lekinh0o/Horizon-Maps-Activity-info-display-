@@ -1780,6 +1780,40 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.clusterHudColour()) { prefs.put(PreferenceKeys.CLUSTER_HUD_COLOUR, it) }
             }
             if (arrowHud) {
+                // the big arrow and the distance block, sized and placed as the turn card is:
+                // a percent slider and 20 px arrows each, from where they have always sat
+                SSlider(L.t("Arrow HUD arrow size"), prefs.clusterArrowHudSize().toFloat(), 50f..200f, "%",
+                    sub = L.t("The big arrow on the driver's display while guiding"), steps = 29, reset = 100f, live = true) {
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, it)
+                }
+                SNudgeArrows(L.t("Arrow HUD arrow position"),
+                    prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0),
+                    move = { dx, dy ->
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PX,
+                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0) + dx).coerceIn(-2000, 2000))
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PY,
+                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0) + dy).coerceIn(-2000, 2000))
+                    },
+                    reset = {
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0)
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0)
+                    })
+                SSlider(L.t("Arrow HUD distance size"), prefs.clusterArrowDistSize().toFloat(), 50f..200f, "%",
+                    sub = L.t("Distance to the next turn and the road, together"), steps = 29, reset = 100f, live = true) {
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, it)
+                }
+                SNudgeArrows(L.t("Arrow HUD distance position"),
+                    prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0),
+                    move = { dx, dy ->
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PX,
+                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0) + dx).coerceIn(-2000, 2000))
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PY,
+                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0) + dy).coerceIn(-2000, 2000))
+                    },
+                    reset = {
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0)
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0)
+                    })
                 // the trip figures apart from the big arrow: where they sit is the driver's pick
                 SChoice(L.t("Arrow HUD trip place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                     prefs.clusterArrowTotalPos(), L.t("Time left, distance left and arrival, apart from the next turn"), wrap = true) {
@@ -2570,10 +2604,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
     // this display's style, read from the settings as the cluster reads it, applied on change only
     // the active profile, as the cluster reads it: Immersive HUD's own lite near-black map,
     // or classic's choices - switching the style above swaps the whole profile here too
-    // Arrow HUD follows the route here too: no route guiding, the preview wears the
-    // Immersive profile (its example route and card, as that preview always shows);
-    // guiding, it is Arrow HUD's black with the example turn's big neon arrow alone
-    val arrowHud = prefs.clusterArrowHud() && engine.driving()
+    // Arrow HUD's preview is its example turn whenever it is picked, guiding or not:
+    // its arrow and distance are sized and placed from these very settings, and the
+    // miniature has to move as they are picked, parked with no route included. (The
+    // display itself still wears the Immersive profile until a route guides.)
+    val arrowHud = prefs.clusterArrowHud()
     val hud = prefs.clusterHud() || (prefs.clusterArrowHud() && !engine.driving())
     val detail = if (hud) "lite" else prefs.clusterEffectiveDetail()
     val clusterFull = detail == "full"
@@ -2690,6 +2725,14 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         if (prefs.b(PreferenceKeys.CLUSTER_MAP, true) && arrowHud) {
             // Arrow HUD: the real view, black with the example turn, in miniature; Day/Night
             // above still holds the glow back by day, as on the display
+            // read here, in the composition, so picking a size or tapping a 20 px arrow
+            // below recomposes and the miniature moves straight away
+            val arrowHudSize = prefs.clusterArrowHudSize()
+            val arrowHudPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0)
+            val arrowHudPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0)
+            val arrowDistSize = prefs.clusterArrowDistSize()
+            val arrowDistPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0)
+            val arrowDistPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0)
             androidx.compose.ui.viewinterop.AndroidView(
                 factory = { vctx -> ClusterArrowHudView(vctx) },
                 update = { v ->
@@ -2705,6 +2748,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         textScale = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
                             -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f },
                         exit = 0, clockwise = false, exitAngle = Float.NaN, sides = null, area = null,
+                        arrowSize = arrowHudSize, arrowPx = arrowHudPx, arrowPy = arrowHudPy,
+                        distSize = arrowDistSize, distPx = arrowDistPx, distPy = arrowDistPy,
                     )
                 },
                 modifier = Modifier.fillMaxSize(),

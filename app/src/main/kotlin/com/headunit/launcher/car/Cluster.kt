@@ -1046,6 +1046,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             sides = if (rb && turn != null)
                 com.headunit.launcher.ui.roundaboutArms(turn.rbIn, turn.rbOut, turn.rbExits) else turn?.sides,
             area = visible,
+            arrowSize = prefs.clusterArrowHudSize(),
+            arrowPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0).coerceIn(-2000, 2000),
+            arrowPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0).coerceIn(-2000, 2000),
+            distSize = prefs.clusterArrowDistSize(),
+            distPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0).coerceIn(-2000, 2000),
+            distPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0).coerceIn(-2000, 2000),
         )
     }
 
@@ -1381,6 +1387,14 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     private var exitAngle = Float.NaN
     private var sides: List<Double>? = null
     private var area: Rect? = null
+    // the arrow's and the distance block's own size (percent) and place (20 px nudges from
+    // where each has always sat), picked in the menus as the turn card's are
+    private var arrowSize = 100
+    private var arrowPx = 0
+    private var arrowPy = 0
+    private var distSize = 100
+    private var distPx = 0
+    private var distPy = 0
     private var sig = ""
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
@@ -1393,10 +1407,13 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
 
     fun setData(maneuver: String, distText: String, roadText: String, totalText: String,
                 totalPos: String, accent: Int, night: Boolean, waiting: Boolean, textScale: Float,
-                exit: Int, clockwise: Boolean, exitAngle: Float, sides: List<Double>?, area: Rect?) {
+                exit: Int, clockwise: Boolean, exitAngle: Float, sides: List<Double>?, area: Rect?,
+                arrowSize: Int = 100, arrowPx: Int = 0, arrowPy: Int = 0,
+                distSize: Int = 100, distPx: Int = 0, distPy: Int = 0) {
         val s = "$maneuver|$distText|$roadText|$totalText|$totalPos|$accent|$night|$waiting|" +
             "$textScale|$exit|$clockwise|${if (exitAngle.isNaN()) "-" else Math.round(exitAngle)}|" +
-            "${sides?.joinToString(",") { Math.round(it).toString() }}|$area"
+            "${sides?.joinToString(",") { Math.round(it).toString() }}|$area|" +
+            "$arrowSize|$arrowPx|$arrowPy|$distSize|$distPx|$distPy"
         if (s == sig) return
         sig = s
         this.maneuver = maneuver; this.distText = distText; this.roadText = roadText
@@ -1404,6 +1421,8 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         this.night = night; this.waiting = waiting; this.textScale = textScale
         this.exit = exit; this.clockwise = clockwise; this.exitAngle = exitAngle
         this.sides = sides; this.area = area
+        this.arrowSize = arrowSize; this.arrowPx = arrowPx; this.arrowPy = arrowPy
+        this.distSize = distSize; this.distPx = distPx; this.distPy = distPy
         invalidate()
     }
 
@@ -1439,10 +1458,19 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         val filament = lighten(accent, 0.65f)
 
         // ---- the big arrow, left of centre, in the turn card arrow's own 48-unit geometry ----
-        val box = 262f * u
+        // its size and place are the driver's, as the turn card's are: a percent of the size
+        // it has always had, and 20 px nudges from where it has always sat (cluster pixels,
+        // scaled by u, so the preview miniature moves in proportion). The centre is held
+        // inside the visible area by about the glyph's own reach, so it can be pushed to a
+        // corner but never lost off the window, even at 200% - where the box is taller than
+        // the window and only the glow and the box's empty corners run past the edges
+        val box = 262f * u * arrowSize.coerceIn(50, 200) / 100f
         val s = box / 48f
-        val ox = left + aw * 0.335f - box / 2f
-        val oy = top + ah / 2f - box / 2f
+        val inset = minOf(box * 0.34f, aw / 2f, ah / 2f)
+        val acx = (left + aw * 0.335f + arrowPx * u).coerceIn(left + inset, right - inset)
+        val acy = (top + ah / 2f + arrowPy * u).coerceIn(top + inset, bottom - inset)
+        val ox = acx - box / 2f
+        val oy = acy - box / 2f
         fun px(x: Float) = ox + x * s
         fun py(y: Float) = oy + y * s
         val sw = 7f * s
@@ -1627,30 +1655,48 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             }
         }
 
-        // ---- the turn's distance, large, and the road under it ----
-        val tx = left + aw * 0.545f
+        // ---- the turn's distance, large, and the road under it, one block ----
+        // sized and placed by the driver like the arrow: a percent on top of the text size,
+        // and 20 px nudges from where it has always sat. Held inside the visible area by
+        // its own measured width and height, so it stops at the edge instead of running off
+        val ds = distSize.coerceIn(50, 200) / 100f
         paint.maskFilter = null
         paint.style = android.graphics.Paint.Style.FILL
         paint.typeface = android.graphics.Typeface.create(
             android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         paint.textAlign = android.graphics.Paint.Align.LEFT
-        paint.textSize = 66f * u * textScale
+        paint.textSize = 66f * u * textScale * ds
+        val distW = paint.measureText(distText)
+        val roadW = if (roadText.isBlank()) 0f else {
+            paint.typeface = android.graphics.Typeface.DEFAULT
+            paint.textSize = 29f * u * textScale * ds
+            paint.measureText(roadText)
+        }
+        val blockW = minOf(maxOf(distW, roadW), aw - 16f * u)
+        val tx = (left + aw * 0.545f + distPx * u)
+            .coerceIn(left + 8f * u, maxOf(left + 8f * u, right - 8f * u - blockW))
+        paint.typeface = android.graphics.Typeface.create(
+            android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        paint.textSize = 66f * u * textScale * ds
         paint.color = alpha(if (waiting) 0xFF9AA4B5.toInt() else lighten(accent, 0.25f),
             (255 * dim).toInt())
         if (!waiting) paint.setShadowLayer(16f * u, 0f, 0f, alpha(accent, glowA))
-        val distY = top + ah / 2f + (if (roadText.isBlank()) 22f else 2f) * u * textScale
+        val topOff = 66f * u * textScale * ds
+        val botOff = (if (roadText.isBlank()) 14f else 74f) * u * textScale * ds
+        val distY = (top + ah / 2f + (if (roadText.isBlank()) 22f else 2f) * u * textScale * ds + distPy * u)
+            .coerceIn(top + 4f * u + topOff, maxOf(top + 4f * u + topOff, bottom - 4f * u - botOff))
         canvas.drawText(distText, tx, distY, paint)
         paint.clearShadowLayer()
         if (roadText.isNotBlank()) {
             paint.typeface = android.graphics.Typeface.DEFAULT
-            paint.textSize = 29f * u * textScale
+            paint.textSize = 29f * u * textScale * ds
             paint.color = alpha(android.graphics.Color.WHITE, (235 * dim).toInt())
             // one line, ended with an ellipsis rather than running off the window
             val maxW = right - tx - 18f * u
             var road = roadText
             while (road.length > 4 && paint.measureText(road) > maxW) road = road.dropLast(2)
             if (road != roadText) road = road.trimEnd() + "…"
-            canvas.drawText(road, tx, distY + 44f * u * textScale, paint)
+            canvas.drawText(road, tx, distY + 44f * u * textScale * ds, paint)
         }
 
         // ---- the trip figures apart, in their own pill at the chosen place ----

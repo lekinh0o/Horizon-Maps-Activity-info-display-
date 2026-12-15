@@ -558,6 +558,20 @@ internal object PreferenceKeys {
      *  "tr", "br"), centre bottom to start with. Only read while Arrow HUD is on; the turn
      *  card's and timeline's places keep their own values for the other styles. */
     const val CLUSTER_ARROW_TOTAL_POS = "clusterarrowtotalpos"
+    /** Arrow HUD's big arrow, sized and placed by the driver as the turn card is: its size in
+     *  percent of the size it has always had (50 to 200, 100 to start with) and its place as
+     *  20 px nudges from where it has always sat, left of centre (0,0 to start with, so
+     *  nothing jumps). Only read while Arrow HUD is on; the other styles keep their own. */
+    const val CLUSTER_ARROW_HUD_SIZE = "clusterarrowhudsize"
+    const val CLUSTER_ARROW_HUD_PX = "clusterarrowhudpx"
+    const val CLUSTER_ARROW_HUD_PY = "clusterarrowhudpy"
+    /** Arrow HUD's distance to the next turn and the road under it, one block: its size in
+     *  percent (50 to 200, 100 to start with, on top of the text size) and its place as
+     *  20 px nudges from where it has always sat, right of the arrow. Only read while
+     *  Arrow HUD is on. */
+    const val CLUSTER_ARROW_DIST_SIZE = "clusterarrowdistsize"
+    const val CLUSTER_ARROW_DIST_PX = "clusterarrowdistpx"
+    const val CLUSTER_ARROW_DIST_PY = "clusterarrowdistpy"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
@@ -873,6 +887,12 @@ class Prefs(ctx: Context) {
     /** Where Arrow HUD's trip figures sit (centre bottom until another place is picked). */
     fun clusterArrowTotalPos(): String =
         s(PreferenceKeys.CLUSTER_ARROW_TOTAL_POS, "cb").takeIf { it in setOf("tl", "bl", "ct", "cb", "tr", "br") } ?: "cb"
+
+    /** Arrow HUD's big arrow and its distance block, each at the size picked for it (the
+     *  size they have always had until then); their places are read as the 20 px nudges
+     *  themselves, as the card's are. */
+    fun clusterArrowHudSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, 100).coerceIn(50, 200)
+    fun clusterArrowDistSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, 100).coerceIn(50, 200)
 
     /** The Immersive HUD accent colour, amber until another is picked; a malformed saved value
      *  (an edited backup) falls back to the amber rather than breaking the route's colour. */

@@ -210,6 +210,48 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 "#F2F2F6" to L.t("White")),
                                 prefs.clusterHudColour()) { prefs.put(PreferenceKeys.CLUSTER_HUD_COLOUR, it) }
                         }
+                        // the big arrow and the distance block, sized and placed as the turn
+                        // card is: a percent stepper and 20 px arrows each
+                        if (cluster && arrowHud) item {
+                            val v = prefs.clusterArrowHudSize()
+                            SetStepper("st-cluarrowsize", L.t("Arrow HUD arrow size"), "$v%",
+                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, (v - 5).coerceAtLeast(50)) },
+                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster && arrowHud) item {
+                            SetNudgeArrows("st-cluarrowpos", L.t("Arrow HUD arrow position"),
+                                prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0),
+                                move = { dx, dy ->
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PX,
+                                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0) + dx).coerceIn(-2000, 2000))
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PY,
+                                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0) + dy).coerceIn(-2000, 2000))
+                                },
+                                reset = {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0)
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0)
+                                })
+                        }
+                        if (cluster && arrowHud) item {
+                            val v = prefs.clusterArrowDistSize()
+                            SetStepper("st-cluarrowdistsize", L.t("Arrow HUD distance size"), "$v%",
+                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, (v - 5).coerceAtLeast(50)) },
+                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, (v + 5).coerceAtMost(200)) })
+                        }
+                        if (cluster && arrowHud) item {
+                            SetNudgeArrows("st-cluarrowdistpos", L.t("Arrow HUD distance position"),
+                                prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0),
+                                move = { dx, dy ->
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PX,
+                                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0) + dx).coerceIn(-2000, 2000))
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PY,
+                                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0) + dy).coerceIn(-2000, 2000))
+                                },
+                                reset = {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0)
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0)
+                                })
+                        }
                         if (cluster && arrowHud) item {
                             SetChoice("st-cluarrowtotal", L.t("Arrow HUD trip place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                                 prefs.clusterArrowTotalPos()) { prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_POS, it) }

@@ -176,7 +176,17 @@ internal object I18nDriverDisplay {
         "Move the route timeline with the arrows on the driver's display",
         "Speed limit sign",
         "The road's speed limit in a corner of the driver's display",
-        "Speed limit sign on the driver's display"
+        "Speed limit sign on the driver's display",
+        "Arrow HUD arrow size",
+        "Arrow HUD arrow position",
+        "Arrow HUD distance size",
+        "Arrow HUD distance position",
+        "The big arrow on the driver's display while guiding",
+        "Distance to the next turn and the road, together",
+        "Arrow HUD arrow size on the driver's display",
+        "Move the Arrow HUD arrow with the arrows on the driver's display",
+        "Arrow HUD distance size on the driver's display",
+        "Move the Arrow HUD distance with the arrows on the driver's display"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -350,7 +360,17 @@ internal object I18nDriverDisplay {
         "Mover a linha do trajeto com as setas no ecrã do condutor",
         "Sinal de limite de velocidade",
         "O limite de velocidade da estrada num canto do ecrã do condutor",
-        "Sinal de limite de velocidade no ecrã do condutor"
+        "Sinal de limite de velocidade no ecrã do condutor",
+        "Tamanho da seta no Arrow HUD",
+        "Posição da seta no Arrow HUD",
+        "Tamanho da distância no Arrow HUD",
+        "Posição da distância no Arrow HUD",
+        "A seta grande no ecrã do condutor a guiar",
+        "Distância até à próxima manobra e a rua, juntas",
+        "Tamanho da seta do Arrow HUD no ecrã do condutor",
+        "Mover a seta do Arrow HUD com as setas no ecrã do condutor",
+        "Tamanho da distância do Arrow HUD no ecrã do condutor",
+        "Mover a distância do Arrow HUD com as setas no ecrã do condutor"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -522,7 +542,17 @@ internal object I18nDriverDisplay {
         "Mover a linha do trajeto com as setas na tela do motorista",
         "Placa de limite de velocidade",
         "O limite de velocidade da via num canto da tela do motorista",
-        "Placa de limite de velocidade na tela do motorista"
+        "Placa de limite de velocidade na tela do motorista",
+        "Tamanho da seta no Arrow HUD",
+        "Posição da seta no Arrow HUD",
+        "Tamanho da distância no Arrow HUD",
+        "Posição da distância no Arrow HUD",
+        "A seta grande na tela do motorista guiando",
+        "Distância até a próxima conversão e a rua, juntas",
+        "Tamanho da seta do Arrow HUD na tela do motorista",
+        "Mover a seta do Arrow HUD com as setas na tela do motorista",
+        "Tamanho da distância do Arrow HUD na tela do motorista",
+        "Mover a distância do Arrow HUD com as setas na tela do motorista"
     ),
     )
 
