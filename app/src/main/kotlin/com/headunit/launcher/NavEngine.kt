@@ -10008,7 +10008,67 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 bands += MapBinding.LaneBand(l + rt.asReversed(), true, 0.5 + 0.5 * min(1.0, k / 3.0))
             }
         }
-        map.setLaneBands(bands, divs); clusterLaneBands = bands; clusterLaneDivs = divs
+        // The driver's display gets every lane even where the main screen does not draw
+        // them all: the lit-only case above (just the lane to use, the real lanes unknown,
+        // so nothing is painted that might sit over the verge) and the close-up style
+        // (its picture lives on the main screen, so the cluster got nothing). On the
+        // cluster that read as one arrow on a four-lane road, with no way to tell
+        // whether you are in the right lane, so
+        // there all the lanes are laid out round the lane to use - which stays under the
+        // route line - at a width that slims as the lanes multiply, so the whole row
+        // fits the window: 3.6 m up to four lanes, 3.2 m at five, 3.0 m beyond. The
+        // main screen keeps its own drawing untouched.
+        var clusterMarks = marks
+        var clusterBands = bands
+        var clusterDivs = divs
+        if (n >= 2 && activeIdx.isNotEmpty() && !paint && style != "sign") {
+            val cw = if (n <= 4) 3.6 else if (n == 5) 3.2 else 3.0
+            fun cmid(i: Int) = (i - centre) * cw
+            val cm = ArrayList<MapBinding.LaneMark>()
+            for (back in listOf(28.0, 65.0)) {
+                val off = cur.off - back
+                if (off < 0) continue
+                val (p, brg) = pointAt(r, off)
+                sec.lanes.forEachIndexed { i, lane ->
+                    val at = shifted(p, brg, cmid(i))
+                    val active = i in activeIdx
+                    lane.dirs.forEach { dir ->
+                        val hit = active && (if (anyFollow) dir == lane.follow else laneHit(dir, cur.maneuver))
+                        cm += MapBinding.LaneMark(at, brg, dir, hit)
+                    }
+                }
+            }
+            clusterMarks = cm
+            if (to - from > 20.0) {
+                val samples = ArrayList<Pair<LL, Double>>()
+                var o = from
+                while (o < to) { samples += pointAt(r, o); o += 10.0 }
+                samples += pointAt(r, to)
+                val cb = ArrayList<MapBinding.LaneBand>()
+                val cd = ArrayList<MapBinding.LaneEdge>()
+                for (i in 0 until n) {
+                    for (k in 0 until samples.size - 1) {
+                        val l = ArrayList<LL>(); val rt = ArrayList<LL>()
+                        for (m in k..k + 1) {
+                            val (p, brg) = samples[m]
+                            l += shifted(p, brg, cmid(i) - cw / 2)
+                            rt += shifted(p, brg, cmid(i) + cw / 2)
+                        }
+                        val a = 0.5 + 0.5 * min(1.0, k / 3.0)
+                        cb += MapBinding.LaneBand(l + rt.asReversed(), i in activeIdx, a)
+                    }
+                    val edge = ArrayList<LL>()
+                    for (sp in samples) edge += shifted(sp.first, sp.second, cmid(i) + cw / 2)
+                    cd += MapBinding.LaneEdge(edge, i == n - 1)
+                }
+                val outer = ArrayList<LL>()
+                for (sp in samples) outer += shifted(sp.first, sp.second, cmid(0) - cw / 2)
+                cd += MapBinding.LaneEdge(outer, true)
+                clusterBands = cb
+                clusterDivs = cd
+            }
+        }
+        map.setLaneBands(bands, divs); clusterLaneBands = clusterBands; clusterLaneDivs = clusterDivs
         // the route line moved into the lane you need (when the lanes are lined up with the road). One sideways offset along the
         // route, used for both the route line and the turn arrow so they always meet with no step: it eases across (over up to
         // 60 m), stays in the middle of the lit-up lanes right up to the junction, then eases back onto the road's line over the first
@@ -10048,7 +10108,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
         }
         map.setRouteShift(shift); clusterRouteShift = shift
-        map.setLanes(marks); clusterLaneMarks = marks
+        map.setLanes(marks); clusterLaneMarks = clusterMarks
         // The map's roads are only known close in (they're read off the screen), so 400 m out the junction's road often isn't there
         // yet, and the lanes fell back to just your lane, with the route line left where it was, for that whole junction ("sometimes
         // the route line moves over and sometimes it doesn't"). Until the road is found, the lanes are worked out again on the next

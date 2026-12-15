@@ -1058,7 +1058,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** The sign itself: a panel with a white edge, one cell per lane (the ones to use lit), on two posts. */
     private fun laneSignBitmap(lanes: List<Pair<List<Pair<String, Boolean>>, Boolean>>): Bitmap {
-        val cw = 64; val ch = 80; val pad = 10; val gap = 4; val post = 44
+        // the cells shrink as the lanes multiply, so the sign keeps about the width it
+        // has with four lanes however many there are: full size up to four, then scaled
+        // down (five, six, eight lanes all fit the same panel, none dropped off the edge)
+        val cw = if (lanes.size <= 4) 64 else (256 / lanes.size).coerceAtLeast(28)
+        val ch = 80 * cw / 64; val pad = 10; val gap = 4; val post = 44
         val w = pad * 2 + cw * lanes.size + gap * (lanes.size - 1)
         val ph = ch + pad * 2
         val bmp = Bitmap.createBitmap(w, ph + post, Bitmap.Config.ARGB_8888)
@@ -1078,7 +1082,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             val cell = android.graphics.RectF(x.toFloat(), pad.toFloat(), (x + cw).toFloat(), (pad + ch).toFloat())
             p.color = if (lane.second) 0xFF3FB596.toInt() else 0xFF173F37.toInt()
             c.drawRoundRect(cell, 9f, 9f, p)
-            for ((d, hit) in lane.first.sortedBy { it.second }) c.drawBitmap(laneBitmap(d, hit && lane.second), x.toFloat(), pad.toFloat(), null)
+            for ((d, hit) in lane.first.sortedBy { it.second })
+                c.drawBitmap(laneBitmap(d, hit && lane.second), null,
+                    android.graphics.Rect(x, pad, x + cw, pad + ch), null)
         }
         return bmp
     }
@@ -3266,20 +3272,20 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, FillLayer("dl-lane-fill", "dl-lane-bands").inSlot(MID)
             .fillColor(Expression.switchCase(isOn, col(onCol), col(offCol)))
             .fillOpacity(Expression.product(Expression.toNumber(Expression.get("a")), Expression.switchCase(isOn, lit(0.95), lit(0.9))))
-            .fillEmissiveStrength(1.0).minZoom(15.5), labelBelow)
+            .fillEmissiveStrength(1.0).minZoom(14.5), labelBelow)
         val lineCol = "#FFFFFF"
         addL(st, LineLayer("dl-lane-edge", "dl-lane-divs").inSlot(MID).filter(Expression.eq(Expression.get("s"), lit(1)))
             .lineColor(lineCol).lineOpacity(0.95).lineEmissiveStrength(1.0)
-            .lineWidth(zoomed(2.0, 15 to 0.25, 20 to 3.5)).minZoom(15.5), labelBelow)
+            .lineWidth(zoomed(2.0, 15 to 0.25, 20 to 3.5)).minZoom(14.5), labelBelow)
         addL(st, LineLayer("dl-lane-div", "dl-lane-divs").inSlot(MID).filter(Expression.eq(Expression.get("s"), lit(0)))
             .lineColor(lineCol).lineOpacity(0.9).lineEmissiveStrength(1.0).lineDasharray(listOf(3.0, 4.0))
-            .lineWidth(zoomed(2.0, 15 to 0.2, 20 to 2.8)).minZoom(15.5), labelBelow)
+            .lineWidth(zoomed(2.0, 15 to 0.2, 20 to 2.8)).minZoom(14.5), labelBelow)
         for ((id, on) in listOf("dl-lanes-off" to 0, "dl-lanes-on" to 1)) {
             val l = SymbolLayer(id, "dl-lanes").inSlot(MID).filter(Expression.eq(Expression.get("on"), lit(on)))
                 .iconImage(Expression.get("img")).iconRotate(Expression.get("rot"))
                 .iconRotationAlignment(IconRotationAlignment.MAP).iconPitchAlignment(IconPitchAlignment.MAP)
                 .iconAllowOverlap(true).iconIgnorePlacement(true).iconEmissiveStrength(1.0)
-                .iconSize(zoomed(2.0, 15 to 0.1, 20 to 2.6))
+                .iconSize(zoomed(2.0, 15 to 0.3, 20 to 2.6))
             addL(st, l)
             if (on == 1) lanesOnLayer = l
         }

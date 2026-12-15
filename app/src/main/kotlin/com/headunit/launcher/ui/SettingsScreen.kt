@@ -2750,6 +2750,14 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         exit = 0, clockwise = false, exitAngle = Float.NaN, sides = null, area = null,
                         arrowSize = arrowHudSize, arrowPx = arrowHudPx, arrowPy = arrowHudPy,
                         distSize = arrowDistSize, distPx = arrowDistPx, distPy = arrowDistPy,
+                        // an example four-lane junction, so the lane row and how it
+                        // scales to the block's width show while adjusting
+                        lanes = listOf(
+                            listOf("STRAIGHT" to false) to false,
+                            listOf("STRAIGHT" to false) to false,
+                            listOf("STRAIGHT" to false, "RIGHT" to true) to true,
+                            listOf("RIGHT" to true) to true,
+                        ),
                     )
                 },
                 modifier = Modifier.fillMaxSize(),
