@@ -191,7 +191,9 @@ internal object I18nDriverDisplay {
         "0° is flat as it always was; more lays the arrow back in perspective",
         "Speed limit sign position",
         "Arrow HUD arrow tilt on the driver's display",
-        "Move the speed limit sign with the arrows on the driver's display"
+        "Move the speed limit sign with the arrows on the driver's display",
+        "Arrow HUD trip position",
+        "Move Arrow HUD's trip figures with the arrows on the driver's display"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -380,7 +382,9 @@ internal object I18nDriverDisplay {
         "0° é plana como sempre foi; mais deita a seta em perspetiva",
         "Posição do sinal de limite de velocidade",
         "Inclinação da seta do Arrow HUD no ecrã do condutor",
-        "Mover o sinal de limite de velocidade com as setas no ecrã do condutor"
+        "Mover o sinal de limite de velocidade com as setas no ecrã do condutor",
+        "Posição do trajeto no Arrow HUD",
+        "Mover os dados do trajeto do Arrow HUD com as setas no ecrã do condutor"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -567,7 +571,9 @@ internal object I18nDriverDisplay {
         "0° é plana como sempre foi; mais deita a seta em perspectiva",
         "Posição da placa de limite de velocidade",
         "Inclinação da seta do Arrow HUD na tela do motorista",
-        "Mover a placa de limite de velocidade com as setas na tela do motorista"
+        "Mover a placa de limite de velocidade com as setas na tela do motorista",
+        "Posição do trajeto no Arrow HUD",
+        "Mover os dados do trajeto do Arrow HUD com as setas na tela do motorista"
     ),
     )
 

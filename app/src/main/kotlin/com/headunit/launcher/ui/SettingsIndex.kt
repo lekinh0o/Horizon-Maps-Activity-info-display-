@@ -337,6 +337,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Arrow HUD distance size", "Arrow HUD distance size on the driver's display", "Driver's display", 19),
     SettingRef("Arrow HUD distance position", "Move the Arrow HUD distance with the arrows on the driver's display", "Driver's display", 19),
     SettingRef("Arrow HUD trip place", "Where Arrow HUD's trip figures sit on the driver's display", "Driver's display", 19),
+    SettingRef("Arrow HUD trip position", "Move Arrow HUD's trip figures with the arrows on the driver's display", "Driver's display", 19),
     SettingRef("Immersive HUD zoom", "How close the Immersive HUD camera sits", "Driver's display", 19),
     SettingRef("Immersive HUD tilt", "How steep the Immersive HUD camera is", "Driver's display", 19),
     SettingRef("Immersive HUD transparency", "How see-through the Immersive HUD glass is", "Driver's display", 19),

@@ -1090,6 +1090,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             distSize = prefs.clusterArrowDistSize(),
             distPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0).coerceIn(-2000, 2000),
             distPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0).coerceIn(-2000, 2000),
+            totalPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0).coerceIn(-2000, 2000),
+            totalPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0).coerceIn(-2000, 2000),
             lanes = lanes,
         )
     }
@@ -1436,6 +1438,9 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     private var distSize = 100
     private var distPx = 0
     private var distPy = 0
+    // the trip pill's fine place: 20 px nudges from the anchor picked in the menus
+    private var totalPx = 0
+    private var totalPy = 0
     // every lane of the junction (arrows with the way to go marked, and whether the lane
     // is one to use). While lane data is active the lanes take the big arrow's place -
     // same size, place and tilt the driver picked for it - and the distance block stands
@@ -1456,11 +1461,12 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 exit: Int, clockwise: Boolean, exitAngle: Float, sides: List<Double>?, area: Rect?,
                 arrowSize: Int = 100, arrowPx: Int = 0, arrowPy: Int = 0, arrowTilt: Int = 0,
                 distSize: Int = 100, distPx: Int = 0, distPy: Int = 0,
+                totalPx: Int = 0, totalPy: Int = 0,
                 lanes: List<Pair<List<Pair<String, Boolean>>, Boolean>> = emptyList()) {
         val s = "$maneuver|$distText|$roadText|$totalText|$totalPos|$accent|$night|$waiting|" +
             "$textScale|$exit|$clockwise|${if (exitAngle.isNaN()) "-" else Math.round(exitAngle)}|" +
             "${sides?.joinToString(",") { Math.round(it).toString() }}|$area|" +
-            "$arrowSize|$arrowPx|$arrowPy|$arrowTilt|$distSize|$distPx|$distPy|" +
+            "$arrowSize|$arrowPx|$arrowPy|$arrowTilt|$distSize|$distPx|$distPy|$totalPx|$totalPy|" +
             lanes.joinToString(";") { (d, on) -> d.joinToString(",") { "${it.first}${if (it.second) 1 else 0}" } + (if (on) "*" else "") }
         if (s == sig) return
         sig = s
@@ -1472,6 +1478,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         this.arrowSize = arrowSize; this.arrowPx = arrowPx; this.arrowPy = arrowPy
         this.arrowTilt = arrowTilt
         this.distSize = distSize; this.distPx = distPx; this.distPy = distPy
+        this.totalPx = totalPx; this.totalPy = totalPy
         this.lanes = lanes
         invalidate()
     }
@@ -1918,15 +1925,18 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             val padX = 18f * u; val padY = 10f * u
             val pw = tw + padX * 2; val ph = paint.textSize + padY * 2
             val gap = 14f * u
-            val pillX = when (totalPos) {
+            // the anchor picked in the menus, then the driver's 20 px nudges from it
+            // (cluster pixels, scaled by u, so the preview miniature moves in proportion),
+            // held whole inside the visible area: pushed to an edge it stops there
+            val pillX = (when (totalPos) {
                 "tl", "bl" -> left + gap
                 "tr", "br" -> right - gap - pw
                 else -> left + (aw - pw) / 2f
-            }
-            val pillY = when (totalPos) {
+            } + totalPx * u).coerceIn(left, maxOf(left, right - pw))
+            val pillY = (when (totalPos) {
                 "bl", "br", "cb" -> bottom - gap - ph
                 else -> top + gap
-            }
+            } + totalPy * u).coerceIn(top, maxOf(top, bottom - ph))
             val pill = android.graphics.RectF(pillX, pillY, pillX + pw, pillY + ph)
             paint.style = android.graphics.Paint.Style.FILL
             paint.color = alpha(0xFF05070C.toInt(), 215)

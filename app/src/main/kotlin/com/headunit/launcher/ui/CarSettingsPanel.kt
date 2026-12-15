@@ -262,6 +262,20 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetChoice("st-cluarrowtotal", L.t("Arrow HUD trip place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                                 prefs.clusterArrowTotalPos()) { prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_POS, it) }
                         }
+                        if (cluster && arrowHud) item {
+                            SetNudgeArrows("st-cluarrowtotalpos", L.t("Arrow HUD trip position"),
+                                prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0),
+                                move = { dx, dy ->
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX,
+                                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0) + dx).coerceIn(-2000, 2000))
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY,
+                                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0) + dy).coerceIn(-2000, 2000))
+                                },
+                                reset = {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0)
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0)
+                                })
+                        }
                         if (cluster && (hud || arrowHud)) item {
                             val v = (prefs.clusterHudZoomFine() / 5f).roundToInt().coerceIn(-58, 64)
                             SetStepper("st-cluhudzoom", L.t("Immersive HUD zoom"), (if (v > 0) "+" else "") + "$v",

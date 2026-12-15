@@ -1824,6 +1824,18 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.clusterArrowTotalPos(), L.t("Time left, distance left and arrival, apart from the next turn"), wrap = true) {
                     prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_POS, it)
                 }
+                SNudgeArrows(L.t("Arrow HUD trip position"),
+                    prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0),
+                    move = { dx, dy ->
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX,
+                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0) + dx).coerceIn(-2000, 2000))
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY,
+                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0) + dy).coerceIn(-2000, 2000))
+                    },
+                    reset = {
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0)
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0)
+                    })
             }
             // the Immersive profile's own controls show under Arrow HUD too: that profile
             // is what the display wears until a route is guiding
@@ -2751,6 +2763,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             val arrowDistSize = prefs.clusterArrowDistSize()
             val arrowDistPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0)
             val arrowDistPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0)
+            val arrowTotalPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0)
+            val arrowTotalPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0)
             androidx.compose.ui.viewinterop.AndroidView(
                 factory = { vctx -> ClusterArrowHudView(vctx) },
                 update = { v ->
@@ -2769,6 +2783,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         arrowSize = arrowHudSize, arrowPx = arrowHudPx, arrowPy = arrowHudPy,
                         arrowTilt = arrowHudTilt,
                         distSize = arrowDistSize, distPx = arrowDistPx, distPy = arrowDistPy,
+                        totalPx = arrowTotalPx, totalPy = arrowTotalPy,
                         // an example four-lane junction, in the big arrow's place as
                         // on the display, so its size, place and tilt show while adjusting
                         lanes = listOf(

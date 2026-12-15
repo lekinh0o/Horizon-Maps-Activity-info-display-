@@ -563,6 +563,10 @@ internal object PreferenceKeys {
      *  "tr", "br"), centre bottom to start with. Only read while Arrow HUD is on; the turn
      *  card's and timeline's places keep their own values for the other styles. */
     const val CLUSTER_ARROW_TOTAL_POS = "clusterarrowtotalpos"
+    /** The trip pill's fine place: 20 px nudges from the place picked above (0,0 to start
+     *  with, so nothing jumps), as the turn card's are. Only read while Arrow HUD is on. */
+    const val CLUSTER_ARROW_TOTAL_PX = "clusterarrowtotalpx"
+    const val CLUSTER_ARROW_TOTAL_PY = "clusterarrowtotalpy"
     /** Arrow HUD's big arrow, sized and placed by the driver as the turn card is: its size in
      *  percent of the size it has always had (50 to 200, 100 to start with) and its place as
      *  20 px nudges from where it has always sat, left of centre (0,0 to start with, so
