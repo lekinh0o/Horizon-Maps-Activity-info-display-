@@ -545,6 +545,11 @@ internal object PreferenceKeys {
      *  can be taken off the flat map for a cleaner picture. Only read while the HUD is on; the
      *  classic switch (CLUSTER_LAMPS) keeps its own value for classic. */
     const val CLUSTER_HUD_LAMPS = "clusterhudlamps"
+    /** Where Arrow HUD's trip figures (time left, distance left, arrival) sit, apart from the
+     *  big arrow and the turn's own distance: one of the card places ("tl", "bl", "ct", "cb",
+     *  "tr", "br"), centre bottom to start with. Only read while Arrow HUD is on; the turn
+     *  card's and timeline's places keep their own values for the other styles. */
+    const val CLUSTER_ARROW_TOTAL_POS = "clusterarrowtotalpos"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
@@ -841,8 +846,23 @@ class Prefs(ctx: Context) {
     fun clusterDetailChoice(): String =
         s(PreferenceKeys.CLUSTER_STYLE_DETAIL, "").takeIf { it.isNotEmpty() } ?: "follow"
 
+    /** The visual style picked for the driver's display: "classic" (as it always looked, the
+     *  default), "hud" (Immersive HUD) or "arrow" (Arrow HUD: black, no map, the next turn's
+     *  big neon arrow alone). Each is a profile of its own, so none unsets another. */
+    fun clusterVisualStyle(): String =
+        s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic").takeIf { it == "hud" || it == "arrow" } ?: "classic"
+
     /** Immersive HUD picked for the driver's display (the classic look until it is). */
-    fun clusterHud(): Boolean = s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic") == "hud"
+    fun clusterHud(): Boolean = clusterVisualStyle() == "hud"
+
+    /** Arrow HUD picked: all black, no map, only the next change - a big neon arrow, its
+     *  distance and road, and the trip figures apart at their own chosen place. It shares the
+     *  Immersive HUD accent colour below, so the colour picked once is the colour in both. */
+    fun clusterArrowHud(): Boolean = clusterVisualStyle() == "arrow"
+
+    /** Where Arrow HUD's trip figures sit (centre bottom until another place is picked). */
+    fun clusterArrowTotalPos(): String =
+        s(PreferenceKeys.CLUSTER_ARROW_TOTAL_POS, "cb").takeIf { it in setOf("tl", "bl", "ct", "cb", "tr", "br") } ?: "cb"
 
     /** The Immersive HUD accent colour, amber until another is picked; a malformed saved value
      *  (an edited backup) falls back to the amber rather than breaking the route's colour. */

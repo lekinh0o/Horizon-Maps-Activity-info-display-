@@ -293,6 +293,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val mini = ClusterMiniMapView(ctx).apply { visibility = android.view.View.GONE }
             root.addView(mini, FrameLayout.LayoutParams((132 * dens).toInt(), (132 * dens).toInt(), android.view.Gravity.TOP or android.view.Gravity.START))
             miniView = mini; miniRoute = null; miniFrac = -1f; miniHead = -999.0
+            // Arrow HUD: all black, no map, only the next change (added before the alert pill,
+            // which stays over it); hidden unless that style is picked, follow() shows it
+            val arrowHud = ClusterArrowHudView(ctx).apply { visibility = android.view.View.GONE }
+            root.addView(arrowHud, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            arrowHudView = arrowHud; arrowModeSet = false
             // alert pop-ups (speed, cameras, hazards) as a pill under the turn card, when switched on in the car's
             // settings: the main screen's own alert, read from its engine as it shows there
             val alert = android.widget.TextView(ctx).apply {
@@ -358,7 +363,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     /** The glass alpha for one element: the HUD profile's own transparency while it is on (one
      *  value for card, alert, timeline and mini map), classic's slider for that element otherwise. */
     private fun glassAlpha(key: String): Int =
-        if (prefs.clusterHud()) (100 - prefs.clusterHudAlpha()) * 255 / 100 else sliderAlpha(key)
+        if (prefs.clusterHud() || prefs.clusterArrowHud()) (100 - prefs.clusterHudAlpha()) * 255 / 100 else sliderAlpha(key)
 
     /** [c] at alpha [a] (0-255), its colour unchanged. */
     private fun withAlpha(c: Int, a: Int): Int = (a shl 24) or (c and 0x00FFFFFF)
@@ -381,6 +386,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var miniFrac = -1f
     private var miniHead = -999.0
     private var alertView: android.widget.TextView? = null
+    /** Arrow HUD's black, mapless picture (the big neon arrow alone), and whether it is the
+     *  style showing now, so the map and its overlays are hidden and brought back on a switch. */
+    private var arrowHudView: ClusterArrowHudView? = null
+    private var arrowModeSet = false
     private var alertShown: com.headunit.launcher.AlertInfo? = null
     private var barDens = 1f
     private var barText = ""
@@ -591,6 +600,24 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             "day" -> false
             "night", "dusk" -> true
             else -> try { carContext.isDarkMode } catch (x: Exception) { true }
+        }
+        // Arrow HUD: black and mapless, so none of the map work below runs at all - no style,
+        // camera, route or places to keep up, only the next turn and the alerts. The map and
+        // its overlays are hidden, not torn down, so switching back to Classic or Immersive
+        // HUD brings them straight back exactly as they were left
+        if (prefs.clusterArrowHud()) {
+            updateArrowHud(e, night)
+            updateAlert(e)
+            return
+        }
+        if (arrowModeSet) {
+            arrowModeSet = false
+            arrowHudView?.visibility = android.view.View.GONE
+            m.mapView.visibility = android.view.View.VISIBLE
+            m.beamView.visibility = android.view.View.VISIBLE
+            m.roadView.visibility = android.view.View.VISIBLE
+            m.locatorView.visibility = android.view.View.VISIBLE
+            lookSet = ""; styleSet = ""
         }
         // This display's own style choices (its menu's Map group): colours, lettering, map source and
         // detail each follow Settings > Map style until a value of its own is picked, read from the
@@ -882,6 +909,69 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         updateAlert(e)
         updateTripBar(e, route.isNotEmpty())
         updatePois(m, pos, route)
+    }
+
+    /** Arrow HUD's picture, from the main screen's engine: the next turn's big neon arrow, its
+     *  distance and road, and the trip figures apart at their chosen place. No route: a dim
+     *  straight arrow waiting, nothing else. Only redrawn when what it shows changes. */
+    private fun updateArrowHud(e: NavEngine?, night: Boolean) {
+        val v = arrowHudView ?: return
+        if (!arrowModeSet) {
+            arrowModeSet = true
+            map?.let { mm ->
+                mm.mapView.visibility = android.view.View.GONE
+                mm.beamView.visibility = android.view.View.GONE
+                mm.roadView.visibility = android.view.View.GONE
+                mm.locatorView.visibility = android.view.View.GONE
+            }
+            cardView?.visibility = android.view.View.GONE
+            timelineView?.visibility = android.view.View.GONE
+            miniView?.visibility = android.view.View.GONE
+            v.visibility = android.view.View.VISIBLE
+        }
+        val eta = e?.eta
+        val turn = e?.turn
+        val imp = e?.imperial == true
+        val waiting = eta == null
+        val maneuver = when {
+            waiting -> "STRAIGHT"
+            turn != null -> turn.maneuver
+            else -> "ARRIVE"
+        }
+        val distText = when {
+            waiting -> com.headunit.launcher.L.t("No route")
+            turn != null -> Geo.fmtDist(turn.dist, imp)
+            else -> Geo.fmtDist(eta!!.dist, imp)
+        }
+        val road = if (turn == null) "" else listOf(
+            if (turn.maneuver.uppercase().startsWith("ROUNDABOUT") && turn.exit > 0)
+                com.headunit.launcher.L.t("Take exit {0}", turn.exit) else "",
+            turn.street.ifBlank { turn.sign }.take(40),
+            turn.laneAdvice.orEmpty(),
+        ).filter { it.isNotBlank() }.joinToString(" · ")
+        val totalText = if (eta == null) "" else try {
+            listOf(Geo.fmtDur(eta.secs), Geo.fmtDist(eta.dist, imp), eta.arrive).joinToString(" · ")
+        } catch (x: Exception) { "" }
+        val rb = maneuver.uppercase().startsWith("ROUNDABOUT")
+        v.setData(
+            maneuver = maneuver,
+            distText = distText,
+            roadText = road,
+            totalText = totalText,
+            totalPos = prefs.clusterArrowTotalPos(),
+            accent = android.graphics.Color.parseColor(prefs.clusterHudColour()),
+            night = night,
+            waiting = waiting,
+            textScale = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
+                -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f },
+            exit = if (rb) turn?.exit ?: 0 else 0,
+            clockwise = e?.roundaboutClockwise ?: false,
+            exitAngle = if (rb && turn != null)
+                com.headunit.launcher.ui.roundaboutTurn(turn.rbIn, turn.rbOut) else Float.NaN,
+            sides = if (rb && turn != null)
+                com.headunit.launcher.ui.roundaboutArms(turn.rbIn, turn.rbOut, turn.rbExits) else turn?.sides,
+            area = visible,
+        )
     }
 
     /**
@@ -1185,7 +1275,342 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { presentation?.dismiss() } catch (e: Throwable) { }
         try { display?.release() } catch (e: Throwable) { }
         try { owner.stop() } catch (e: Throwable) { }
-        map = null; presentation = null; display = null; cardView = null; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null
+        map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null
+    }
+}
+
+/**
+ * Arrow HUD on the driver's display: all black, no map, only the next change. A big neon arrow
+ * for the next manoeuvre (the same geometry as the turn card's arrow, ui/Components.kt
+ * drawManeuver, redrawn here in passes: a blurred glow, a bright edge, a translucent body the
+ * black shows through and a bright filament down the middle, as the reference's neon arrows
+ * have it), its distance large beside it with the road under, and the trip figures apart in
+ * their own pill at the place picked in the menus. Black day and night alike - it is a HUD -
+ * with the glow held back a little by day so it reads in sun without glaring. No route: the
+ * straight arrow dimmed, waiting. Drawn in the cluster window's own units (about 1010x376
+ * visible) and scaled to whatever box it is given, so the phone preview shows it in miniature
+ * exactly as the display does. Only redrawn when what it shows changes (setData).
+ */
+class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx) {
+    private var maneuver = "STRAIGHT"
+    private var distText = ""
+    private var roadText = ""
+    private var totalText = ""
+    private var totalPos = "cb"
+    private var accent = 0xFFFF9E00.toInt()
+    private var night = true
+    private var waiting = true
+    private var textScale = 1f
+    private var exit = 0
+    private var clockwise = false
+    private var exitAngle = Float.NaN
+    private var sides: List<Double>? = null
+    private var area: Rect? = null
+    private var sig = ""
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    init {
+        // the glow is a blur, which the hardware canvas skips: a software layer, redrawn only
+        // when the turn or the distance changes, so it costs nothing while it sits there
+        setLayerType(LAYER_TYPE_SOFTWARE, null)
+        setBackgroundColor(android.graphics.Color.BLACK)
+    }
+
+    fun setData(maneuver: String, distText: String, roadText: String, totalText: String,
+                totalPos: String, accent: Int, night: Boolean, waiting: Boolean, textScale: Float,
+                exit: Int, clockwise: Boolean, exitAngle: Float, sides: List<Double>?, area: Rect?) {
+        val s = "$maneuver|$distText|$roadText|$totalText|$totalPos|$accent|$night|$waiting|" +
+            "$textScale|$exit|$clockwise|${if (exitAngle.isNaN()) "-" else Math.round(exitAngle)}|" +
+            "${sides?.joinToString(",") { Math.round(it).toString() }}|$area"
+        if (s == sig) return
+        sig = s
+        this.maneuver = maneuver; this.distText = distText; this.roadText = roadText
+        this.totalText = totalText; this.totalPos = totalPos; this.accent = accent
+        this.night = night; this.waiting = waiting; this.textScale = textScale
+        this.exit = exit; this.clockwise = clockwise; this.exitAngle = exitAngle
+        this.sides = sides; this.area = area
+        invalidate()
+    }
+
+    /** [c] at alpha [a], its colour unchanged. */
+    private fun alpha(c: Int, a: Int): Int = (a.coerceIn(0, 255) shl 24) or (c and 0x00FFFFFF)
+
+    /** [c] lightened towards white by [f] (the bright edge and filament of the neon tube). */
+    private fun lighten(c: Int, f: Float): Int {
+        fun ch(shift: Int): Int {
+            val v = (c shr shift) and 0xFF
+            return (v + (255 - v) * f).toInt().coerceIn(0, 255)
+        }
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0 || h <= 0) return
+        canvas.drawColor(android.graphics.Color.BLACK)
+        // the part of the display the driver can see, in this view's own coordinates
+        val a = area
+        val left = (a?.left ?: 0).toFloat().coerceIn(0f, w)
+        val top = (a?.top ?: 0).toFloat().coerceIn(0f, h)
+        val right = (a?.right ?: width).toFloat().coerceIn(left + 1f, w)
+        val bottom = (a?.bottom ?: height).toFloat().coerceIn(top + 1f, h)
+        val aw = right - left; val ah = bottom - top
+        // one cluster unit in pixels: the window is about 1010x376, the preview a miniature of it
+        val u = minOf(aw / 1010f, ah / 376f)
+        val dim = if (waiting) 0.35f else 1f
+        val glowA = ((if (night) 165 else 95) * dim).toInt()
+        val edge = lighten(accent, 0.35f)
+        val filament = lighten(accent, 0.65f)
+
+        // ---- the big arrow, left of centre, in the turn card arrow's own 48-unit geometry ----
+        val box = 262f * u
+        val s = box / 48f
+        val ox = left + aw * 0.335f - box / 2f
+        val oy = top + ah / 2f - box / 2f
+        fun px(x: Float) = ox + x * s
+        fun py(y: Float) = oy + y * s
+        val sw = 7f * s
+
+        fun neonStroke(path: android.graphics.Path, width: Float = sw) {
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeCap = android.graphics.Paint.Cap.ROUND
+            paint.strokeJoin = android.graphics.Paint.Join.ROUND
+            // the glow round the tube
+            paint.maskFilter = android.graphics.BlurMaskFilter(6f * s, android.graphics.BlurMaskFilter.Blur.NORMAL)
+            paint.strokeWidth = width * 1.9f
+            paint.color = alpha(accent, glowA)
+            canvas.drawPath(path, paint)
+            paint.maskFilter = null
+            // the bright edge of the tube
+            paint.strokeWidth = width * 1.22f
+            paint.color = alpha(edge, (255 * dim).toInt())
+            canvas.drawPath(path, paint)
+            // the translucent body: the black shows through the colour
+            paint.strokeWidth = width * 0.94f
+            paint.color = alpha(accent, ((if (night) 115 else 155) * dim).toInt())
+            canvas.drawPath(path, paint)
+            // the bright filament down the middle
+            paint.strokeWidth = width * 0.24f
+            paint.color = alpha(filament, (235 * dim).toInt())
+            canvas.drawPath(path, paint)
+        }
+        fun neonHead(path: android.graphics.Path) {
+            paint.maskFilter = android.graphics.BlurMaskFilter(6f * s, android.graphics.BlurMaskFilter.Blur.NORMAL)
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = alpha(accent, glowA)
+            canvas.drawPath(path, paint)
+            paint.maskFilter = null
+            paint.color = alpha(accent, ((if (night) 140 else 175) * dim).toInt())
+            canvas.drawPath(path, paint)
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeJoin = android.graphics.Paint.Join.ROUND
+            paint.strokeWidth = 1.7f * s
+            paint.color = alpha(edge, (255 * dim).toInt())
+            canvas.drawPath(path, paint)
+        }
+        fun fadedStroke(path: android.graphics.Path, width: Float = sw) {
+            // the roads not taken: the same colour, barely there, no glow
+            paint.maskFilter = null
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeCap = android.graphics.Paint.Cap.ROUND
+            paint.strokeJoin = android.graphics.Paint.Join.ROUND
+            paint.strokeWidth = width
+            paint.color = alpha(accent, (52 * dim).toInt())
+            canvas.drawPath(path, paint)
+        }
+        fun notched(ex: Float, ey: Float, ux: Float, uy: Float, len: Float = 11f, wing: Float = 9.5f) {
+            val qx = -uy; val qy = ux
+            val head = android.graphics.Path().apply {
+                moveTo(px(ex + ux * len), py(ey + uy * len))
+                lineTo(px(ex + qx * wing), py(ey + qy * wing))
+                lineTo(px(ex + ux * 2.5f), py(ey + uy * 2.5f))
+                lineTo(px(ex - qx * wing), py(ey - qy * wing))
+                close()
+            }
+            neonHead(head)
+        }
+
+        val uMan = maneuver.uppercase()
+        when {
+            uMan.startsWith("ARRIVE") -> {
+                // the destination flag, neon like the rest
+                neonStroke(android.graphics.Path().apply {
+                    moveTo(px(14f), py(42f)); lineTo(px(14f), py(6f)) })
+                neonHead(android.graphics.Path().apply {
+                    moveTo(px(14f), py(8f)); lineTo(px(38f), py(8f)); lineTo(px(32f), py(16f))
+                    lineTo(px(38f), py(24f)); lineTo(px(14f), py(24f)); close() })
+            }
+            uMan == "MAKE_UTURN" || uMan == "ROUNDABOUT_BACK" ||
+                uMan == "LEFT_U_TURN" || uMan == "RIGHT_U_TURN" -> {
+                val rightReturn = uMan == "RIGHT_U_TURN" || (uMan != "LEFT_U_TURN" && clockwise)
+                val x = if (rightReturn) 16f else 32f
+                val otherX = if (rightReturn) 32f else 16f
+                val path = android.graphics.Path().apply {
+                    moveTo(px(x), py(44f)); lineTo(px(x), py(20f))
+                    arcTo(android.graphics.RectF(px(16f), py(8f), px(32f), py(32f)),
+                        if (rightReturn) 180f else 0f, if (rightReturn) 180f else -180f, false)
+                    lineTo(px(otherX), py(30f))
+                }
+                neonStroke(path)
+                neonHead(android.graphics.Path().apply {
+                    if (rightReturn) { moveTo(px(24f), py(28f)); lineTo(px(40f), py(28f)); lineTo(px(32f), py(40f)) }
+                    else { moveTo(px(8f), py(28f)); lineTo(px(24f), py(28f)); lineTo(px(16f), py(40f)) }
+                    close()
+                })
+            }
+            uMan.startsWith("ROUNDABOUT") -> {
+                // the ring, the road in at the bottom and the exit taken, in the real exit's
+                // direction when the route data has it (the turn card's own sums)
+                val cx = 24f; val cy = 23f; val rr = 10.5f
+                val raw = if (exitAngle.isFinite()) exitAngle else Geo.maneuverAngle(maneuver)
+                val r180 = ((raw % 360f) + 540f) % 360f - 180f
+                val turn = (Math.round(r180 / 45f) * 45f).toFloat().coerceIn(-135f, 135f)
+                fun wrap(d: Float) = ((d % 360f) + 360f) % 360f
+                val exitDeg = turn - 90f
+                var sweep = if (clockwise) wrap(exitDeg - 90f) else -wrap(90f - exitDeg)
+                if (kotlin.math.abs(sweep) < 25f) sweep = if (clockwise) 335f else -335f
+                val endDeg = Math.toRadians((90f + sweep).toDouble())
+                val dx = kotlin.math.cos(endDeg).toFloat()
+                val dy = kotlin.math.sin(endDeg).toFloat()
+                // the whole ring and the other roads, faded
+                fadedStroke(android.graphics.Path().apply {
+                    addCircle(px(cx), py(cy), rr * s, android.graphics.Path.Direction.CW) }, 5f * s)
+                for (g in (sides?.map { it.toFloat() } ?: listOf(-90f, 0f, 90f))) {
+                    val diff = kotlin.math.abs(((g - turn + 540f) % 360f) - 180f)
+                    if (diff < 35f) continue
+                    val gd = Math.toRadians((g - 90f).toDouble())
+                    val gx = kotlin.math.cos(gd).toFloat(); val gy = kotlin.math.sin(gd).toFloat()
+                    fadedStroke(android.graphics.Path().apply {
+                        moveTo(px(cx + gx * rr), py(cy + gy * rr))
+                        lineTo(px(cx + gx * (rr + 10f)), py(cy + gy * (rr + 10f))) }, 6f * s)
+                }
+                // the way round, neon: in at the bottom, round the ring, out the exit
+                neonStroke(android.graphics.Path().apply {
+                    moveTo(px(24f), py(46f)); lineTo(px(24f), py(cy + rr)) })
+                neonStroke(android.graphics.Path().apply {
+                    arcTo(android.graphics.RectF(px(cx - rr), py(cy - rr), px(cx + rr), py(cy + rr)),
+                        90f, sweep, false) })
+                val ex = cx + dx * (rr + 3.6f); val ey = cy + dy * (rr + 3.6f)
+                neonStroke(android.graphics.Path().apply {
+                    moveTo(px(cx + dx * rr), py(cy + dy * rr)); lineTo(px(ex), py(ey)) })
+                notched(ex, ey, dx, dy, len = 9f, wing = 7.5f)
+                if (exit in 1..20) {
+                    // the exit's number in the middle of the ring, in the accent
+                    paint.style = android.graphics.Paint.Style.FILL
+                    paint.color = alpha(accent, (235 * dim).toInt())
+                    paint.typeface = android.graphics.Typeface.create(
+                        android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                    paint.textAlign = android.graphics.Paint.Align.CENTER
+                    paint.textSize = (if (exit >= 10) 8f else 10f) * s
+                    val b = android.graphics.Rect()
+                    paint.getTextBounds(exit.toString(), 0, exit.toString().length, b)
+                    canvas.drawText(exit.toString(), px(cx), py(cy) - (b.top + b.bottom) / 2f, paint)
+                }
+            }
+            else -> {
+                // an ordinary turn, a curve, keeping a lane or a fork: the arrow bends at its
+                // kind's angle, the branch not taken (or the junction's other roads) faded
+                val angle = Geo.maneuverAngle(maneuver)
+                val r = Math.toRadians(angle.toDouble())
+                val ux = kotlin.math.sin(r).toFloat(); val uy = -kotlin.math.cos(r).toFloat()
+                val by = 30f
+                val keep = uMan.startsWith("KEEP_") || uMan.contains("FORK")
+                val realSides = if (keep) emptyList() else sides.orEmpty().mapNotNull { d ->
+                    if (kotlin.math.abs(d) >= 160.0) return@mapNotNull null
+                    var q = Math.round(d / 45.0) * 45.0
+                    if (q == 0.0 && kotlin.math.abs(d) > 15.0) q = if (d < 0) -45.0 else 45.0
+                    q = q.coerceIn(-135.0, 135.0)
+                    if (kotlin.math.abs(((q - angle + 540.0) % 360.0) - 180.0) < 40.0) null else q
+                }.distinct()
+                for (d in realSides) {
+                    val a2 = Math.toRadians(d)
+                    val sx = kotlin.math.sin(a2).toFloat(); val sy = -kotlin.math.cos(a2).toFloat()
+                    fadedStroke(android.graphics.Path().apply {
+                        moveTo(px(24f), py(by)); lineTo(px(24f + sx * 21f), py(by + sy * 21f)) })
+                }
+                if (keep) {
+                    val o = Math.toRadians(if (angle < 0f) 30.0 else -30.0)
+                    val qx2 = kotlin.math.sin(o).toFloat(); val qy2 = -kotlin.math.cos(o).toFloat()
+                    fadedStroke(android.graphics.Path().apply {
+                        moveTo(px(24f), py(46f)); lineTo(px(24f), py(by + 4f))
+                        quadTo(px(24f), py(by), px(24f + qx2 * 4f), py(by + qy2 * 4f))
+                        lineTo(px(24f + qx2 * 13f), py(by + qy2 * 13f))
+                    })
+                }
+                val ex = 24f + ux * 11f; val ey = by + uy * 11f
+                neonStroke(android.graphics.Path().apply {
+                    moveTo(px(24f), py(45f))
+                    if (kotlin.math.abs(angle) < 1f) lineTo(px(24f), py(ey))
+                    else {
+                        lineTo(px(24f), py(by + 4f))
+                        quadTo(px(24f), py(by), px(24f + ux * 4f), py(by + uy * 4f))
+                        lineTo(px(ex), py(ey))
+                    }
+                })
+                notched(ex, ey, ux, uy)
+            }
+        }
+
+        // ---- the turn's distance, large, and the road under it ----
+        val tx = left + aw * 0.545f
+        paint.maskFilter = null
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.typeface = android.graphics.Typeface.create(
+            android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        paint.textAlign = android.graphics.Paint.Align.LEFT
+        paint.textSize = 66f * u * textScale
+        paint.color = alpha(if (waiting) 0xFF9AA4B5.toInt() else lighten(accent, 0.25f),
+            (255 * dim).toInt())
+        if (!waiting) paint.setShadowLayer(16f * u, 0f, 0f, alpha(accent, glowA))
+        val distY = top + ah / 2f + (if (roadText.isBlank()) 22f else 2f) * u * textScale
+        canvas.drawText(distText, tx, distY, paint)
+        paint.clearShadowLayer()
+        if (roadText.isNotBlank()) {
+            paint.typeface = android.graphics.Typeface.DEFAULT
+            paint.textSize = 29f * u * textScale
+            paint.color = alpha(android.graphics.Color.WHITE, (235 * dim).toInt())
+            // one line, ended with an ellipsis rather than running off the window
+            val maxW = right - tx - 18f * u
+            var road = roadText
+            while (road.length > 4 && paint.measureText(road) > maxW) road = road.dropLast(2)
+            if (road != roadText) road = road.trimEnd() + "…"
+            canvas.drawText(road, tx, distY + 44f * u * textScale, paint)
+        }
+
+        // ---- the trip figures apart, in their own pill at the chosen place ----
+        if (totalText.isNotBlank()) {
+            paint.typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            paint.textSize = 27f * u * textScale
+            val tw = paint.measureText(totalText)
+            val padX = 18f * u; val padY = 10f * u
+            val pw = tw + padX * 2; val ph = paint.textSize + padY * 2
+            val gap = 14f * u
+            val pillX = when (totalPos) {
+                "tl", "bl" -> left + gap
+                "tr", "br" -> right - gap - pw
+                else -> left + (aw - pw) / 2f
+            }
+            val pillY = when (totalPos) {
+                "bl", "br", "cb" -> bottom - gap - ph
+                else -> top + gap
+            }
+            val pill = android.graphics.RectF(pillX, pillY, pillX + pw, pillY + ph)
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = alpha(0xFF05070C.toInt(), 215)
+            canvas.drawRoundRect(pill, ph / 2f, ph / 2f, paint)
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = (1.6f * u).coerceAtLeast(1f)
+            paint.color = alpha(accent, 220)
+            canvas.drawRoundRect(pill, ph / 2f, ph / 2f, paint)
+            paint.style = android.graphics.Style.FILL
+            paint.color = android.graphics.Color.WHITE
+            paint.textAlign = android.graphics.Paint.Align.CENTER
+            val b = android.graphics.Rect()
+            paint.getTextBounds(totalText, 0, totalText.length, b)
+            canvas.drawText(totalText, pillX + pw / 2f, pillY + ph / 2f - (b.top + b.bottom) / 2f, paint)
+        }
     }
 }
 

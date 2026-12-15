@@ -164,7 +164,14 @@ internal object I18nDriverDisplay {
         "Amber",
         "Cyan",
         "Street lamps in Immersive HUD",
-        "Street lamps on the Immersive HUD map, mostly seen at night"
+        "Street lamps on the Immersive HUD map, mostly seen at night",
+        "HUD colour",
+        "Each style keeps its own settings; Arrow HUD is black with no map, only the next turn",
+        "Arrow HUD trip place",
+        "Time left, distance left and arrival, apart from the next turn",
+        "No route",
+        "Classic, Immersive HUD or Arrow HUD on the driver's display",
+        "Where Arrow HUD's trip figures sit on the driver's display"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -326,7 +333,14 @@ internal object I18nDriverDisplay {
         "Âmbar",
         "Ciano",
         "Candeeiros de rua no Immersive HUD",
-        "Candeeiros de rua no mapa do Immersive HUD, vêem-se sobretudo à noite"
+        "Candeeiros de rua no mapa do Immersive HUD, vêem-se sobretudo à noite",
+        "Cor do HUD",
+        "Cada estilo mantém as suas definições; o Arrow HUD é preto, sem mapa, só a próxima manobra",
+        "Lugar do trajeto no Arrow HUD",
+        "Tempo restante, distância restante e chegada, à parte da próxima manobra",
+        "Sem rota",
+        "Clássico, Immersive HUD ou Arrow HUD no ecrã do condutor",
+        "Onde ficam os dados do trajeto do Arrow HUD no ecrã do condutor"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -486,7 +500,14 @@ internal object I18nDriverDisplay {
         "Âmbar",
         "Ciano",
         "Postes de luz no Immersive HUD",
-        "Postes de luz no mapa do Immersive HUD, aparecem mais à noite"
+        "Postes de luz no mapa do Immersive HUD, aparecem mais à noite",
+        "Cor do HUD",
+        "Cada estilo mantém suas configurações; o Arrow HUD é preto, sem mapa, só a próxima conversão",
+        "Lugar do trajeto no Arrow HUD",
+        "Tempo restante, distância restante e chegada, separados da próxima conversão",
+        "Sem rota",
+        "Clássico, Immersive HUD ou Arrow HUD na tela do motorista",
+        "Onde ficam os dados do trajeto do Arrow HUD na tela do motorista"
     ),
     )
 
