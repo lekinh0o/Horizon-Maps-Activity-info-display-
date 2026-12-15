@@ -27,20 +27,40 @@ import android.os.SystemClock
 class NavService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        // Go foreground at the first possible moment: startForegroundService() gives only a few seconds, and on a
+        // busy main thread (map still starting, car connecting) waiting for onStartCommand can miss that window
+        // and crash the whole app with ForegroundServiceDidNotStartInTimeException.
+        goForeground(plainText)
+    }
+
+    private fun goForeground(text: String): Boolean {
+        val n = try { notification(this, text) } catch (e: Throwable) {
+            // even a bare notification beats missing the foreground window
+            try {
+                channel(this)
+                Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_nav)
+                    .setContentTitle(L.appName).setOngoing(true).build()
+            } catch (e2: Throwable) { return false }
+        }
+        return try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            else startForeground(ID, n)
+            running = true
+            true
+        } catch (e: Exception) {
+            // not allowed to start in the foreground right now (e.g. no location permission)
+            running = false
+            false
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val text = intent?.getStringExtra(EXTRA_TEXT).orEmpty().ifBlank { L.t("Navigating") }
         plainText = text
         lastSig = ""
-        val n = notification(this, text)
-        try {
-            if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-            else startForeground(ID, n)
-            running = true
-        } catch (e: Exception) {
-            // not allowed to start in the foreground right now (e.g. no location permission): just stop
-            running = false
-            stopSelf()
-        }
+        if (!goForeground(text)) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -96,14 +116,34 @@ class NavService : Service() {
                 .build()
         }
 
+        // When the last startForegroundService() went out and whether the service is still wanted: stopping inside
+        // Android's few-second foreground window (start, then the screen pauses and stops it) can destroy the
+        // service before startForeground() runs, which crashes the app the same way.
+        @Volatile private var startAt = 0L
+        @Volatile private var wanted = false
+        private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
         fun start(ctx: Context, text: String) {
+            wanted = true
             try {
                 val i = Intent(ctx, NavService::class.java).putExtra(EXTRA_TEXT, text)
-                ctx.startForegroundService(i)
+                if (running) ctx.startService(i) // already foreground: a plain start just refreshes the text, no new deadline
+                else {
+                    startAt = SystemClock.elapsedRealtime()
+                    ctx.startForegroundService(i)
+                }
             } catch (e: Exception) { /* background start not allowed: guidance still works while the app is open */ }
         }
 
         fun stop(ctx: Context) {
+            wanted = false
+            val wait = startAt + 6_000 - SystemClock.elapsedRealtime()
+            if (!running && startAt != 0L && wait > 0) {
+                // let the pending start land (and go foreground) first, then stop if still unwanted
+                val app = ctx.applicationContext
+                main.postDelayed({ if (!wanted) try { app.stopService(Intent(app, NavService::class.java)) } catch (e: Exception) { } }, wait)
+                return
+            }
             try { ctx.stopService(Intent(ctx, NavService::class.java)) } catch (e: Exception) { }
         }
 
