@@ -2769,8 +2769,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         arrowSize = arrowHudSize, arrowPx = arrowHudPx, arrowPy = arrowHudPy,
                         arrowTilt = arrowHudTilt,
                         distSize = arrowDistSize, distPx = arrowDistPx, distPy = arrowDistPy,
-                        // an example four-lane junction, so the lane row and how it
-                        // scales to the block's width show while adjusting
+                        // an example four-lane junction, in the big arrow's place as
+                        // on the display, so its size, place and tilt show while adjusting
                         lanes = listOf(
                             listOf("STRAIGHT" to false) to false,
                             listOf("STRAIGHT" to false) to false,

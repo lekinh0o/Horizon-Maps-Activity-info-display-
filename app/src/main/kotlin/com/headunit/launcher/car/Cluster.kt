@@ -1043,7 +1043,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // every lane of the junction, left to right, each with its arrows and whether it is
         // a lane to use - the same reading the lane sign and the advice use. The big arrow
         // alone says where to go but not which of four lanes gets there, which is how a
-        // driver ends up in the wrong one; the view draws them all, scaled to fit
+        // driver ends up in the wrong one; while they are active the view draws them all
+        // in the big arrow's place, scaled to fit, instead of the arrow
         val lanes = turn?.lanes?.takeIf { it.lanes.size >= 2 }?.let { sec ->
             val anyFollow = sec.lanes.any { it.follow != null }
             fun hit(dir: String): Boolean {
@@ -1400,7 +1401,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
 
 /**
  * Arrow HUD on the driver's display: all black, no map, only the next change. A big neon arrow
- * for the next manoeuvre (the same geometry as the turn card's arrow, ui/Components.kt
+ * for the next manoeuvre - or, while lane data is active, every lane in its place, the ones to
+ * use lit - (the same geometry as the turn card's arrow, ui/Components.kt
  * drawManeuver, redrawn here in passes: a blurred glow, a bright edge, a translucent body the
  * black shows through and a bright filament down the middle, as the reference's neon arrows
  * have it), its distance large beside it with the road under, and the trip figures apart in
@@ -1435,7 +1437,9 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     private var distPx = 0
     private var distPy = 0
     // every lane of the junction (arrows with the way to go marked, and whether the lane
-    // is one to use), drawn as a row under the distance block, scaled to fit its width
+    // is one to use). While lane data is active the lanes take the big arrow's place -
+    // same size, place and tilt the driver picked for it - and the distance block stands
+    // alone; with no lane data the big manoeuvre arrow shows as before
     private var lanes: List<Pair<List<Pair<String, Boolean>>, Boolean>> = emptyList()
     private var sig = ""
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -1580,28 +1584,116 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             neonHead(head)
         }
 
-        // the arrow laid back in perspective by the angle picked in the menus: the whole
-        // glyph (glow, bright edge, translucent body, filament, faded roads, the ring and
-        // its exit number) is drawn through one matrix mapping its square box to a
-        // trapezoid - foreshortened vertically by cos(angle) and narrowed at the far (top)
-        // end by half of sin(angle), the near (bottom) end keeping its width - as if lying
-        // on the road seen from the car. 0 degrees is the flat arrow it has always been,
-        // untouched; the distance block and trip pill below are restored out of it
+        // with lane data active, the lanes stand where the big arrow stands instead of
+        // under the distance: every lane, left to right, the ones to use lit in the
+        // accent and the rest dim, each with its own arrows. The row is sized and placed
+        // by the arrow's own size and 20 px nudges, wider than the arrow's box so the
+        // cells stay large - two or three lanes keep the full cell, four share the row,
+        // six and more shrink further, none dropped or cut - and held whole inside the
+        // visible area. No lane data: the big manoeuvre arrow, as before
+        val lanesActive = lanes.size >= 2 && !waiting
+        val laneCellW = if (lanesActive)
+            minOf(box * 0.45f, box * 1.55f / lanes.size, (aw - 16f * u) / lanes.size) else 0f
+        val laneCellH = if (lanesActive) minOf(box, laneCellW * 1.6f, ah - 16f * u) else 0f
+        val laneRowW = laneCellW * lanes.size
+        val laneCx = (left + aw * 0.335f + arrowPx * u).coerceIn(
+            left + laneRowW / 2f, maxOf(left + laneRowW / 2f, right - laneRowW / 2f))
+        val laneCy = (top + ah / 2f + arrowPy * u).coerceIn(
+            top + laneCellH / 2f, maxOf(top + laneCellH / 2f, bottom - laneCellH / 2f))
+
+        // the arrow - or the lanes in its place - laid back in perspective by the angle
+        // picked in the menus: the whole glyph (glow, bright edge, translucent body,
+        // filament, faded roads, the ring and its exit number; or every lane cell) is
+        // drawn through one matrix mapping its box to a trapezoid - foreshortened
+        // vertically by cos(angle) and narrowed at the far (top) end by half of
+        // sin(angle), the near (bottom) end keeping its width - as if lying on the road
+        // seen from the car. 0 degrees is the flat picture it has always been, untouched;
+        // the distance block and trip pill below are restored out of it
         canvas.save()
         val tiltDeg = arrowTilt.coerceIn(0, 60)
         if (tiltDeg > 0) {
             val tiltRad = Math.toRadians(tiltDeg.toDouble())
-            val halfH = box / 2f * kotlin.math.cos(tiltRad).toFloat()
-            val topHalf = box / 2f * (1.0 - 0.5 * kotlin.math.sin(tiltRad)).toFloat()
-            val src = floatArrayOf(ox, oy, ox + box, oy, ox + box, oy + box, ox, oy + box)
+            val srcCx = if (lanesActive) laneCx else acx
+            val srcCy = if (lanesActive) laneCy else acy
+            val srcHalfW = (if (lanesActive) laneRowW else box) / 2f
+            val srcHalfH = (if (lanesActive) laneCellH else box) / 2f
+            val halfH = srcHalfH * kotlin.math.cos(tiltRad).toFloat()
+            val topHalf = srcHalfW * (1.0 - 0.5 * kotlin.math.sin(tiltRad)).toFloat()
+            val src = floatArrayOf(
+                srcCx - srcHalfW, srcCy - srcHalfH, srcCx + srcHalfW, srcCy - srcHalfH,
+                srcCx + srcHalfW, srcCy + srcHalfH, srcCx - srcHalfW, srcCy + srcHalfH)
             val dst = floatArrayOf(
-                acx - topHalf, acy - halfH, acx + topHalf, acy - halfH,
-                acx + box / 2f, acy + halfH, acx - box / 2f, acy + halfH)
+                srcCx - topHalf, srcCy - halfH, srcCx + topHalf, srcCy - halfH,
+                srcCx + srcHalfW, srcCy + halfH, srcCx - srcHalfW, srcCy + halfH)
             val mtx = android.graphics.Matrix()
             if (mtx.setPolyToPoly(src, 0, dst, 0, 4)) canvas.concat(mtx)
         }
         val uMan = maneuver.uppercase()
-        when {
+        if (lanesActive) {
+            val laneTop = laneCy - laneCellH / 2f
+            val gap = minOf(8f * u, laneCellW * 0.12f)
+            lanes.forEachIndexed { i, lane ->
+                val x0 = laneCx - laneRowW / 2f + i * laneCellW
+                val cell = android.graphics.RectF(
+                    x0 + gap / 2f, laneTop, x0 + laneCellW - gap / 2f, laneTop + laneCellH)
+                paint.maskFilter = null
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = if (lane.second) alpha(accent, (72 * dim).toInt())
+                    else alpha(android.graphics.Color.WHITE, (26 * dim).toInt())
+                canvas.drawRoundRect(cell, laneCellW * 0.18f, laneCellW * 0.18f, paint)
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = (laneCellW * 0.025f).coerceAtLeast(1f)
+                paint.color = if (lane.second) alpha(lighten(accent, 0.3f), (255 * dim).toInt())
+                    else alpha(android.graphics.Color.WHITE, (90 * dim).toInt())
+                canvas.drawRoundRect(cell, laneCellW * 0.18f, laneCellW * 0.18f, paint)
+                val cx = x0 + laneCellW / 2f
+                val baseY = laneTop + laneCellH * 0.88f
+                val midY = laneTop + laneCellH * 0.52f
+                val len = laneCellH * 0.34f
+                for ((dir, hit) in lane.first.sortedBy { it.second }) {
+                    val ang = when (dir) {
+                        "SLIGHT_LEFT" -> -45f; "LEFT" -> -90f; "SHARP_LEFT" -> -135f; "LEFT_U_TURN" -> -180f
+                        "SLIGHT_RIGHT" -> 45f; "RIGHT" -> 90f; "SHARP_RIGHT" -> 135f; "RIGHT_U_TURN" -> 180f
+                        else -> 0f
+                    }
+                    paint.style = android.graphics.Paint.Style.STROKE
+                    paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                    paint.strokeJoin = android.graphics.Paint.Join.ROUND
+                    paint.strokeWidth = (laneCellW * 0.09f).coerceAtLeast(1.5f)
+                    // the way to go glows in the accent, on top; the lane's other
+                    // directions and the lanes not to use stay dim
+                    if (hit) {
+                        paint.maskFilter = android.graphics.BlurMaskFilter(
+                            laneCellW * 0.08f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                        paint.color = alpha(accent, glowA)
+                        paint.strokeWidth = (laneCellW * 0.17f).coerceAtLeast(2f)
+                        canvas.drawLine(cx, baseY, cx, midY, paint)
+                        canvas.save()
+                        canvas.rotate(ang, cx, midY)
+                        canvas.drawLine(cx, midY, cx, midY - len, paint)
+                        canvas.restore()
+                        paint.maskFilter = null
+                        paint.strokeWidth = (laneCellW * 0.09f).coerceAtLeast(1.5f)
+                    }
+                    paint.color = when {
+                        hit -> alpha(lighten(accent, 0.35f), (255 * dim).toInt())
+                        lane.second -> alpha(android.graphics.Color.WHITE, (150 * dim).toInt())
+                        else -> alpha(android.graphics.Color.WHITE, (120 * dim).toInt())
+                    }
+                    canvas.drawLine(cx, baseY, cx, midY, paint)
+                    canvas.save()
+                    canvas.rotate(ang, cx, midY)
+                    val tipY = midY - len
+                    val hd = laneCellW * 0.16f
+                    canvas.drawLine(cx, midY, cx, tipY, paint)
+                    canvas.drawLine(cx, tipY, cx - hd, tipY + hd, paint)
+                    canvas.drawLine(cx, tipY, cx + hd, tipY + hd, paint)
+                    canvas.restore()
+                }
+            }
+            paint.maskFilter = null
+            paint.style = android.graphics.Paint.Style.FILL
+        } else when {
             uMan.startsWith("ARRIVE") -> {
                 // the destination flag, neon like the rest
                 neonStroke(android.graphics.Path().apply {
@@ -1723,16 +1815,15 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
 
         canvas.restore()
 
-        // ---- the turn's distance, large, the road under it and every lane, one block ----
+        // ---- the turn's distance, large, with the road under it, one block ----
         // sized and placed by the driver like the arrow: a percent on top of the text size,
         // and 20 px nudges from where it has always sat. The road wraps over up to three
         // lines at that size instead of ending in an ellipsis - the whole next step shows,
         // and the wrap width grows with the size picked, so a bigger block wraps wider and
-        // shifts left to stay in the window rather than cutting the text. Under it, every
-        // lane of the junction in a row, the cells scaled down as the lanes multiply so
-        // they all fit the block's width: two lanes keep the full cell, four share it,
-        // six and more shrink further, none dropped. Held inside the visible area by its
-        // own measured width and height, so it stops at the edge instead of running off
+        // shifts left to stay in the window rather than cutting the text. The lanes are
+        // not repeated here: while they are active they stand in the arrow's place above.
+        // Held inside the visible area by its own measured width and height, so it stops
+        // at the edge instead of running off
         paint.maskFilter = null
         paint.style = android.graphics.Paint.Style.FILL
         paint.textAlign = android.graphics.Paint.Align.LEFT
@@ -1764,12 +1855,10 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         var roadLines: List<String> = emptyList()
         var roadShrink = 1f
         var blockW = 0f
-        var laneCell = 0f
-        var laneH = 0f
         var topOff = 0f
         var botOff = 0f
         // laid out twice at most: if the block at the picked size is taller than the
-        // window (200% with three lines and the lanes), it is scaled down just enough
+        // window (200% with three lines), it is scaled down just enough
         // to fit whole - everything still shows, nothing is cut off the edge
         for (pass in 0..1) {
             paint.typeface = android.graphics.Typeface.create(
@@ -1791,14 +1880,10 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 }
             }
             val roadW = roadLines.maxOfOrNull { paint.measureText(it) } ?: 0f
-            laneCell = if (lanes.size >= 2)
-                minOf(72f * u * textScale * ds, wrapW / lanes.size) else 0f
-            laneH = laneCell * 0.92f
-            blockW = minOf(maxOf(distW, roadW, laneCell * lanes.size), aw - 16f * u)
+            blockW = minOf(maxOf(distW, roadW), aw - 16f * u)
             topOff = 66f * u * textScale * ds
-            val roadH = if (roadLines.isEmpty()) 14f * u * textScale * ds
+            botOff = if (roadLines.isEmpty()) 14f * u * textScale * ds
                 else (44f + (roadLines.size - 1) * 36f * roadShrink + 12f) * u * textScale * ds
-            botOff = roadH + if (laneH > 0f) laneH + 14f * u * textScale * ds else 0f
             val blockH = topOff + botOff + 8f * u
             if (pass == 1 || blockH <= ah) break
             ds *= (ah / blockH).coerceIn(0.4f, 1f)
@@ -1811,11 +1896,10 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         paint.color = alpha(if (waiting) 0xFF9AA4B5.toInt() else lighten(accent, 0.25f),
             (255 * dim).toInt())
         if (!waiting) paint.setShadowLayer(16f * u, 0f, 0f, alpha(accent, glowA))
-        val distY = (top + ah / 2f + (if (roadLines.isEmpty() && lanes.size < 2) 22f else 2f) * u * textScale * ds + distPy * u)
+        val distY = (top + ah / 2f + (if (roadLines.isEmpty()) 22f else 2f) * u * textScale * ds + distPy * u)
             .coerceIn(top + 4f * u + topOff, maxOf(top + 4f * u + topOff, bottom - 4f * u - botOff))
         canvas.drawText(distText, tx, distY, paint)
         paint.clearShadowLayer()
-        var belowY = distY + 14f * u * textScale * ds
         if (roadLines.isNotEmpty()) {
             paint.typeface = android.graphics.Typeface.DEFAULT
             paint.textSize = 29f * u * textScale * ds * roadShrink
@@ -1824,59 +1908,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 canvas.drawText(line, tx,
                     distY + (44f + i * 36f * roadShrink) * u * textScale * ds, paint)
             }
-            belowY = distY + (44f + (roadLines.size - 1) * 36f * roadShrink + 12f) * u * textScale * ds
         }
-        if (lanes.size >= 2 && laneCell > 0f) {
-            // every lane, left to right: the ones to use lit in the accent, the rest dim,
-            // each lane's own arrows inside its cell (the way to go bright, on top)
-            val laneTop = belowY + 8f * u * textScale * ds
-            val gap = minOf(6f * u * textScale * ds, laneCell * 0.12f)
-            lanes.forEachIndexed { i, lane ->
-                val x0 = tx + i * laneCell
-                val cell = android.graphics.RectF(
-                    x0 + gap / 2f, laneTop, x0 + laneCell - gap / 2f, laneTop + laneH)
-                paint.style = android.graphics.Paint.Style.FILL
-                paint.color = if (lane.second) alpha(accent, (72 * dim).toInt())
-                    else alpha(android.graphics.Color.WHITE, (26 * dim).toInt())
-                canvas.drawRoundRect(cell, laneCell * 0.18f, laneCell * 0.18f, paint)
-                paint.style = android.graphics.Paint.Style.STROKE
-                paint.strokeWidth = (1.6f * u * textScale * ds).coerceAtLeast(1f)
-                paint.color = if (lane.second) alpha(lighten(accent, 0.3f), (255 * dim).toInt())
-                    else alpha(android.graphics.Color.WHITE, (90 * dim).toInt())
-                canvas.drawRoundRect(cell, laneCell * 0.18f, laneCell * 0.18f, paint)
-                val cx = x0 + laneCell / 2f
-                val baseY = laneTop + laneH * 0.86f
-                val midY = laneTop + laneH * 0.52f
-                val len = laneH * 0.34f
-                for ((dir, hit) in lane.first.sortedBy { it.second }) {
-                    val ang = when (dir) {
-                        "SLIGHT_LEFT" -> -45f; "LEFT" -> -90f; "SHARP_LEFT" -> -135f; "LEFT_U_TURN" -> -180f
-                        "SLIGHT_RIGHT" -> 45f; "RIGHT" -> 90f; "SHARP_RIGHT" -> 135f; "RIGHT_U_TURN" -> 180f
-                        else -> 0f
-                    }
-                    paint.style = android.graphics.Paint.Style.STROKE
-                    paint.strokeCap = android.graphics.Paint.Cap.ROUND
-                    paint.strokeJoin = android.graphics.Paint.Join.ROUND
-                    paint.strokeWidth = (laneCell * 0.09f).coerceAtLeast(1.5f)
-                    paint.color = when {
-                        hit -> alpha(lighten(accent, 0.35f), (255 * dim).toInt())
-                        lane.second -> alpha(android.graphics.Color.WHITE, (150 * dim).toInt())
-                        else -> alpha(android.graphics.Color.WHITE, (120 * dim).toInt())
-                    }
-                    canvas.drawLine(cx, baseY, cx, midY, paint)
-                    canvas.save()
-                    canvas.rotate(ang, cx, midY)
-                    val tipY = midY - len
-                    val hd = laneCell * 0.16f
-                    canvas.drawLine(cx, midY, cx, tipY, paint)
-                    canvas.drawLine(cx, tipY, cx - hd, tipY + hd, paint)
-                    canvas.drawLine(cx, tipY, cx + hd, tipY + hd, paint)
-                    canvas.restore()
-                }
-            }
-            paint.style = android.graphics.Paint.Style.FILL
-        }
-
         // ---- the trip figures apart, in their own pill at the chosen place ----
         if (totalText.isNotBlank()) {
             paint.typeface = android.graphics.Typeface.create(
