@@ -446,17 +446,20 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, pick)
                             }
                         }
+                        // arrows, not steppers, like the card and the mini map: 20 px a tap
                         if (cluster && !arrowHud && prefs.clusterShowsTimeline()) item {
-                            val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50)
-                            SetStepper("st-clutldx", L.t("Timeline left/right"), (if (v > 0) "+" else "") + "$v%",
-                                { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, (v - 1).coerceAtLeast(-50)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, (v + 1).coerceAtMost(50)) })
-                        }
-                        if (cluster && !arrowHud && prefs.clusterShowsTimeline()) item {
-                            // the whole height, as the card's up/down: at ±50 a top-anchored timeline
-                            // stopped halfway down and could never reach the bottom of the display
-                            val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100)
-                            SetStepper("st-clutldy", L.t("Timeline up/down"), (if (v > 0) "+" else "") + "$v%",
-                                { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v - 1).coerceAtLeast(-100)) }, { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, (v + 1).coerceAtMost(100)) })
+                            SetNudgeArrows("st-clutlpos", L.t("Timeline position"),
+                                prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PX, 0), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0),
+                                move = { dx, dy ->
+                                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PX,
+                                        (prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PX, 0) + dx).coerceIn(-2000, 2000))
+                                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PY,
+                                        (prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0) + dy).coerceIn(-2000, 2000))
+                                },
+                                reset = {
+                                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PX, 0)
+                                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PY, 0)
+                                })
                         }
                         if (cluster && !arrowHud && prefs.clusterShowsTimeline()) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70)
@@ -495,6 +498,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         if (cluster) item { SetSwitch("st-clualert", L.t("Show alerts"), L.t("Speed, camera and hazard warnings below the turn card"),
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
+                        if (cluster) item { SetSwitch("st-clulimit", L.t("Speed limit sign"), L.t("The road's speed limit in a corner of the driver's display"),
+                            prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) { prefs.put(PreferenceKeys.CLUSTER_LIMIT_SIGN, it) } }
                         // how close the map zooms in for turns and junctions (also in the phone's Settings)
                         item {
                             SetChoice("st-jz", L.t("Junction zoom"), listOf("-1" to L.t("Further"), "0" to L.t("Usual"), "1" to L.t("Closer"), "2" to L.t("Closest")),

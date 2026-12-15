@@ -171,7 +171,12 @@ internal object I18nDriverDisplay {
         "Time left, distance left and arrival, apart from the next turn",
         "No route",
         "Classic, Immersive HUD or Arrow HUD on the driver's display",
-        "Where Arrow HUD's trip figures sit on the driver's display"
+        "Where Arrow HUD's trip figures sit on the driver's display",
+        "Timeline position",
+        "Move the route timeline with the arrows on the driver's display",
+        "Speed limit sign",
+        "The road's speed limit in a corner of the driver's display",
+        "Speed limit sign on the driver's display"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -340,7 +345,12 @@ internal object I18nDriverDisplay {
         "Tempo restante, distância restante e chegada, à parte da próxima manobra",
         "Sem rota",
         "Clássico, Immersive HUD ou Arrow HUD no ecrã do condutor",
-        "Onde ficam os dados do trajeto do Arrow HUD no ecrã do condutor"
+        "Onde ficam os dados do trajeto do Arrow HUD no ecrã do condutor",
+        "Posição da linha do trajeto",
+        "Mover a linha do trajeto com as setas no ecrã do condutor",
+        "Sinal de limite de velocidade",
+        "O limite de velocidade da estrada num canto do ecrã do condutor",
+        "Sinal de limite de velocidade no ecrã do condutor"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -507,7 +517,12 @@ internal object I18nDriverDisplay {
         "Tempo restante, distância restante e chegada, separados da próxima conversão",
         "Sem rota",
         "Clássico, Immersive HUD ou Arrow HUD na tela do motorista",
-        "Onde ficam os dados do trajeto do Arrow HUD na tela do motorista"
+        "Onde ficam os dados do trajeto do Arrow HUD na tela do motorista",
+        "Posição da linha do trajeto",
+        "Mover a linha do trajeto com as setas na tela do motorista",
+        "Placa de limite de velocidade",
+        "O limite de velocidade da via num canto da tela do motorista",
+        "Placa de limite de velocidade na tela do motorista"
     ),
     )
 

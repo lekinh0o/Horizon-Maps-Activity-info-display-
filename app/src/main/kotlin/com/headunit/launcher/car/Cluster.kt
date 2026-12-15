@@ -314,6 +314,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             }
             root.addView(alert, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.START))
             alertView = alert
+            // the speed limit sign, bottom left of the visible area (clear of the card centre top,
+            // the mini map top right and the timeline centre bottom as they come), in all three
+            // styles; added last so it sits over the map and the Arrow HUD's black alike
+            val limitSign = ClusterLimitSignView(ctx).apply { visibility = android.view.View.GONE }
+            root.addView(limitSign, FrameLayout.LayoutParams((56 * dens).toInt(), (56 * dens).toInt(), android.view.Gravity.TOP or android.view.Gravity.START))
+            limitSignView = limitSign; limitSignNum = -1; limitSignOver = false
             owner.start()
             root.setViewTreeLifecycleOwner(owner)
             root.setViewTreeSavedStateRegistryOwner(owner)
@@ -341,7 +347,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         m.viewInset = Rect(visibleArea.left.coerceAtLeast(0), visibleArea.top.coerceAtLeast(0),
             (width - visibleArea.right).coerceAtLeast(0), (height - visibleArea.bottom).coerceAtLeast(0))
         visible = Rect(visibleArea)
-        placeCard(); placeTimeline(); placeMini()
+        placeCard(); placeTimeline(); placeMini(); placeLimitSign()
     }
     private var cardView: android.widget.LinearLayout? = null
     private var cardTurn: android.view.View? = null
@@ -386,6 +392,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var miniFrac = -1f
     private var miniHead = -999.0
     private var alertView: android.widget.TextView? = null
+    private var limitSignView: ClusterLimitSignView? = null
+    private var limitSignNum = -1
+    private var limitSignOver = false
     /** Arrow HUD's black, mapless picture (the big neon arrow alone), and whether it is the
      *  style showing now, so the map and its overlays are hidden and brought back on a switch. */
     private var arrowHudView: ClusterArrowHudView? = null
@@ -485,8 +494,21 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 .coerceAtLeast((140 * barDens).toInt())
             val lp = v.layoutParams as FrameLayout.LayoutParams
             if (lp.width != want) { lp.width = want; v.layoutParams = lp }
-            placeAnchored(v, anchor, 0,
-                prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0))
+            // Pixels now, not percent, like the card and the mini map: fold the legacy nudges
+            // into CLUSTER_TIMELINE_PX/PY the first time, with this display's real geometry, so
+            // the timeline does not jump. Each axis only while absent, so an arrow tap made
+            // before the timeline was ever placed is kept; legacy values stay for older backups
+            if ((!prefs.has(PreferenceKeys.CLUSTER_TIMELINE_PX) || !prefs.has(PreferenceKeys.CLUSTER_TIMELINE_PY)) &&
+                area.width() > 0 && area.height() > 0) {
+                if (!prefs.has(PreferenceKeys.CLUSTER_TIMELINE_PX))
+                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PX,
+                        (area.width() * prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50) / 100.0).roundToInt())
+                if (!prefs.has(PreferenceKeys.CLUSTER_TIMELINE_PY))
+                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PY,
+                        (area.height() * prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100) / 100.0).roundToInt())
+            }
+            placeAnchored(v, anchor, 0, px = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PX, 0),
+                py = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0))
         } catch (e: Exception) { }
     }
 
@@ -577,6 +599,39 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     }
     private fun lp0(v: android.view.View) = (v.layoutParams as FrameLayout.LayoutParams).leftMargin
 
+    /** The speed limit sign at the bottom left of the visible area, clear of the card, the mini
+     *  map and the timeline as they come; in Arrow HUD it sits discreetly on the black there. */
+    private fun placeLimitSign() {
+        val v = limitSignView ?: return
+        try { placeAnchored(v, -1 to 1, 0) } catch (e: Exception) { }
+    }
+
+    /** The road's speed limit as the main screen knows it (its engine's speedLimit, m/s; from the
+     *  route, OpenStreetMap, Mapbox or TomTom there), as a round sign. No limit known, or switched
+     *  off in the menus: no sign. Over the limit (the engine's own overLimit) it pulses. An
+     *  estimated limit (the usual one for the road) shows dimmed, as the main screen marks it. */
+    private fun updateLimitSign(e: NavEngine?) {
+        val v = limitSignView ?: return
+        val lim = if (prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) e?.speedLimit else null
+        if (lim == null || lim <= 0.0) {
+            if (v.visibility != android.view.View.GONE) v.visibility = android.view.View.GONE
+            limitSignNum = -1; limitSignOver = false
+            return
+        }
+        val k = if (e?.imperial == true) 2.23694 else 3.6
+        val num = (Math.round(lim * k / 5.0) * 5).toInt()
+        val over = e?.overLimit == true
+        val est = e?.limitEstimated == true
+        if (num != limitSignNum || over != limitSignOver || est != v.estimated ||
+            v.visibility != android.view.View.VISIBLE) {
+            limitSignNum = num; limitSignOver = over
+            v.num = num; v.over = over; v.estimated = est
+            v.visibility = android.view.View.VISIBLE
+            main.post { placeLimitSign() }
+            v.invalidate()
+        } else if (over) v.invalidate()   // the pulse, on the follow tick
+    }
+
     override fun onStableAreaChanged(stableArea: Rect) {}
 
     // ---- following the main car screen: about 15 times a second (smooth enough for a small screen, and light on the phone) ----
@@ -608,6 +663,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (prefs.clusterArrowHud()) {
             updateArrowHud(e, night)
             updateAlert(e)
+            updateLimitSign(e)
             return
         }
         if (arrowModeSet) {
@@ -907,6 +963,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         m.cameraSet(pos, camBearing, pitchNow, zoomNow, padNow, sidePadNow)
         updateAlert(e)
+        updateLimitSign(e)
         updateTripBar(e, route.isNotEmpty())
         updatePois(m, pos, route)
     }
@@ -1083,7 +1140,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (now - barAt < 1000L) return
         barAt = now
         // moved or resized in the car's settings: put where it was asked (cheap, once a second)
-        placeCard(); placeTimeline(); placeMini()
+        placeCard(); placeTimeline(); placeMini(); placeLimitSign()
         updateTimeline(e, routing)
         updateMini(e, routing)
         val eta = if (routing) e?.eta else null
@@ -1275,7 +1332,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { presentation?.dismiss() } catch (e: Throwable) { }
         try { display?.release() } catch (e: Throwable) { }
         try { owner.stop() } catch (e: Throwable) { }
-        map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null
+        map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null; limitSignView = null; limitSignNum = -1; limitSignOver = false
     }
 }
 
@@ -1966,3 +2023,41 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
     }
 }
 
+
+/** The round speed limit sign: white face, red ring, black number, as on the road. Over the
+ *  limit a red glow pulses around it; an estimated limit is dimmed. Drawn, not a picture, so
+ *  the number is always the road's own. */
+class ClusterLimitSignView(ctx: android.content.Context) : android.view.View(ctx) {
+    var num = 0
+    var over = false
+    var estimated = false
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val cx = width / 2f; val cy = height / 2f
+        val r = minOf(width, height) / 2f * 0.92f
+        val a = if (estimated) 0.65f else 1f
+        if (over) {
+            // a breathing glow, about once a second, on the follow tick's redraws
+            val ph = (android.os.SystemClock.uptimeMillis() % 1000L) / 1000f
+            val pulse = 0.5f + 0.5f * kotlin.math.sin(ph * 6.28318f)
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = android.graphics.Color.argb((90 + 110 * pulse).toInt(), 0xE0, 0x1B, 0x1B)
+            canvas.drawCircle(cx, cy, r * (1.02f + 0.06f * pulse), paint)
+        }
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = android.graphics.Color.argb((255 * a).toInt(), 0xFF, 0xFF, 0xFF)
+        canvas.drawCircle(cx, cy, r, paint)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = r * 0.34f
+        paint.color = android.graphics.Color.argb((255 * a).toInt(), 0xD9, 0x1B, 0x1B)
+        canvas.drawCircle(cx, cy, r - paint.strokeWidth / 2f, paint)
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = android.graphics.Color.argb((255 * a).toInt(), 0x11, 0x11, 0x11)
+        paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        paint.textAlign = android.graphics.Paint.Align.CENTER
+        paint.textSize = r * if (num >= 100) 0.78f else 0.95f
+        val fm = paint.fontMetrics
+        canvas.drawText(num.toString(), cx, cy - (fm.ascent + fm.descent) / 2f, paint)
+    }
+}

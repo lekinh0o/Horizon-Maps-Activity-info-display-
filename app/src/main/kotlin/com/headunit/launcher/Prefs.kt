@@ -434,6 +434,9 @@ internal object PreferenceKeys {
     const val CLUSTER_CAR_MODEL = "clustercarmodel"
     /** Alert pop-ups (speed, cameras, hazards) also on the driver's display (off by default). */
     const val CLUSTER_ALERTS = "clusteralerts"
+    /** The speed limit sign in a corner of the driver's display (on by default): the road's limit
+     *  as the main screen knows it, in all three visual styles; hidden while no limit is known. */
+    const val CLUSTER_LIMIT_SIGN = "clusterlimitsign"
     /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
      *  CLUSTER_CARD_Y is the one up/down adjustment from that edge. */
     const val CLUSTER_CARD_ANCHOR = "clustercardanchor"
@@ -470,9 +473,14 @@ internal object PreferenceKeys {
      *  stays inside the visible area. Absent until the legacy percentages have been folded in. */
     const val CLUSTER_CARD_PX = "clustercardpx"
     const val CLUSTER_CARD_PY = "clustercardpy"
-    /** The same fine nudge for the route timeline on the driver's display. */
+    /** Legacy fine nudges for the route timeline, in percent of the visible area. Folded into
+     *  CLUSTER_TIMELINE_PX/PY by the cluster the first time the timeline is placed, like the card's. */
     const val CLUSTER_TIMELINE_DX = "clustertimelinedx"
     const val CLUSTER_TIMELINE_DY = "clustertimelinedy"
+    /** Where the route timeline sits from its anchor, in pixels (0, 0 as anchored; +x right, +y
+     *  down), moved 20 px a tap by the menus' arrow buttons, clamped inside the visible area. */
+    const val CLUSTER_TIMELINE_PX = "clustertimelinepx"
+    const val CLUSTER_TIMELINE_PY = "clustertimelinepy"
     /** Legacy route-mini-map switch (on by default). Superseded by CLUSTER_ROUTE_MODE, like CLUSTER_TIMELINE. */
     const val CLUSTER_MINIMAP = "clusterminimap"
     /** Which route view the driver's display shows while navigating: "timeline" (the route bar), "minimap"

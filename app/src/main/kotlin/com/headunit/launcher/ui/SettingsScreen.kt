@@ -1954,12 +1954,21 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, old)
                 prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, pick)
             }
-            SSlider(L.t("Timeline left/right"), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50).toFloat(), -50f..50f, "%",
-                sub = L.t("Fine adjustment from its place"), steps = 99, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DX, it) }
-            // up/down runs the whole height, as the card's does: at ±50 a timeline anchored at the top
-            // stopped halfway down, around the car, and could never reach the bottom of the display
-            SSlider(L.t("Timeline up/down"), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100).toFloat(), -100f..100f, "%",
-                sub = L.t("Fine adjustment from its place; + moves down"), steps = 199, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, it) }
+            // arrows, not sliders, like the card and the mini map: each tap moves the timeline
+            // 20 px from its place (the old percent nudges are folded into these pixels by the
+            // cluster, so the timeline stays where it was)
+            SNudgeArrows(L.t("Timeline position"),
+                prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PX, 0), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0),
+                move = { dx, dy ->
+                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PX,
+                        (prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PX, 0) + dx).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PY,
+                        (prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0) + dy).coerceIn(-2000, 2000))
+                },
+                reset = {
+                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PX, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PY, 0)
+                })
             if (!hud && !arrowHud) SSlider(L.t("Timeline transparency"),
                 prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70).toFloat(),
                 0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
@@ -1989,6 +1998,8 @@ private fun DriverDisplaySection(prefs: Prefs) {
     SGroup(L.t("Alerts")) {
         SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
             L.t("Speed, camera and hazard warnings below the turn card"))
+        SToggle(prefs, L.t("Speed limit sign"), PreferenceKeys.CLUSTER_LIMIT_SIGN, true,
+            L.t("The road's speed limit in a corner of the driver's display"))
     }
 }
 // ------------------------------------------------------------------ Performance
@@ -2772,8 +2783,13 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                     })
                     .padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
                     .graphicsLayer {
-                        translationX = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50) / 100f * 1010f * nudgeK
-                        translationY = prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100) / 100f * 376f * nudgeK
+                        // pixels once folded in; before that, the legacy percents at AID scale
+                        translationX = (if (prefs.has(PreferenceKeys.CLUSTER_TIMELINE_PX))
+                            prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PX, 0).toFloat()
+                            else prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DX, 0).coerceIn(-50, 50) / 100f * 1010f) * nudgeK
+                        translationY = (if (prefs.has(PreferenceKeys.CLUSTER_TIMELINE_PY))
+                            prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0).toFloat()
+                            else prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100) / 100f * 376f) * nudgeK
                     }
                     .size((320 * k).dp, (44 * k).dp)) {
                 androidx.compose.ui.viewinterop.AndroidView(
@@ -2828,6 +2844,16 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 )
                 }
             }
+        }
+        // the example speed limit sign, bottom left as on the display, in every style
+        if (prefs.b(PreferenceKeys.CLUSTER_MAP, true) && prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) Box(
+            Modifier.align(Alignment.BottomStart).padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
+                .size((56 * k).dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Color.White)
+                .border((9 * k).dp, Color(0xFFD91B1B), androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center) {
+            Text("50", color = Color(0xFF111111), fontWeight = FontWeight.Bold,
+                fontSize = (24 * k).sp, maxLines = 1)
         }
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(L.t("Live preview"), color = Color.White, fontSize = 12.sp, maxLines = 1,
