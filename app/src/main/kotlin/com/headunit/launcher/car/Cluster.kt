@@ -130,10 +130,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // (follow() keeps them in step live). The chosen detail is the ceiling: the 3D detail switch
             // can only trim below it, never raise it, so this second map is never heavier than asked for.
             val clusterFull = prefs.clusterEffectiveDetail() == "full"
+            // Immersive HUD is flat 2.5D: no building extrusions, trees or facades while it is on
+            // (the camera tilt gives the depth); street lamps stay, their glow is part of the look
+            val hudFlat = prefs.clusterHud()
             if (clusterFull) {
-                val extras = prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
-                m.setView(false, prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
-                m.treesEnabled(prefs.b(PreferenceKeys.CLUSTER_TREES, true))
+                val extras = prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true) && !hudFlat
+                m.setView(false, prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true) && !hudFlat)
+                m.treesEnabled(prefs.b(PreferenceKeys.CLUSTER_TREES, true) && !hudFlat)
                 m.lampsEnabled(prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))
                 // the lamps (and the road reading that places them) only show from zoom 15, but this map sits around
                 // 14.7-15.8 and eases further out at speed, so they never appeared here while the main screen (zoom
@@ -156,6 +159,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // the arrival flag was missing here while the main screen showed it
             m.setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
             m.setTheme("immersive")
+            // Immersive HUD, if picked: the accent the route, arrow and card wear (day and night
+            // from the light in force, as the map's own colours do); classic otherwise
+            m.setHudStyle(if (prefs.clusterHud()) prefs.clusterHudColour() else null)
             // the effective detail (the chosen ceiling, trimmed by this display's 3D switch), set before any map loads
             m.setMapDetail(prefs.clusterEffectiveDetail())
             // colours and lettering as this display's own choices stand, read from the settings themselves:
@@ -169,7 +175,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             styleSet = ""
             // the car model / arrow is applied in follow(), as its switch changes: applied only here, turning the
             // car model off left nothing in its place until a reconnect (the arrow never came back)
-            locatorApplied = null; pitchNow = -1.0; destShown = null; turnArrowShown = null; laneMarksShown = null; laneSignShown = null; routeShiftShown = null
+            locatorApplied = null; hudSet = null; hudCardSet = null; pitchNow = -1.0; destShown = null; turnArrowShown = null; laneMarksShown = null; laneSignShown = null; routeShiftShown = null
             sunSet = null; clusterStoppedSince = 0L; clusterLastDrivingAt = 0L
             camBearing = Double.NaN; orbitBearing = Double.NaN; orbitAt = 0L; orbitReturn = false
             padNow = -1.0; sidePadNow = Double.NaN
@@ -511,8 +517,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val head = e.fix?.heading ?: -999.0
         v.night = dark == true
         val miniAlpha = sliderAlpha(PreferenceKeys.CLUSTER_MINI_ALPHA)
-        val alphaMoved = miniAlpha != v.bgAlpha
-        v.bgAlpha = miniAlpha
+        val miniAccent = if (prefs.clusterHud()) android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
+        val alphaMoved = miniAlpha != v.bgAlpha || miniAccent != v.accent
+        v.bgAlpha = miniAlpha; v.accent = miniAccent
         if (v.visibility != android.view.View.VISIBLE) { v.visibility = android.view.View.VISIBLE; placeMini() }
         // cheap: this runs once a second, and the panel only redraws when progress, heading or its
         // transparency really moved
@@ -593,17 +600,20 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val styleKey = "$source|$cols|$font|$detail|" +
             (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") + prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100)
              else if (cols == "car") prefs.s(PreferenceKeys.CAR_TINT, "#8A5AD0") + prefs.i(PreferenceKeys.CAR_TINT_STR, 40) else "") +
-            "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}"
+            "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|${prefs.clusterHud()}"
         if (styleKey != styleSet) {
             styleSet = styleKey
             m.setMapDetail(detail)
             m.setColours(if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols)
             m.setCustom(cols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""), prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
             m.setFont(font)
-            // the 3D objects, only at full detail, each as its switch stands
-            val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
-            m.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
-            m.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
+            // the 3D objects, only at full detail, each as its switch stands - except in
+            // Immersive HUD, which is flat 2.5D: no buildings, trees or facades (lamps stay).
+            // Back to classic and they return exactly as the switches stand
+            val hudFlat = prefs.clusterHud()
+            val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true) && !hudFlat
+            m.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true) && !hudFlat)
+            m.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true) && !hudFlat)
             m.lampsEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))
             if (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) {
                 m.setDetailMinZoom(13.5)
@@ -652,6 +662,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             if (sunSet != null || sunOn) try { m.setLightOpts(MapBinding.LightOpts(sunReal = sunOn)) } catch (x: Exception) { }
             sunSet = sunOn
         }
+        // Immersive HUD picked or recoloured in the menu: applied straight away, like the style
+        // above (the map recolours in place; the card, timeline and mini map read it below)
+        val hud = if (prefs.clusterHud()) prefs.clusterHudColour() else null
+        if (hud != hudSet) { hudSet = hud; try { m.setHudStyle(hud) } catch (x: Exception) { } }
         val st = e?.clusterState()
         val pos = st?.first ?: lastKnown() ?: return
         val bearing = st?.second ?: 0.0
@@ -665,13 +679,17 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // model off puts the arrow back straight away, and turning it on swaps the arrow for the car, the main
         // screen's shape and colour (the real 3D model with full detail, its picture on the flat map)
         val wantCar = prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)
-        if (wantCar != locatorApplied) {
-            locatorApplied = wantCar
+        // in Immersive HUD the arrow (or the car model's body) wears the accent colour, glow and
+        // all; the key carries it so picking the style or a colour swaps it straight away
+        val locKey = "$wantCar|${hud ?: ""}|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
+            prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6") + "|" + prefs.b(PreferenceKeys.MODEL_GLOW, true)
+        if (locKey != locatorApplied) {
+            locatorApplied = locKey
             try {
                 if (wantCar) {
                     m.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
-                    m.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" + (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
-                } else m.setLocator("arrow", prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
+                    m.setLocator("model", "car|" + (hud ?: prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) + "|" + (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
+                } else m.setLocator("arrow", hud ?: prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
             } catch (x: Exception) { }
         }
         // the arrival flag and the turn arrow on the map, mirrored from the main screen's engine: the cluster
@@ -989,12 +1007,25 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // fills keep the alphas they always had, so nothing changes on its own. Only the fills
         // fade: the writing, the arrow and the brighter edge stay solid
         val cardSlider = sliderAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA)
-        if (cardCol != turnColSet || glass != glassSet || cardSlider != cardAlphaSet) {
-            turnColSet = cardCol; glassSet = glass; cardAlphaSet = cardSlider
+        // Immersive HUD: the card is dark glass with the accent on its edge and its distance, as
+        // the reference has it, day and night (the fill stays dark so white writing reads in the
+        // sun too); the transparency slider still sets how see-through the fills are
+        val hud = if (prefs.clusterHud()) prefs.clusterHudColour() else null
+        if (cardCol != turnColSet || glass != glassSet || cardSlider != cardAlphaSet || hud != hudCardSet) {
+            turnColSet = cardCol; glassSet = glass; cardAlphaSet = cardSlider; hudCardSet = hud
             val cardA = if (cardSlider >= 0) cardSlider else if (glass) 0xA6 else 0xCC
             // the turn row a touch stronger than the trip row, as it always was (85 over 80, 72 over 65)
             val turnA = if (cardSlider >= 0) (cardA + 13).coerceAtMost(255) else if (glass) 0xB8 else 0xD9
-            turnBgView?.colors = intArrayOf(withAlpha(cardCol, turnA), withAlpha(shade(cardCol, 0.78f), turnA))
+            if (hud != null) {
+                val accent = android.graphics.Color.parseColor(hud)
+                turnBgView?.colors = intArrayOf(withAlpha(0xFF141B28.toInt(), turnA), withAlpha(0xFF0C1119.toInt(), turnA))
+                cardBgView?.setStroke((1.5f * barDens).toInt().coerceAtLeast(1), accent)
+                cardDist?.setTextColor(accent)
+            } else {
+                turnBgView?.colors = intArrayOf(withAlpha(cardCol, turnA), withAlpha(shade(cardCol, 0.78f), turnA))
+                cardBgView?.setStroke((1f * barDens).toInt().coerceAtLeast(1), 0x38FFFFFF)
+                cardDist?.setTextColor(android.graphics.Color.WHITE)
+            }
             cardBgView?.colors = intArrayOf(withAlpha(0xFF141B28.toInt(), cardA), withAlpha(0xFF0C1119.toInt(), cardA))
         }
         applyAlertAlpha()
@@ -1034,6 +1065,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         v.events = e.barEvents.map { ((it.off / len).coerceIn(0.0, 1.0).toFloat()) to it.kind }
         v.frac = (e.barProgress / len).coerceIn(0.0, 1.0).toFloat()
         v.night = dark == true
+        v.accent = if (prefs.clusterHud()) android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
         v.bgAlpha = sliderAlpha(PreferenceKeys.CLUSTER_TIMELINE_ALPHA)
         if (v.visibility != android.view.View.VISIBLE) { v.visibility = android.view.View.VISIBLE; placeTimeline() }
         v.invalidate()
@@ -1060,7 +1092,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         return pts.last().second.toDouble()
     }
-    private var locatorApplied: Boolean? = null
+    private var locatorApplied: String? = null
+    /** The Immersive HUD accent as last applied to the map (null: classic), and as last put on
+     *  the turn card, so either is only redone when the pick or the colour changes. */
+    private var hudSet: String? = null
+    private var hudCardSet: String? = null
     private var pitchNow = -1.0
     /** Light & 3D bookkeeping: the sun switch as last applied to the map, when this display last
      *  saw driving and standing still (for circling / the traffic overview), the camera bearing
@@ -1124,6 +1160,8 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
     /** The capsule fill's alpha from its transparency slider, or -1 for the day/night look it always
      *  had. Only the capsule fades; the track, car, discs and flag stay solid. */
     var bgAlpha: Int = -1
+    /** The Immersive HUD accent (0: classic blue): the free-flowing stretch and the capsule edge. */
+    var accent: Int = 0
     private var fracShown = -1f
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
@@ -1154,7 +1192,7 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
         canvas.drawRoundRect(cap, capR, capR, paint)
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = (1f * dens).coerceAtLeast(1f)
-        paint.color = 0x38FFFFFF
+        paint.color = if (accent != 0) (0xB3 shl 24) or (accent and 0x00FFFFFF) else 0x38FFFFFF
         canvas.drawRoundRect(cap, capR, capR, paint)
         paint.style = android.graphics.Paint.Style.FILL
         // a whisper of light along the capsule's top, the glass catching it
@@ -1196,13 +1234,13 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
                 val done = (b + 1f) / bins <= fracShown
                 paint.color = when {
                     done -> 0xFF646E7E.toInt()
-                    v <= 1f -> blend(0xFF2F6BF6.toInt(), 0xFFFFB020.toInt(), v)
+                    v <= 1f -> blend(if (accent != 0) accent else 0xFF2F6BF6.toInt(), 0xFFFFB020.toInt(), v)
                     else -> blend(0xFFFFB020.toInt(), 0xFFFF4D4D.toInt(), (v - 1f).coerceAtMost(1f))
                 }
                 canvas.drawRect(trackL + b * bw, y0, trackL + b * bw + bw + 0.6f, y0 + th, paint)
             }
         } else {
-            paint.color = 0xFF2F6BF6.toInt(); canvas.drawRect(trackL, y0, trackR, y0 + th, paint)
+            paint.color = if (accent != 0) accent else 0xFF2F6BF6.toInt(); canvas.drawRect(trackL, y0, trackR, y0 + th, paint)
         }
         canvas.restore()
         // event discs above the track on fine stems, ones that would sit on top of each other (or on the
@@ -1346,6 +1384,8 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
     /** The panel fill's alpha from its transparency slider, or -1 for the day/night look it always
      *  had. Only the panel fades; the route, arrow, flag and N stay solid. */
     var bgAlpha: Int = -1
+    /** The Immersive HUD accent (0: classic blue): the route, the arrow's heart and halo, the edge. */
+    var accent: Int = 0
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(canvas: android.graphics.Canvas) {
@@ -1361,7 +1401,7 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
         canvas.drawRoundRect(panel, rad, rad, paint)
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = (1f * dens).coerceAtLeast(1f)
-        paint.color = 0x38FFFFFF
+        paint.color = if (accent != 0) (0xB3 shl 24) or (accent and 0x00FFFFFF) else 0x38FFFFFF
         canvas.drawRoundRect(panel, rad, rad, paint)
         // fit the route inside, with room for the flag disc and the arrow at the edges; longitude is
         // squeezed by cos(latitude) so a route's shape is not stretched sideways away from the equator
@@ -1397,7 +1437,7 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
                 driven -> 0xFF64748B.toInt()
                 (sev.getOrElse(i) { 0 }) >= 2 -> 0xFFEF4444.toInt()
                 (sev.getOrElse(i) { 0 }) == 1 -> 0xFFF59E0B.toInt()
-                else -> 0xFF3B82F6.toInt()
+                else -> if (accent != 0) accent else 0xFF3B82F6.toInt()
             }
             canvas.drawLine(x(pts[i]), y(pts[i]), x(pts[i + 1]), y(pts[i + 1]), paint)
         }
@@ -1428,7 +1468,7 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
         val routeBearing = Math.toDegrees(kotlin.math.atan2(
             (x(pts[seg + 1]) - x(pts[seg])).toDouble(), -(y(pts[seg + 1]) - y(pts[seg])).toDouble()))
         val face = if (heading > -900.0) heading else routeBearing
-        paint.color = 0x593B82F6
+        paint.color = if (accent != 0) (0x59 shl 24) or (accent and 0x00FFFFFF) else 0x593B82F6
         canvas.drawCircle(mx, my, 11f * dens, paint)
         canvas.save()
         canvas.translate(mx, my)
@@ -1442,7 +1482,7 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
         }
         paint.color = android.graphics.Color.WHITE
         canvas.drawPath(arrow, paint)
-        paint.color = 0xFF2563EB.toInt()
+        paint.color = if (accent != 0) accent else 0xFF2563EB.toInt()
         canvas.drawCircle(0f, 0f, 2.6f * dens, paint)
         canvas.restore()
         // north, quietly in the corner, since the panel never turns

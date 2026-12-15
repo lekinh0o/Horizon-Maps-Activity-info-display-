@@ -1755,6 +1755,20 @@ private fun DriverDisplaySection(prefs: Prefs) {
     SGroup(L.t("Map"), footer = if (cluster) L.t("Map style and 3D changes apply straight away, like zoom and tilt.") else null) {
         SToggle(prefs, L.t("Show map"), PreferenceKeys.CLUSTER_MAP, true, L.t("On cars that offer it; applies when Android Auto reconnects"))
         if (cluster) {
+            // the visual style: classic as it always looked, or Immersive HUD (flat 2.5D, no
+            // buildings, the route, arrow and card in one glowing accent, day and night). A layer
+            // over the map colours below, not a replacement for them
+            SChoice(L.t("Visual style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD"),
+                prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic"),
+                L.t("Immersive HUD: flat 2.5D, no buildings, glowing route and arrow"), wrap = true) {
+                prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it)
+            }
+            if (prefs.clusterHud()) SColours(L.t("Immersive HUD colour"), listOf(
+                "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
+                "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
+                "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
+                "#F2F2F6" to L.t("White")),
+                prefs.clusterHudColour()) { prefs.put(PreferenceKeys.CLUSTER_HUD_COLOUR, it) }
             SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString(), L.t("Turn card and alerts")) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
             // this display's own style, part by part: each follows the main screen (Settings > Map style)
@@ -2523,6 +2537,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         "${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_SUN, false)}|${prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)}|" +
+        "${prefs.clusterHud()}|${prefs.clusterHudColour()}|" +
         (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") +
             prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100) else "")
     val applied = remember { arrayOf("") }
@@ -2534,9 +2549,13 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             map.setCustom(cols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""),
                 prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
             map.setFont(font)
-            val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
-            map.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
-            map.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
+            // Immersive HUD in the preview too: flat 2.5D (no buildings, trees or facades,
+            // lamps stay) and the accent on route, arrow and card, day and night as picked above
+            val hudFlat = prefs.clusterHud()
+            map.setHudStyle(if (hudFlat) prefs.clusterHudColour() else null)
+            val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true) && !hudFlat
+            map.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true) && !hudFlat)
+            map.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true) && !hudFlat)
             map.lampsEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))
             if (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) {
                 map.setDetailMinZoom(13.5)
@@ -2547,9 +2566,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             map.setLightOpts(MapBinding.LightOpts(sunReal = prefs.b(PreferenceKeys.CLUSTER_SUN, false)))
             if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
                 map.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
-                map.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
+                map.setLocator("model", "car|" + (if (hudFlat) prefs.clusterHudColour() else prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) + "|" +
                     (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
-            } else map.setLocator("arrow", prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
+            } else map.setLocator("arrow", if (hudFlat) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
             val standard = cols != "mapbox" || font.isNotEmpty() || clusterFull ||
                 prefs.clusterColoursChoice() == "follow" || prefs.clusterSourceChoice() == "follow"
             when {
@@ -2622,6 +2641,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 else if (prefs.b(PreferenceKeys.GLASS, false)) 0.65f else 0.8f
             val textK = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
                 -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f }
+            val hudAccent = if (prefs.clusterHud())
+                Color(android.graphics.Color.parseColor(prefs.clusterHudColour())) else null
             Column(
                 Modifier.align(when {
                         cax == 0f && cay == 0f -> Alignment.TopStart
@@ -2638,15 +2659,16 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                     }
                     .clip(RoundedCornerShape((14 * k).dp))
                     .background(Color(0xFF0C1119).copy(alpha = cardAlpha))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((14 * k).dp)),
+                    .border(1.dp, hudAccent ?: Color.White.copy(alpha = 0.22f), RoundedCornerShape((14 * k).dp)),
             ) {
-                Row(Modifier.background(Color(0xFF0E5F54).copy(alpha = (cardAlpha + 0.05f).coerceAtMost(1f)))
+                Row(Modifier.background((if (hudAccent != null) Color(0xFF141B28) else Color(0xFF0E5F54))
+                        .copy(alpha = (cardAlpha + 0.05f).coerceAtMost(1f)))
                     .padding(horizontal = (12 * k * cardScale).dp, vertical = (7 * k * cardScale).dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.TurnRight, null, tint = Color.White,
                         modifier = Modifier.size((26 * k * cardScale).dp))
                     Column(Modifier.padding(start = (8 * k).dp)) {
-                        Text("300 m", color = Color.White, fontWeight = FontWeight.Bold,
+                        Text("300 m", color = hudAccent ?: Color.White, fontWeight = FontWeight.Bold,
                             fontSize = (17 * k * cardScale * textK).sp, maxLines = 1)
                         Text(L.t("Example turn"), color = Color.White.copy(alpha = 0.9f),
                             fontSize = (13 * k * cardScale * textK).sp, maxLines = 1,
@@ -2683,6 +2705,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         v.levels = intArrayOf(0, 0, 1, 0, 2, 0, 0, 1, 0, 0)
                         v.events = listOf(0.45f to "camera", 0.72f to "hazard")
                         v.frac = 0.32f; v.night = night
+                        v.accent = if (prefs.clusterHud())
+                            android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
                         v.bgAlpha = if (prefs.has(PreferenceKeys.CLUSTER_TIMELINE_ALPHA))
                             (100 - prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70)) * 255 / 100 else -1
                         v.invalidate()
@@ -2714,6 +2738,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                             if (routePts.size > 1) i.toFloat() / (routePts.size - 1) else 0f }
                         v.sev = IntArray(maxOf(0, routePts.size - 1)) { if (it == 3) 1 else 0 }
                         v.frac = 0.32f; v.heading = bearing; v.night = night
+                        v.accent = if (prefs.clusterHud())
+                            android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
                         v.bgAlpha = if (prefs.has(PreferenceKeys.CLUSTER_MINI_ALPHA))
                             (100 - prefs.i(PreferenceKeys.CLUSTER_MINI_ALPHA, 24).coerceIn(0, 70)) * 255 / 100 else -1
                         v.invalidate()

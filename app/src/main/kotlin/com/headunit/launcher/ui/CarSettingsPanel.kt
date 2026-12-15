@@ -192,6 +192,18 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         item { SetSwitch("st-clu", L.t("Show map"), L.t("On cars that offer it; applies when Android Auto reconnects"), cluster) { prefs.put(PreferenceKeys.CLUSTER_MAP, it) } }
                         if (cluster) item {
+                            SetChoice("st-cluvstyle", L.t("Visual style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD"),
+                                prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic")) { prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it) }
+                        }
+                        if (cluster && prefs.clusterHud()) item {
+                            SetChoice("st-cluhudcol", L.t("Immersive HUD colour"), listOf(
+                                "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
+                                "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
+                                "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
+                                "#F2F2F6" to L.t("White")),
+                                prefs.clusterHudColour()) { prefs.put(PreferenceKeys.CLUSTER_HUD_COLOUR, it) }
+                        }
+                        if (cluster) item {
                             SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
                         }

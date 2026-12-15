@@ -515,6 +515,14 @@ internal object PreferenceKeys {
     const val CLUSTER_PITCH_SPEED = "clusterpitchspeed"
     const val CLUSTER_ORBIT = "clusterorbit"
     const val CLUSTER_TRAFFIC_VIEW = "clustertrafficview"
+    /** The driver's display's visual style: "classic" (as it always looked, the default) or "hud"
+     *  (Immersive HUD: the route, arrow and card in one glowing accent colour, day and night). A
+     *  layer over the map style above, not a replacement for it: colours, lettering, source and
+     *  detail keep coming from the CLUSTER_STYLE_* choices either way. */
+    const val CLUSTER_VISUAL_STYLE = "clustervisualstyle"
+    /** The Immersive HUD accent colour ("#RRGGBB", amber to start with): the route line and its
+     *  glow, the arrow, the turn card's edge and distance, the timeline and the mini map. */
+    const val CLUSTER_HUD_COLOUR = "clusterhudcolour"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
@@ -810,6 +818,14 @@ class Prefs(ctx: Context) {
 
     fun clusterDetailChoice(): String =
         s(PreferenceKeys.CLUSTER_STYLE_DETAIL, "").takeIf { it.isNotEmpty() } ?: "follow"
+
+    /** Immersive HUD picked for the driver's display (the classic look until it is). */
+    fun clusterHud(): Boolean = s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic") == "hud"
+
+    /** The Immersive HUD accent colour, amber until another is picked; a malformed saved value
+     *  (an edited backup) falls back to the amber rather than breaking the route's colour. */
+    fun clusterHudColour(): String =
+        s(PreferenceKeys.CLUSTER_HUD_COLOUR, "#FF9E00").takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) } ?: "#FF9E00"
 
     /** The colour set the driver's display map wears now: its own choice, or the main screen's while following. */
     fun clusterColours(): String =

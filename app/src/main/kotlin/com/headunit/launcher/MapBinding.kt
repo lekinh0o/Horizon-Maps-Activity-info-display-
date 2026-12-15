@@ -1118,9 +1118,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** The same locator picture the map uses (for the current map colours), for drawing it small elsewhere. Points up. */
     fun locatorBitmap(): Bitmap {
-        val key = theme + (if (richRoute) "-h" else "")
+        val key = theme + (if (richRoute) "-h" else "") + (hudColour?.let { "-hud$it" } ?: "")
         locatorCache?.let { if (it.first == key) return it.second }
-        val b = if (richRoute) arrowBitmapHorizon() else if (theme == "immersive") arrowBitmapImmersive() else arrowBitmap()
+        val b = hudArrowBitmap()
         locatorCache = key to b
         return b
     }
@@ -3195,13 +3195,13 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .lineWidth(routeW(if (im) 1.2f else 1.1f)).lineBlur(5.0).lineTranslate(listOf(0.0, 5.0))
             .lineTranslateAnchor(com.mapbox.maps.extension.style.layers.properties.generated.LineTranslateAnchor.VIEWPORT), labelBelow)
         // the wide blurred glow under the route is one of the most expensive things to draw; the light map leaves it out
-        val glow = ln("dl-route-glow", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (im) 1.45f else 1.3f)).lineBlur(4.0)
-            .lineOpacity(if (im) 0.62 else 0.4).visibility(vis(!lite))
+        val glow = ln("dl-route-glow", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(hudGlowW(im, dayLook))).lineBlur(hudGlowBlur(dayLook))
+            .lineOpacity(hudGlowOpacity(im, dayLook)).visibility(vis(!lite))
         addL(st, glow, labelBelow); glowLayer = glow
         // by day a light blue edge, but deep enough to show against the light map
-        addL(st, ln("dl-route-casing", "dl-route").lineColor(if (richRoute && customRouteCol() == null) routeCaseRich(dayLook) else if (dayLook) (if (ownLookMap() && hzFamily() && customRouteCol() == null) "#FFFFFF" else "#8AB6F0") else if (im) "#D4F4FF" else "#eaf2ff")
+        addL(st, ln("dl-route-casing", "dl-route").lineColor(routeCasing(im, dayLook))
             .lineWidth(routeW(if (im) 1.5f else 1.25f)).lineOpacity(if (dayLook) 1.0 else if (im) 0.95 else 0.92), labelBelow)
-        addL(st, ln("dl-route-line", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (im) 1.0f else 0.85f)), labelBelow)
+        addL(st, ln("dl-route-line", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (hudColour != null) 1.1f else if (im) 1.0f else 0.85f)), labelBelow)
         // ...and the route showing faintly through 3D buildings that stand in front of it: a see-through copy drawn above them
         if (ribbonOn && slotsOn && MapStylePolicy.supportsFullDetailFeatures(mapDetail)) addL(st, LineLayer("dl-route-xray", "dl-route").inSlot(TOP).lineEmissiveStrength(1.0)
             .lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineColor(sevColor(im, dayLook)).lineWidth(routeW(0.7f)).lineOpacity(0.28))
@@ -3234,7 +3234,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .minZoom(15.0).visibility(vis(chevOn)))
         // the part of the route you have already driven turns grey, drawn over the blue
         addL(st, ln("dl-done-casing", "dl-done").lineColor(if (im) "#B4B9CE" else "#C3C8D8").lineWidth(routeW(if (im) 1.5f else 1.25f)).lineOpacity(0.9).lineCap(LineCap.BUTT), labelBelow)
-        addL(st, ln("dl-done-line", "dl-done").lineColor(if (im) "#7E849F" else "#8C92AC").lineWidth(routeW(if (im) 1.0f else 0.85f)).lineCap(LineCap.BUTT), labelBelow)
+        // (in Immersive HUD the driven stretch keeps the accent, dimmed, instead of turning grey)
+        addL(st, ln("dl-done-line", "dl-done").lineColor(hudColour ?: if (im) "#7E849F" else "#8C92AC")
+            .lineWidth(routeW(if (im) 1.0f else 0.85f)).lineOpacity(if (hudColour != null) 0.45 else 1.0).lineCap(LineCap.BUTT), labelBelow)
         // lane ribbons: the lane you need is a solid teal ribbon that fades away into the distance, the others are quiet road-coloured strips
         val night = nightStyle
         val onCol = if (night) "#2FC9B8" else "#1FB5A8"
@@ -3436,7 +3438,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         pushTap()
         // (a style change, day to night say, drops the searched place's building highlight: put it back)
         hlStyled = false; pushHl()
-        flatArrow = if (richRoute) arrowBitmapHorizon() else if (im) arrowBitmapImmersive() else arrowBitmap()
+        flatArrow = hudArrowBitmap()
         addImg(st, "dl-arrow", flatArrow!!)
         addL(st, SymbolLayer("dl-me-arrow", "dl-me")
             .iconImage("dl-arrow").iconRotate(Expression.get("h"))
@@ -4155,7 +4157,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             return "\"rgba(${android.graphics.Color.red(c)},${android.graphics.Color.green(c)},${android.graphics.Color.blue(c)},${String.format(java.util.Locale.US, "%.3f", android.graphics.Color.alpha(c) / 255.0)})\"" }
         // (by day on TomTom's map in the Horizon colours a deeper blue, with a white edge, as in TomTom's own examples)
         // (the Horizon app theme: a deeper blue, as Mapbox's navigation demo draws it)
-        val base = rgba(customRouteCol() ?: if (richRoute) (if (day) "#2F6BF6" else "#2E8BFF")
+        val base = rgba(hudColour ?: customRouteCol() ?: if (richRoute) (if (day) "#2F6BF6" else "#2E8BFF")
             else if (day) (if (ownLookMap() && hzFamily()) "#1E6FE0" else "#2A7BE4") else if (im) "#2FC4F5" else "#4CC9FF")
         return Expression.fromRaw("[\"interpolate\",[\"linear\"],[\"to-number\",[\"get\",\"sev\"],0],0,$base,1,${rgba(if (im) "#F9AB00" else "#FFB020")},2,${rgba(if (im) "#D93025" else "#FF4D4D")}]")
     }
@@ -4166,6 +4168,99 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      * blue arrow for you, fuel / charger / car park markers as squares on a dot, flat route-time cards and warm brown buildings at night.
      */
     @Volatile private var richRoute = false
+    /**
+     * Immersive HUD on the driver's display (its own visual style, picked in that display's menu):
+     * the accent colour ("#RRGGBB") the route, its glow, the arrow and the model glow wear, or null
+     * for the classic look. Only ever set on the cluster's and the preview's map, never the main
+     * screen's, so the head unit keeps its own route colour. Day and night come from [nightStyle]
+     * as they always have: by day the glow is narrower and fainter and the casing white, so the
+     * line reads in the sun; at night the glow is wide and strong, the neon of the reference.
+     */
+    @Volatile private var hudColour: String? = null
+
+    /** Picks (or clears, with null) the Immersive HUD accent, recoloured in place, no style reload. */
+    fun setHudStyle(hex: String?) {
+        val want = hex?.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) }
+        if (want == hudColour) return
+        hudColour = want
+        locatorCache = null
+        main0.post {
+            try {
+                val st = style ?: return@post
+                val im = theme == "immersive"; val day = !nightStyle
+                for (id in listOf("dl-route-line", "dl-route-glow", "dl-route-xray"))
+                    if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", sevColor(im, day))
+                if (st.styleLayerExists("dl-route-casing"))
+                    st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(routeCasing(im, day)))
+                (layer("dl-route-glow") as? LineLayer)?.let {
+                    it.lineWidth(routeW(hudGlowW(im, day))); it.lineBlur(hudGlowBlur(day)); it.lineOpacity(hudGlowOpacity(im, day))
+                }
+                (layer("dl-route-line") as? LineLayer)?.lineWidth(routeW(if (want != null) 1.1f else if (im) 1.0f else 0.85f))
+                (layer("dl-done-line") as? LineLayer)?.let {
+                    it.lineColor(want ?: if (im) "#7E849F" else "#8C92AC"); it.lineOpacity(if (want != null) 0.45 else 1.0)
+                }
+                (layer("dl-me-glow-l") as? CircleLayer)?.circleColor(want ?: "#4C9BE6")
+                if (st.styleLayerExists("dl-me-arrow")) { flatArrow = hudArrowBitmap(); addImg(st, "dl-arrow", flatArrow!!) }
+            } catch (e: Throwable) { }
+        }
+    }
+
+    /** The route casing's colour: in Immersive HUD a plain edge (white by day, near-black at
+     *  night) so the accent line itself carries the colour, as before otherwise. */
+    private fun routeCasing(im: Boolean, day: Boolean): String =
+        if (hudColour != null) (if (day) "#FFFFFF" else "#14100A")
+        else if (richRoute && customRouteCol() == null) routeCaseRich(day)
+        else if (day) (if (ownLookMap() && hzFamily() && customRouteCol() == null) "#FFFFFF" else "#8AB6F0")
+        else if (im) "#D4F4FF" else "#eaf2ff"
+
+    private fun hudGlowW(im: Boolean, day: Boolean) =
+        if (hudColour != null) (if (day) 1.9f else 2.3f) else if (im) 1.45f else 1.3f
+    private fun hudGlowBlur(day: Boolean) = if (hudColour != null) (if (day) 6.0 else 10.0) else 4.0
+    private fun hudGlowOpacity(im: Boolean, day: Boolean) =
+        if (hudColour != null) (if (day) 0.38 else 0.6) else if (im) 0.62 else 0.4
+
+    /** The flat locator picture for the look in force: in Immersive HUD the slab arrow in the
+     *  accent colour, lit from above with a coloured glow under it (a flat picture, so no metal
+     *  sheen; the 3D arrow model and sprite wear the same colour through setLocator). */
+    private fun hudArrowBitmap(): Bitmap {
+        val hex = hudColour ?: return if (richRoute) arrowBitmapHorizon()
+            else if (theme == "immersive") arrowBitmapImmersive() else arrowBitmap()
+        val base = android.graphics.Color.parseColor(hex)
+        fun mix(f: Float, toWhite: Boolean): Int {
+            fun ch(v: Int) = (if (toWhite) v + (255 - v) * f else v * (1f - f)).toInt().coerceIn(0, 255)
+            return android.graphics.Color.rgb(ch(android.graphics.Color.red(base)),
+                ch(android.graphics.Color.green(base)), ch(android.graphics.Color.blue(base)))
+        }
+        val n = 384; val cx = 192f; val cy = 192f
+        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val ringR = 160f
+        c.drawCircle(cx, cy, ringR - 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (0x59 shl 24) or (base and 0x00FFFFFF) })
+        c.drawCircle(cx, cy, ringR - 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 7f; color = (0xB3 shl 24) or (base and 0x00FFFFFF) })
+        val top = Path().apply {
+            moveTo(cx, cy - 125f); lineTo(cx + 91f, cy + 33f); lineTo(cx, cy + 11f); lineTo(cx - 91f, cy + 33f); close()
+        }
+        val round = android.graphics.CornerPathEffect(26f)
+        val h = 34
+        // the glow the reference arrow throws on the road, in its own colour
+        c.drawPath(Path(top).apply { offset(0f, h + 26f) }, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = (0x8C shl 24) or (base and 0x00FFFFFF); pathEffect = round
+            maskFilter = android.graphics.BlurMaskFilter(30f, android.graphics.BlurMaskFilter.Blur.NORMAL) })
+        for (d in h downTo 1) {
+            val t = d / h.toFloat()
+            c.drawPath(Path(top).apply { offset(0f, d.toFloat()) },
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = mix(0.25f + 0.45f * t, false); pathEffect = round })
+        }
+        c.drawPath(top, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            pathEffect = round
+            shader = android.graphics.LinearGradient(0f, cy - 125f, 0f, cy + 33f, mix(0.55f, true), base,
+                android.graphics.Shader.TileMode.CLAMP)
+        })
+        c.drawPath(top, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 3f; color = 0xCCFFFFFF.toInt(); pathEffect = round })
+        return bmp
+    }
     private fun routeCaseRich(day: Boolean) = if (day) "#FFFFFF" else "#1C56C4"
     fun setRichRoute(on: Boolean) {
         // the map itself looks the same in both app themes (owner's choice): only the panels and buttons change, so this stays off
@@ -4183,7 +4278,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                     else if (day) (if (ownLookMap() && hzFamily() && customRouteCol() == null) "#FFFFFF" else "#8AB6F0") else if (im) "#D4F4FF" else "#eaf2ff"))
                 // your arrow, the fuel / charger / car park markers and the buildings' colour at night
                 locatorCache = null
-                if (st.styleLayerExists("dl-me-arrow")) { flatArrow = if (want) arrowBitmapHorizon() else if (im) arrowBitmapImmersive() else arrowBitmap(); addImg(st, "dl-arrow", flatArrow!!) }
+                if (st.styleLayerExists("dl-me-arrow")) { flatArrow = hudArrowBitmap(); addImg(st, "dl-arrow", flatArrow!!) }
                 if (st.styleLayerExists("dl-poi-icons")) {
                     addPoiImgs(st)
                     st.setStyleLayerProperty("dl-poi-icons", "icon-anchor", Value.valueOf(if (want) "bottom" else "center"))
@@ -5235,7 +5330,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 addS(st, GeoJsonSource.Builder("dl-me-glow").featureCollection(FeatureCollection.fromFeatures(
                     if (p != null) listOf(Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat))) else emptyList())).build())
                 addL(st, CircleLayer("dl-me-glow-l", "dl-me-glow").inSlot(TOP)
-                    .circleRadius(modelGlowRadius()).circleBlur(0.85).circleColor("#4C9BE6").circleOpacity(0.55)
+                    .circleRadius(modelGlowRadius()).circleBlur(0.85).circleColor(hudColour ?: "#4C9BE6").circleOpacity(0.55)
                     .circlePitchAlignment(CirclePitchAlignment.MAP).circleEmissiveStrength(1.0))
             }
             // the untinted part first (the blue disc under the arrow, or the car's glass, lights and tyres), then the coloured part
@@ -5990,9 +6085,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 val st = style ?: return@post
                 val im = theme == "immersive"; val day = !nightStyle
                 for (id in listOf("dl-route-line", "dl-route-glow", "dl-route-xray")) if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", sevColor(im, day))
-                if (st.styleLayerExists("dl-route-casing")) st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(
-                    if (richRoute && customRouteCol() == null) routeCaseRich(day)
-                    else if (day) (if (ownLookMap() && hzFamily() && customRouteCol() == null) "#FFFFFF" else "#8AB6F0") else if (im) "#D4F4FF" else "#eaf2ff"))
+                if (st.styleLayerExists("dl-route-casing")) st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(routeCasing(im, day)))
             } catch (e: Throwable) { }
         }
     }

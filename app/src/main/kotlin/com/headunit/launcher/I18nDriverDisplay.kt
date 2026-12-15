@@ -149,7 +149,15 @@ internal object I18nDriverDisplay {
         "Driver's display tilt with speed",
         "Circle the car on the driver's display when stopped",
         "Traffic overview on the driver's display when stopped",
-        "Your tilt when slow, flatter at speed for a longer view"
+        "Your tilt when slow, flatter at speed for a longer view",
+        "Visual style",
+        "Classic",
+        "Immersive HUD colour",
+        "Immersive HUD: flat 2.5D, no buildings, glowing route and arrow",
+        "Classic or Immersive HUD on the driver's display",
+        "The glowing accent colour on the driver's display",
+        "Amber",
+        "Cyan"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -296,7 +304,15 @@ internal object I18nDriverDisplay {
         "Inclinação do ecrã do condutor com a velocidade",
         "Rodar à volta do carro no ecrã do condutor quando parado",
         "Vista do trânsito no ecrã do condutor quando parado",
-        "A sua inclinação devagar, mais plana em velocidade para ver mais longe"
+        "A sua inclinação devagar, mais plana em velocidade para ver mais longe",
+        "Estilo visual",
+        "Clássico",
+        "Cor do Immersive HUD",
+        "Immersive HUD: 2.5D plano, sem edifícios, rota e seta luminosas",
+        "Clássico ou Immersive HUD no ecrã do condutor",
+        "A cor de destaque luminosa no ecrã do condutor",
+        "Âmbar",
+        "Ciano"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -441,7 +457,15 @@ internal object I18nDriverDisplay {
         "Inclinação da tela do motorista com a velocidade",
         "Girar em volta do carro na tela do motorista quando parado",
         "Visão do trânsito na tela do motorista quando parado",
-        "Sua inclinação devagar, mais plana em velocidade para ver mais longe"
+        "Sua inclinação devagar, mais plana em velocidade para ver mais longe",
+        "Estilo visual",
+        "Clássico",
+        "Cor do Immersive HUD",
+        "Immersive HUD: 2.5D plano, sem prédios, rota e seta luminosas",
+        "Clássico ou Immersive HUD na tela do motorista",
+        "A cor de destaque luminosa na tela do motorista",
+        "Âmbar",
+        "Ciano"
     ),
     )
 

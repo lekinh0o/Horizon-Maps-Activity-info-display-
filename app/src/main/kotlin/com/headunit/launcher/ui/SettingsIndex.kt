@@ -329,6 +329,8 @@ private val allSettingsIndex = listOf(
     SettingRef("Text and button size", "The size of everything on screen", "Sizes", 13),
     SettingRef("Your places", "Your own labelled places: rename, reorder or remove", "Your places", 10),
     SettingRef("Show map", "The map in the instrument cluster, on cars that offer it", "Driver's display", 19),
+    SettingRef("Visual style", "Classic or Immersive HUD on the driver's display", "Driver's display", 19),
+    SettingRef("Immersive HUD colour", "The glowing accent colour on the driver's display", "Driver's display", 19),
     SettingRef("Text size", "Turn card and alerts on the driver's display", "Driver's display", 19),
     SettingRef("Colours", "The driver's display's own map colours, or follow the main screen", "Driver's display", 19),
     SettingRef("Font", "The driver's display's own lettering, or follow the main screen", "Driver's display", 19),
