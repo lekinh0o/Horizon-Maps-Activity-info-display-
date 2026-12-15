@@ -403,6 +403,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var limitSignView: ClusterLimitSignView? = null
     private var limitSignNum = -1
     private var limitSignOver = false
+    private var limitSignPlacedPx = Int.MAX_VALUE
+    private var limitSignPlacedPy = Int.MAX_VALUE
     /** Arrow HUD's black, mapless picture (the big neon arrow alone), and whether it is the
      *  style showing now, so the map and its overlays are hidden and brought back on a switch. */
     private var arrowHudView: ClusterArrowHudView? = null
@@ -608,10 +610,15 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private fun lp0(v: android.view.View) = (v.layoutParams as FrameLayout.LayoutParams).leftMargin
 
     /** The speed limit sign at the bottom left of the visible area, clear of the card, the mini
-     *  map and the timeline as they come; in Arrow HUD it sits discreetly on the black there. */
+     *  map and the timeline as they come, nudged from there in pixels by the menus' arrow
+     *  buttons and clamped inside the visible area; in Arrow HUD it sits discreetly on the
+     *  black there. Shared by all three visual styles, as the sign itself is. */
     private fun placeLimitSign() {
         val v = limitSignView ?: return
-        try { placeAnchored(v, -1 to 1, 0) } catch (e: Exception) { }
+        val px = prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0).coerceIn(-2000, 2000)
+        val py = prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0).coerceIn(-2000, 2000)
+        limitSignPlacedPx = px; limitSignPlacedPy = py
+        try { placeAnchored(v, -1 to 1, 0, px = px, py = py) } catch (e: Exception) { }
     }
 
     /** The road's speed limit as the main screen knows it (its engine's speedLimit, m/s; from the
@@ -628,6 +635,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         val k = if (e?.imperial == true) 2.23694 else 3.6
         val num = (Math.round(lim * k / 5.0) * 5).toInt()
+        // moved in the menus while it is showing: place it again, without waiting for the
+        // limit itself to change (only when the nudges really moved, no layout every tick)
+        if (v.visibility == android.view.View.VISIBLE &&
+            (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0).coerceIn(-2000, 2000) != limitSignPlacedPx ||
+                prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0).coerceIn(-2000, 2000) != limitSignPlacedPy))
+            main.post { placeLimitSign() }
         val over = e?.overLimit == true
         val est = e?.limitEstimated == true
         if (num != limitSignNum || over != limitSignOver || est != v.estimated ||
@@ -1070,6 +1083,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 com.headunit.launcher.ui.roundaboutArms(turn.rbIn, turn.rbOut, turn.rbExits) else turn?.sides,
             area = visible,
             arrowSize = prefs.clusterArrowHudSize(),
+            arrowTilt = prefs.clusterArrowHudTilt(),
             arrowPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0).coerceIn(-2000, 2000),
             arrowPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0).coerceIn(-2000, 2000),
             distSize = prefs.clusterArrowDistSize(),
@@ -1380,7 +1394,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { presentation?.dismiss() } catch (e: Throwable) { }
         try { display?.release() } catch (e: Throwable) { }
         try { owner.stop() } catch (e: Throwable) { }
-        map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null; limitSignView = null; limitSignNum = -1; limitSignOver = false
+        map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null; limitSignView = null; limitSignNum = -1; limitSignOver = false; limitSignPlacedPx = Int.MAX_VALUE; limitSignPlacedPy = Int.MAX_VALUE
     }
 }
 
@@ -1414,6 +1428,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     // the arrow's and the distance block's own size (percent) and place (20 px nudges from
     // where each has always sat), picked in the menus as the turn card's are
     private var arrowSize = 100
+    private var arrowTilt = 0
     private var arrowPx = 0
     private var arrowPy = 0
     private var distSize = 100
@@ -1435,13 +1450,13 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     fun setData(maneuver: String, distText: String, roadText: String, totalText: String,
                 totalPos: String, accent: Int, night: Boolean, waiting: Boolean, textScale: Float,
                 exit: Int, clockwise: Boolean, exitAngle: Float, sides: List<Double>?, area: Rect?,
-                arrowSize: Int = 100, arrowPx: Int = 0, arrowPy: Int = 0,
+                arrowSize: Int = 100, arrowPx: Int = 0, arrowPy: Int = 0, arrowTilt: Int = 0,
                 distSize: Int = 100, distPx: Int = 0, distPy: Int = 0,
                 lanes: List<Pair<List<Pair<String, Boolean>>, Boolean>> = emptyList()) {
         val s = "$maneuver|$distText|$roadText|$totalText|$totalPos|$accent|$night|$waiting|" +
             "$textScale|$exit|$clockwise|${if (exitAngle.isNaN()) "-" else Math.round(exitAngle)}|" +
             "${sides?.joinToString(",") { Math.round(it).toString() }}|$area|" +
-            "$arrowSize|$arrowPx|$arrowPy|$distSize|$distPx|$distPy|" +
+            "$arrowSize|$arrowPx|$arrowPy|$arrowTilt|$distSize|$distPx|$distPy|" +
             lanes.joinToString(";") { (d, on) -> d.joinToString(",") { "${it.first}${if (it.second) 1 else 0}" } + (if (on) "*" else "") }
         if (s == sig) return
         sig = s
@@ -1451,6 +1466,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         this.exit = exit; this.clockwise = clockwise; this.exitAngle = exitAngle
         this.sides = sides; this.area = area
         this.arrowSize = arrowSize; this.arrowPx = arrowPx; this.arrowPy = arrowPy
+        this.arrowTilt = arrowTilt
         this.distSize = distSize; this.distPx = distPx; this.distPy = distPy
         this.lanes = lanes
         invalidate()
@@ -1564,6 +1580,26 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             neonHead(head)
         }
 
+        // the arrow laid back in perspective by the angle picked in the menus: the whole
+        // glyph (glow, bright edge, translucent body, filament, faded roads, the ring and
+        // its exit number) is drawn through one matrix mapping its square box to a
+        // trapezoid - foreshortened vertically by cos(angle) and narrowed at the far (top)
+        // end by half of sin(angle), the near (bottom) end keeping its width - as if lying
+        // on the road seen from the car. 0 degrees is the flat arrow it has always been,
+        // untouched; the distance block and trip pill below are restored out of it
+        canvas.save()
+        val tiltDeg = arrowTilt.coerceIn(0, 60)
+        if (tiltDeg > 0) {
+            val tiltRad = Math.toRadians(tiltDeg.toDouble())
+            val halfH = box / 2f * kotlin.math.cos(tiltRad).toFloat()
+            val topHalf = box / 2f * (1.0 - 0.5 * kotlin.math.sin(tiltRad)).toFloat()
+            val src = floatArrayOf(ox, oy, ox + box, oy, ox + box, oy + box, ox, oy + box)
+            val dst = floatArrayOf(
+                acx - topHalf, acy - halfH, acx + topHalf, acy - halfH,
+                acx + box / 2f, acy + halfH, acx - box / 2f, acy + halfH)
+            val mtx = android.graphics.Matrix()
+            if (mtx.setPolyToPoly(src, 0, dst, 0, 4)) canvas.concat(mtx)
+        }
         val uMan = maneuver.uppercase()
         when {
             uMan.startsWith("ARRIVE") -> {
@@ -1684,6 +1720,8 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 notched(ex, ey, ux, uy)
             }
         }
+
+        canvas.restore()
 
         // ---- the turn's distance, large, the road under it and every lane, one block ----
         // sized and placed by the driver like the arrow: a percent on top of the text size,

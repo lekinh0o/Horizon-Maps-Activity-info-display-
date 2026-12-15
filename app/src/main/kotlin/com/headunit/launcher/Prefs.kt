@@ -437,6 +437,11 @@ internal object PreferenceKeys {
     /** The speed limit sign in a corner of the driver's display (on by default): the road's limit
      *  as the main screen knows it, in all three visual styles; hidden while no limit is known. */
     const val CLUSTER_LIMIT_SIGN = "clusterlimitsign"
+    /** Where the speed limit sign sits: 20 px nudges from the bottom left of the visible
+     *  area, where it has always sat (0,0 to start with, so nothing jumps), clamped inside
+     *  the visible area. Shared by all three visual styles, as the sign itself is. */
+    const val CLUSTER_LIMIT_PX = "clusterlimitpx"
+    const val CLUSTER_LIMIT_PY = "clusterlimitpy"
     /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
      *  CLUSTER_CARD_Y is the one up/down adjustment from that edge. */
     const val CLUSTER_CARD_ANCHOR = "clustercardanchor"
@@ -565,6 +570,11 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_HUD_SIZE = "clusterarrowhudsize"
     const val CLUSTER_ARROW_HUD_PX = "clusterarrowhudpx"
     const val CLUSTER_ARROW_HUD_PY = "clusterarrowhudpy"
+    /** How far Arrow HUD's big arrow is laid back in perspective, in degrees (0 to 60):
+     *  0 is the flat front-on arrow it has always been, so nothing jumps; more foreshortens
+     *  it vertically and narrows its far end, as if lying on the road seen from the car.
+     *  Only read while Arrow HUD is on. */
+    const val CLUSTER_ARROW_HUD_TILT = "clusterarrowhudtilt"
     /** Arrow HUD's distance to the next turn and the road under it, one block: its size in
      *  percent (50 to 200, 100 to start with, on top of the text size) and its place as
      *  20 px nudges from where it has always sat, right of the arrow. Only read while
@@ -892,6 +902,8 @@ class Prefs(ctx: Context) {
      *  size they have always had until then); their places are read as the 20 px nudges
      *  themselves, as the card's are. */
     fun clusterArrowHudSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, 100).coerceIn(50, 200)
+    /** The big arrow's perspective tilt in degrees (flat until another angle is picked). */
+    fun clusterArrowHudTilt(): Int = i(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, 0).coerceIn(0, 60)
     fun clusterArrowDistSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, 100).coerceIn(50, 200)
 
     /** The Immersive HUD accent colour, amber until another is picked; a malformed saved value

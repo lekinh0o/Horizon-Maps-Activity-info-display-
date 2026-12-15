@@ -233,6 +233,12 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 })
                         }
                         if (cluster && arrowHud) item {
+                            val v = prefs.clusterArrowHudTilt()
+                            SetStepper("st-cluarrowtilt", L.t("Arrow HUD arrow tilt"), "$v°",
+                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, (v - 5).coerceAtLeast(0)) },
+                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, (v + 5).coerceAtMost(60)) })
+                        }
+                        if (cluster && arrowHud) item {
                             val v = prefs.clusterArrowDistSize()
                             SetStepper("st-cluarrowdistsize", L.t("Arrow HUD distance size"), "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, (v - 5).coerceAtLeast(50)) },
@@ -543,6 +549,20 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
                         if (cluster) item { SetSwitch("st-clulimit", L.t("Speed limit sign"), L.t("The road's speed limit in a corner of the driver's display"),
                             prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) { prefs.put(PreferenceKeys.CLUSTER_LIMIT_SIGN, it) } }
+                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) item {
+                            SetNudgeArrows("st-clulimitpos", L.t("Speed limit sign position"),
+                                prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0), prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0),
+                                move = { dx, dy ->
+                                    prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX,
+                                        (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0) + dx).coerceIn(-2000, 2000))
+                                    prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY,
+                                        (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0) + dy).coerceIn(-2000, 2000))
+                                },
+                                reset = {
+                                    prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX, 0)
+                                    prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY, 0)
+                                })
+                        }
                         // how close the map zooms in for turns and junctions (also in the phone's Settings)
                         item {
                             SetChoice("st-jz", L.t("Junction zoom"), listOf("-1" to L.t("Further"), "0" to L.t("Usual"), "1" to L.t("Closer"), "2" to L.t("Closest")),

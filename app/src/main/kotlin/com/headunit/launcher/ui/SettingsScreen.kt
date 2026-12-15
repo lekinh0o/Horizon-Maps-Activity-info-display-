@@ -1798,6 +1798,11 @@ private fun DriverDisplaySection(prefs: Prefs) {
                         prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0)
                         prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0)
                     })
+                SSlider(L.t("Arrow HUD arrow tilt"), prefs.clusterArrowHudTilt().toFloat(), 0f..60f, "°",
+                    sub = L.t("0° is flat as it always was; more lays the arrow back in perspective"),
+                    steps = 11, reset = 0f, live = true) {
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, it)
+                }
                 SSlider(L.t("Arrow HUD distance size"), prefs.clusterArrowDistSize().toFloat(), 50f..200f, "%",
                     sub = L.t("Distance to the next turn and the road, together"), steps = 29, reset = 100f, live = true) {
                     prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, it)
@@ -2036,6 +2041,18 @@ private fun DriverDisplaySection(prefs: Prefs) {
             L.t("Speed, camera and hazard warnings below the turn card"))
         SToggle(prefs, L.t("Speed limit sign"), PreferenceKeys.CLUSTER_LIMIT_SIGN, true,
             L.t("The road's speed limit in a corner of the driver's display"))
+        if (prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) SNudgeArrows(L.t("Speed limit sign position"),
+            prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0), prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0),
+            move = { dx, dy ->
+                prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX,
+                    (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0) + dx).coerceIn(-2000, 2000))
+                prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY,
+                    (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0) + dy).coerceIn(-2000, 2000))
+            },
+            reset = {
+                prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX, 0)
+                prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY, 0)
+            })
     }
 }
 // ------------------------------------------------------------------ Performance
@@ -2728,6 +2745,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             // read here, in the composition, so picking a size or tapping a 20 px arrow
             // below recomposes and the miniature moves straight away
             val arrowHudSize = prefs.clusterArrowHudSize()
+            val arrowHudTilt = prefs.clusterArrowHudTilt()
             val arrowHudPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0)
             val arrowHudPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0)
             val arrowDistSize = prefs.clusterArrowDistSize()
@@ -2749,6 +2767,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                             -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f },
                         exit = 0, clockwise = false, exitAngle = Float.NaN, sides = null, area = null,
                         arrowSize = arrowHudSize, arrowPx = arrowHudPx, arrowPy = arrowHudPy,
+                        arrowTilt = arrowHudTilt,
                         distSize = arrowDistSize, distPx = arrowDistPx, distPy = arrowDistPy,
                         // an example four-lane junction, so the lane row and how it
                         // scales to the block's width show while adjusting
@@ -2902,9 +2921,19 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 }
             }
         }
-        // the example speed limit sign, bottom left as on the display, in every style
+        // the example speed limit sign, bottom left as on the display and nudged from
+        // there by the same 20 px arrows (held inside the preview, as the display holds
+        // it inside the visible area), in every style
         if (prefs.b(PreferenceKeys.CLUSTER_MAP, true) && prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) Box(
             Modifier.align(Alignment.BottomStart).padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
+                .graphicsLayer {
+                    val signPx = 56f * k * dens
+                    translationX = (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0) * nudgeK)
+                        .coerceIn(-10f * k * dens,
+                            maxOf(-10f * k * dens, boxW - 10f * k * dens - signPx))
+                    translationY = (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0) * nudgeK)
+                        .coerceIn(-maxOf(0f, boxH - 8f * k * dens - signPx), 8f * k * dens)
+                }
                 .size((56 * k).dp).clip(androidx.compose.foundation.shape.CircleShape)
                 .background(Color.White)
                 .border((9 * k).dp, Color(0xFFD91B1B), androidx.compose.foundation.shape.CircleShape),

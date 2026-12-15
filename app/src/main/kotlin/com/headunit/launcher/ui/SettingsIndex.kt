@@ -333,6 +333,7 @@ private val allSettingsIndex = listOf(
     SettingRef("HUD colour", "The glowing accent colour on the driver's display", "Driver's display", 19),
     SettingRef("Arrow HUD arrow size", "Arrow HUD arrow size on the driver's display", "Driver's display", 19),
     SettingRef("Arrow HUD arrow position", "Move the Arrow HUD arrow with the arrows on the driver's display", "Driver's display", 19),
+    SettingRef("Arrow HUD arrow tilt", "Arrow HUD arrow tilt on the driver's display", "Driver's display", 19),
     SettingRef("Arrow HUD distance size", "Arrow HUD distance size on the driver's display", "Driver's display", 19),
     SettingRef("Arrow HUD distance position", "Move the Arrow HUD distance with the arrows on the driver's display", "Driver's display", 19),
     SettingRef("Arrow HUD trip place", "Where Arrow HUD's trip figures sit on the driver's display", "Driver's display", 19),
@@ -381,4 +382,5 @@ private val allSettingsIndex = listOf(
     SettingRef("Mini map transparency", "How see-through the route mini map background is on the driver's display", "Driver's display", 19),
     SettingRef("Show alerts", "Speed, camera and hazard warnings on the driver's display", "Driver's display", 19),
     SettingRef("Speed limit sign", "Speed limit sign on the driver's display", "Driver's display", 19),
+    SettingRef("Speed limit sign position", "Move the speed limit sign with the arrows on the driver's display", "Driver's display", 19),
 )
