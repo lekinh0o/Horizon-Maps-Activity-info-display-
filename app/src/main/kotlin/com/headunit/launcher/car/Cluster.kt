@@ -1604,7 +1604,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             paint.strokeWidth = (1.6f * u).coerceAtLeast(1f)
             paint.color = alpha(accent, 220)
             canvas.drawRoundRect(pill, ph / 2f, ph / 2f, paint)
-            paint.style = android.graphics.Style.FILL
+            paint.style = android.graphics.Paint.Style.FILL
             paint.color = android.graphics.Color.WHITE
             paint.textAlign = android.graphics.Paint.Align.CENTER
             val b = android.graphics.Rect()
