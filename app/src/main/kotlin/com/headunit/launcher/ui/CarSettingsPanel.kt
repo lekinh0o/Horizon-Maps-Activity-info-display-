@@ -177,6 +177,9 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                         }
                         val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
+                        // Immersive HUD is a profile of its own: while it is on, only its own
+                        // controls show and classic's stay hidden and untouched for its return
+                        val hud = prefs.clusterHud()
                         val clusterFull = prefs.clusterEffectiveDetail() == "full"
                         val clusterDetailOn = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
                         // the one zoom value, including the old Closer/Normal/Further choice until it is folded
@@ -195,7 +198,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetChoice("st-cluvstyle", L.t("Visual style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD"),
                                 prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic")) { prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it) }
                         }
-                        if (cluster && prefs.clusterHud()) item {
+                        if (cluster && hud) item {
                             SetChoice("st-cluhudcol", L.t("Immersive HUD colour"), listOf(
                                 "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
                                 "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
@@ -203,6 +206,27 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 "#F2F2F6" to L.t("White")),
                                 prefs.clusterHudColour()) { prefs.put(PreferenceKeys.CLUSTER_HUD_COLOUR, it) }
                         }
+                        if (cluster && hud) item {
+                            val v = (prefs.clusterHudZoomFine() / 5f).roundToInt().coerceIn(-58, 64)
+                            SetStepper("st-cluhudzoom", L.t("Immersive HUD zoom"), (if (v > 0) "+" else "") + "$v",
+                                { prefs.put(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, ((v - 1) * 5).coerceAtLeast(-290)) },
+                                { prefs.put(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, ((v + 1) * 5).coerceAtMost(320)) })
+                        }
+                        if (cluster && hud) item {
+                            val v = prefs.clusterHudPitch()
+                            SetStepper("st-cluhudpitch", L.t("Immersive HUD tilt"), "$v°",
+                                { prefs.put(PreferenceKeys.CLUSTER_HUD_PITCH, (v - 5).coerceAtLeast(0)) },
+                                { prefs.put(PreferenceKeys.CLUSTER_HUD_PITCH, (v + 5).coerceAtMost(75)) })
+                        }
+                        if (cluster && hud) item {
+                            val v = prefs.clusterHudAlpha()
+                            SetStepper("st-cluhudalpha", L.t("Immersive HUD transparency"), "$v%",
+                                { prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, (v - 5).coerceAtLeast(0)) },
+                                { prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, (v + 5).coerceAtMost(70)) })
+                        }
+                        if (cluster && hud) item { SetSwitch("st-cluhudplaces", L.t("Places in Immersive HUD"),
+                            L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"),
+                            prefs.clusterHudPlaces()) { prefs.put(PreferenceKeys.CLUSTER_HUD_PLACES, it) } }
                         if (cluster) item {
                             SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
@@ -211,7 +235,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         // Map style) until a value of its own is picked, so the two displays can differ.
                         // They replace the one Main screen colours switch, whose on/off is what they read
                         // as until first picked, so nothing jumps
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             SetChoice("st-clucols", L.t("Colours"), listOf("follow" to L.t("Follow main screen"), "mapbox" to L.t("Mapbox"),
                                 "horizon" to L.t("Horizon"), "twilight" to L.t("Twilight"), "faded" to L.t("Faded"),
                                 "grey" to L.t("Grey"), "ember" to L.t("Ember"), "mono" to L.t("Mono Night"),
@@ -220,63 +244,63 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 "car" to L.t("Match my car"), "custom" to L.t("Custom")),
                                 prefs.clusterColoursChoice()) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_COLOURS, it) }
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             SetChoice("st-clufont", L.t("Font"), listOf("follow" to L.t("Follow main screen"), "standard" to L.t("Standard")) +
                                 com.headunit.launcher.MAP_FONTS.map { it to it },
                                 prefs.clusterFontChoice()) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_FONT, it) }
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             SetChoice("st-clusrc", L.t("Map source"), listOf("follow" to L.t("Follow main screen"), "mapbox" to L.t("Mapbox"),
                                 "tomtom" to L.t("TomTom"), "osm" to L.t("OpenStreetMap")),
                                 prefs.clusterSourceChoice()) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_SOURCE, it) }
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             SetChoice("st-cludet", L.t("Map detail"), listOf("follow" to L.t("Follow main screen"), "full" to L.t("Full 3D"),
                                 "lite" to L.t("Lite"), "lightest" to L.t("Lightest")),
                                 prefs.clusterDetailChoice()) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_DETAIL, it) }
                         }
                         // only while the detail ceiling above is Full 3D: under Lite/Lightest this switch
                         // could not change anything on the map, so it is not shown at all
-                        if (cluster && prefs.clusterDetailCeiling() == "full") item { SetSwitch("st-cludetail", L.t("3D detail"), L.t("Buildings and objects with height; needs Full 3D in the map detail above"),
+                        if (cluster && !hud && prefs.clusterDetailCeiling() == "full") item { SetSwitch("st-cludetail", L.t("3D detail"), L.t("Buildings and objects with height; needs Full 3D in the map detail above"),
                             clusterDetailOn) { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") } }
-                        if (cluster && clusterFull) item { SetSwitch("st-clubld", L.t("Buildings"), "",
+                        if (cluster && !hud && clusterFull) item { SetSwitch("st-clubld", L.t("Buildings"), "",
                             prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)) { prefs.put(PreferenceKeys.CLUSTER_BUILDINGS, it) } }
                         // Mapbox Standard draws the 3D trees; TomTom/OpenStreetMap have none to switch
-                        if (cluster && clusterFull && prefs.clusterSource() == "mapbox") item { SetSwitch("st-clutree", L.t("Trees"), "",
+                        if (cluster && !hud && clusterFull && prefs.clusterSource() == "mapbox") item { SetSwitch("st-clutree", L.t("Trees"), "",
                             prefs.b(PreferenceKeys.CLUSTER_TREES, true)) { prefs.put(PreferenceKeys.CLUSTER_TREES, it) } }
-                        if (cluster && clusterFull) item { SetSwitch("st-clulamp", L.t("Street lamps"), L.t("Mostly seen at night"),
+                        if (cluster && !hud && clusterFull) item { SetSwitch("st-clulamp", L.t("Street lamps"), L.t("Mostly seen at night"),
                             prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) { prefs.put(PreferenceKeys.CLUSTER_LAMPS, it) } }
-                        if (cluster && clusterFull) item { SetSwitch("st-cluextra", L.t("Map details"), L.t("Facades and landmarks need Buildings on; also paths and street furniture"),
+                        if (cluster && !hud && clusterFull) item { SetSwitch("st-cluextra", L.t("Map details"), L.t("Facades and landmarks need Buildings on; also paths and street furniture"),
                             prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)) { prefs.put(PreferenceKeys.CLUSTER_EXTRAS, it) } }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             val v = (zoomTotal / 5f).roundToInt().coerceIn(-58, 64)
                             SetStepper("st-cluzfine", L.t("Zoom"), (if (v > 0) "+" else "") + "$v",
                                 { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, ((v - 1) * 5).coerceAtLeast(-290)); prefs.put(PreferenceKeys.CLUSTER_ZOOM, 0) },
                                 { prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, ((v + 1) * 5).coerceAtMost(320)); prefs.put(PreferenceKeys.CLUSTER_ZOOM, 0) })
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
                             SetStepper("st-cludpitch", L.t("Tilt"), "$v°", { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v - 5).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v + 5).coerceAtMost(75)) })
                         }
                         // places from OpenStreetMap as generic icons on this display's map, each kind
                         // its own switch; petrol starts off (the map draws its own petrol icons)
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Places"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(L.t("From OpenStreetMap, along the route; applies straight away."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        if (cluster) item { SetSwitch("st-clupoi", L.t("Show places"), L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"),
+                        if (cluster && !hud) item { SetSwitch("st-clupoi", L.t("Show places"), L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"),
                             prefs.b(PreferenceKeys.CLUSTER_POI, true)) { prefs.put(PreferenceKeys.CLUSTER_POI, it) } }
-                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoifuel", L.t("Fuel stations"), L.t("The map already shows its own petrol icons; this adds OpenStreetMap's"),
+                        if (cluster && !hud && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoifuel", L.t("Fuel stations"), L.t("The map already shows its own petrol icons; this adds OpenStreetMap's"),
                             prefs.b(PreferenceKeys.CLUSTER_POI_FUEL, false)) { prefs.put(PreferenceKeys.CLUSTER_POI_FUEL, it) } }
-                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoifast", L.t("Fast food"), "",
+                        if (cluster && !hud && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoifast", L.t("Fast food"), "",
                             prefs.b(PreferenceKeys.CLUSTER_POI_FASTFOOD, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_FASTFOOD, it) } }
-                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoibake", L.t("Bakeries"), "",
+                        if (cluster && !hud && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoibake", L.t("Bakeries"), "",
                             prefs.b(PreferenceKeys.CLUSTER_POI_BAKERY, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_BAKERY, it) } }
-                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoiconv", L.t("Convenience stores"), "",
+                        if (cluster && !hud && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoiconv", L.t("Convenience stores"), "",
                             prefs.b(PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_CONVENIENCE, it) } }
-                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoimall", L.t("Shopping centres"), "",
+                        if (cluster && !hud && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoimall", L.t("Shopping centres"), "",
                             prefs.b(PreferenceKeys.CLUSTER_POI_MALL, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_MALL, it) } }
                         // Light & 3D, this display's own switches, all off to start with; circling
                         // takes the traffic overview's place, as on the main screen
@@ -287,7 +311,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                         }
                         // the plain driving map has no light to move (as Trees above)
-                        if (cluster && (clusterFull || prefs.clusterSource() != "mapbox")) item { SetSwitch("st-clusun", L.t("Sun in its real place"),
+                        if (cluster && !hud && (clusterFull || prefs.clusterSource() != "mapbox")) item { SetSwitch("st-clusun", L.t("Sun in its real place"),
                             L.t("Light and shadows come from where the sun really is right now, and at night from the moon"),
                             prefs.b(PreferenceKeys.CLUSTER_SUN, false)) { prefs.put(PreferenceKeys.CLUSTER_SUN, it) } }
                         if (cluster) item { SetSwitch("st-cluflat", L.t("Flatten the map to 2D at turns"), "",
@@ -316,35 +340,35 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster) item {
                             // past this the stepper would move without the car moving (the framing clamp in
                             // Cluster.follow, which depends on the tilt), so it stops where the car stops
-                            val pitch = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
+                            val pitch = if (hud) prefs.clusterHudPitch() else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
                             val maxY = (((0.75 - (0.35 + ((pitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
                             val v = prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, maxY)
                             SetStepper("st-clucary", L.t("Car up/down"), (if (v > 0) "+" else "") + "$v",
                                 { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, (v - 1).coerceAtLeast(-10)) }, { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, (v + 1).coerceAtMost(maxY)) })
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Car and arrow size"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(L.t("Percentage of the main screen size, by map zoom"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200)
                             SetStepper("st-cluarr13", L.t("Far away · zoom 13 or less"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, (v + 5).coerceAtMost(200)) })
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200)
                             SetStepper("st-cluarr14", L.t("Far · zoom 14"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, (v + 5).coerceAtMost(200)) })
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200)
                             SetStepper("st-cluarr15", L.t("Medium · zoom 15"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, (v + 5).coerceAtMost(200)) })
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200)
                             SetStepper("st-cluarr16", L.t("Close · zoom 16"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, (v + 5).coerceAtMost(200)) })
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200)
                             SetStepper("st-cluarr17", L.t("Very close · zoom 17 or more"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, (v + 5).coerceAtMost(200)) })
                         }
@@ -368,7 +392,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             val v = prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150)
                             SetStepper("st-clucardsz", L.t("Card size"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v - 5).coerceAtLeast(50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v + 5).coerceAtMost(150)) })
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             val v = prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, if (prefs.b(PreferenceKeys.GLASS, false)) 35 else 20).coerceIn(0, 70)
                             SetStepper("st-clucardalpha", L.t("Card transparency"), "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_CARD_ALPHA, (v - 5).coerceAtLeast(0)) },
@@ -390,7 +414,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     prefs.put(PreferenceKeys.CLUSTER_CARD_PY, 0)
                                 })
                         }
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Route"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(L.t("Place and adjustments apply straight away."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -398,7 +422,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         // one choice instead of a switch each: the timeline, the mini map, both or neither.
                         // Until it is picked it reads as whatever the two old switches said
-                        if (cluster) item {
+                        if (cluster && !hud) item {
                             SetChoice("st-cluroute", L.t("Route view"), listOf("timeline" to L.t("Route timeline"), "minimap" to L.t("Route mini map"),
                                 "both" to L.t("Both"), "none" to L.t("Neither")),
                                 prefs.clusterRouteMode()) { prefs.setClusterRouteMode(it) }

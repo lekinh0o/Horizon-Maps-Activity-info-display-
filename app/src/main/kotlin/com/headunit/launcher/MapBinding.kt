@@ -431,7 +431,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val wasLightest = mapDetail == "lightest"
         mapDetail = v
         lite = v != "full"
-        try { glowLayer?.visibility(vis(!lite)) } catch (e: Exception) { }
+        // the route's glow is the Immersive HUD's whole point, so it stays on its lite map too
+        try { glowLayer?.visibility(vis(!lite || hudColour != null)) } catch (e: Exception) { }
         // to or from the classic map: a different style; between full and lite: just Standard's settings
         if (wasLightest || v == "lightest") { if (isMapboxStyle(wantedStyle)) setStyleUrl(baseStyle()) else if (ownLookMap() && style != null) reinstall() }
         else {
@@ -3196,12 +3197,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .lineTranslateAnchor(com.mapbox.maps.extension.style.layers.properties.generated.LineTranslateAnchor.VIEWPORT), labelBelow)
         // the wide blurred glow under the route is one of the most expensive things to draw; the light map leaves it out
         val glow = ln("dl-route-glow", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(hudGlowW(im, dayLook))).lineBlur(hudGlowBlur(dayLook))
-            .lineOpacity(hudGlowOpacity(im, dayLook)).visibility(vis(!lite))
+            .lineOpacity(hudGlowOpacity(im, dayLook)).visibility(vis(!lite || hudColour != null))
         addL(st, glow, labelBelow); glowLayer = glow
         // by day a light blue edge, but deep enough to show against the light map
         addL(st, ln("dl-route-casing", "dl-route").lineColor(routeCasing(im, dayLook))
-            .lineWidth(routeW(if (im) 1.5f else 1.25f)).lineOpacity(if (dayLook) 1.0 else if (im) 0.95 else 0.92), labelBelow)
-        addL(st, ln("dl-route-line", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (hudColour != null) 1.1f else if (im) 1.0f else 0.85f)), labelBelow)
+            .lineWidth(routeW(if (hudColour != null) 1.75f else if (im) 1.5f else 1.25f)).lineOpacity(if (dayLook) 1.0 else if (im) 0.95 else 0.92), labelBelow)
+        addL(st, ln("dl-route-line", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (hudColour != null) 1.4f else if (im) 1.0f else 0.85f)), labelBelow)
         // ...and the route showing faintly through 3D buildings that stand in front of it: a see-through copy drawn above them
         if (ribbonOn && slotsOn && MapStylePolicy.supportsFullDetailFeatures(mapDetail)) addL(st, LineLayer("dl-route-xray", "dl-route").inSlot(TOP).lineEmissiveStrength(1.0)
             .lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineColor(sevColor(im, dayLook)).lineWidth(routeW(0.7f)).lineOpacity(0.28))
@@ -3266,8 +3267,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         }
         // Keep the entire turn arrow above the route x-ray (in Standard's top slot) and lane overlays; classic uses insertion order.
         if (dayLook) addL(st, ln("dl-turn-soft", "dl-turn", TOP).lineColor("#16467A").lineWidth(routeW(1.62f)).lineBlur(routeW(0.3f)).lineOpacity(0.35).minZoom(13.0))
-        addL(st, ln("dl-turn-case", "dl-turn", TOP).lineColor("#16467A").lineWidth(routeW(1.28f)).minZoom(13.0))
-        addL(st, ln("dl-turn-line", "dl-turn", TOP).lineColor("#FFFFFF").lineWidth(routeW(1.08f)).minZoom(13.0))
+        // in Immersive HUD the turn arrow wears the accent with a slim white core: the full white
+        // slab it is in classic covered the glowing route ahead of the car like a white stretch
+        addL(st, ln("dl-turn-case", "dl-turn", TOP).lineColor(hudColour ?: "#16467A")
+            .lineWidth(routeW(if (hudColour != null) 1.5f else 1.28f)).minZoom(13.0))
+        addL(st, ln("dl-turn-line", "dl-turn", TOP).lineColor("#FFFFFF")
+            .lineWidth(routeW(if (hudColour != null) 0.55f else 1.08f)).minZoom(13.0))
         addImg(st, "dl-turn-head-img", turnHeadBitmap(dayLook))
         addL(st, SymbolLayer("dl-turn-head", "dl-turn-head").inSlot(TOP)
             .iconImage("dl-turn-head-img").iconRotate(Expression.get("b"))
@@ -4194,8 +4199,14 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                     st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(routeCasing(im, day)))
                 (layer("dl-route-glow") as? LineLayer)?.let {
                     it.lineWidth(routeW(hudGlowW(im, day))); it.lineBlur(hudGlowBlur(day)); it.lineOpacity(hudGlowOpacity(im, day))
+                    it.visibility(vis(!lite || want != null))
                 }
-                (layer("dl-route-line") as? LineLayer)?.lineWidth(routeW(if (want != null) 1.1f else if (im) 1.0f else 0.85f))
+                (layer("dl-route-casing") as? LineLayer)?.lineWidth(routeW(if (want != null) 1.75f else if (im) 1.5f else 1.25f))
+                (layer("dl-route-line") as? LineLayer)?.lineWidth(routeW(if (want != null) 1.4f else if (im) 1.0f else 0.85f))
+                (layer("dl-turn-case") as? LineLayer)?.let {
+                    it.lineColor(want ?: "#16467A"); it.lineWidth(routeW(if (want != null) 1.5f else 1.28f))
+                }
+                (layer("dl-turn-line") as? LineLayer)?.lineWidth(routeW(if (want != null) 0.55f else 1.08f))
                 (layer("dl-done-line") as? LineLayer)?.let {
                     it.lineColor(want ?: if (im) "#7E849F" else "#8C92AC"); it.lineOpacity(if (want != null) 0.45 else 1.0)
                 }
@@ -4214,10 +4225,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         else if (im) "#D4F4FF" else "#eaf2ff"
 
     private fun hudGlowW(im: Boolean, day: Boolean) =
-        if (hudColour != null) (if (day) 1.9f else 2.3f) else if (im) 1.45f else 1.3f
-    private fun hudGlowBlur(day: Boolean) = if (hudColour != null) (if (day) 6.0 else 10.0) else 4.0
+        if (hudColour != null) (if (day) 2.2f else 2.8f) else if (im) 1.45f else 1.3f
+    private fun hudGlowBlur(day: Boolean) = if (hudColour != null) (if (day) 8.0 else 12.0) else 4.0
     private fun hudGlowOpacity(im: Boolean, day: Boolean) =
-        if (hudColour != null) (if (day) 0.38 else 0.6) else if (im) 0.62 else 0.4
+        if (hudColour != null) (if (day) 0.45 else 0.65) else if (im) 0.62 else 0.4
 
     /** The flat locator picture for the look in force: in Immersive HUD the slab arrow in the
      *  accent colour, lit from above with a coloured glow under it (a flat picture, so no metal
@@ -4234,12 +4245,14 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val n = 384; val cx = 192f; val cy = 192f
         val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val ringR = 160f
-        c.drawCircle(cx, cy, ringR - 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (0x59 shl 24) or (base and 0x00FFFFFF) })
+        // a modest arrow on a faint accent halo, in proportion to the road: at the HUD's close
+        // zoom the old full-size slab (and its strong ring) covered the route it sits on
+        val ringR = 118f
+        c.drawCircle(cx, cy, ringR - 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (0x33 shl 24) or (base and 0x00FFFFFF) })
         c.drawCircle(cx, cy, ringR - 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 7f; color = (0xB3 shl 24) or (base and 0x00FFFFFF) })
+            style = Paint.Style.STROKE; strokeWidth = 5f; color = (0x80 shl 24) or (base and 0x00FFFFFF) })
         val top = Path().apply {
-            moveTo(cx, cy - 125f); lineTo(cx + 91f, cy + 33f); lineTo(cx, cy + 11f); lineTo(cx - 91f, cy + 33f); close()
+            moveTo(cx, cy - 92f); lineTo(cx + 68f, cy + 26f); lineTo(cx, cy + 8f); lineTo(cx - 68f, cy + 26f); close()
         }
         val round = android.graphics.CornerPathEffect(26f)
         val h = 34
@@ -4254,7 +4267,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         }
         c.drawPath(top, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             pathEffect = round
-            shader = android.graphics.LinearGradient(0f, cy - 125f, 0f, cy + 33f, mix(0.55f, true), base,
+            shader = android.graphics.LinearGradient(0f, cy - 92f, 0f, cy + 26f, mix(0.55f, true), base,
                 android.graphics.Shader.TileMode.CLAMP)
         })
         c.drawPath(top, Paint(Paint.ANTI_ALIAS_FLAG).apply {

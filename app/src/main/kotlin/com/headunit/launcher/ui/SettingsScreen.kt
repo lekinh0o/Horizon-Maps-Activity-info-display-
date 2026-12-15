@@ -1745,6 +1745,10 @@ private fun SNudgeArrows(title: String, x: Int, y: Int, move: (Int, Int) -> Unit
 @Composable
 private fun DriverDisplaySection(prefs: Prefs) {
     val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
+    // Immersive HUD is a profile of its own: while it is on, only its own controls show here
+    // (colour, zoom, tilt, transparency, places) and classic's are hidden, untouched, for when
+    // classic comes back - nothing has to be unset to make the HUD look right
+    val hud = prefs.clusterHud()
     val clusterFull = prefs.clusterEffectiveDetail() == "full"
     val clusterDetailOn = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
     // The one zoom value, including the old Closer/Normal/Further choice until it is folded in (each old
@@ -1760,22 +1764,38 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // over the map colours below, not a replacement for them
             SChoice(L.t("Visual style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD"),
                 prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic"),
-                L.t("Immersive HUD: flat 2.5D, no buildings, glowing route and arrow"), wrap = true) {
+                L.t("Immersive HUD has its own map, zoom and tilt; Classic keeps yours"), wrap = true) {
                 prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it)
             }
-            if (prefs.clusterHud()) SColours(L.t("Immersive HUD colour"), listOf(
-                "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
-                "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
-                "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
-                "#F2F2F6" to L.t("White")),
-                prefs.clusterHudColour()) { prefs.put(PreferenceKeys.CLUSTER_HUD_COLOUR, it) }
+            if (hud) {
+                SColours(L.t("Immersive HUD colour"), listOf(
+                    "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
+                    "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
+                    "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
+                    "#F2F2F6" to L.t("White")),
+                    prefs.clusterHudColour()) { prefs.put(PreferenceKeys.CLUSTER_HUD_COLOUR, it) }
+                SSlider(L.t("Immersive HUD zoom"), (prefs.clusterHudZoomFine() / 5f).roundToInt().toFloat(), -58f..64f, "",
+                    sub = L.t("0 is the usual distance; + is closer and − is further away"), steps = 121, reset = 28f) {
+                    prefs.put(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, (it * 5).coerceIn(-290, 320))
+                }
+                SSlider(L.t("Immersive HUD tilt"), prefs.clusterHudPitch().toFloat(), 0f..75f, "°",
+                    sub = L.t("0° is flat, 40° is the usual view and 75° is the most tilted"), steps = 14, reset = 68f) {
+                    prefs.put(PreferenceKeys.CLUSTER_HUD_PITCH, it)
+                }
+                SSlider(L.t("Immersive HUD transparency"), prefs.clusterHudAlpha().toFloat(), 0f..70f, "%",
+                    sub = L.t("How see-through its background is; the writing stays solid"), steps = 13, reset = 35f) {
+                    prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, it)
+                }
+                SToggle(prefs, L.t("Places in Immersive HUD"), PreferenceKeys.CLUSTER_HUD_PLACES, false,
+                    L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"))
+            }
             SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString(), L.t("Turn card and alerts")) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
             // this display's own style, part by part: each follows the main screen (Settings > Map style)
             // until a value of its own is picked, so the two displays can differ - lite here under a full
             // 3D main screen, Twilight here under Horizon there. They replace the one Main screen colours
             // switch, whose on/off is what they read as until first picked, so nothing jumps
-            SChoice(L.t("Colours"), listOf("follow" to L.t("Follow main screen"), "mapbox" to L.t("Mapbox"),
+            if (!hud) SChoice(L.t("Colours"), listOf("follow" to L.t("Follow main screen"), "mapbox" to L.t("Mapbox"),
                 "horizon" to L.t("Horizon"), "twilight" to L.t("Twilight"), "faded" to L.t("Faded"),
                 "grey" to L.t("Grey"), "ember" to L.t("Ember"), "mono" to L.t("Mono Night"),
                 "forest" to L.t("Forest"), "arctic" to L.t("Arctic"), "contrast" to L.t("High Contrast"),
@@ -1783,13 +1803,13 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 "car" to L.t("Match my car"), "custom" to L.t("Custom")),
                 prefs.clusterColoursChoice(), L.t("Each follows the main screen until you pick its own"),
                 wrap = true) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_COLOURS, it) }
-            SChoice(L.t("Font"), listOf("follow" to L.t("Follow main screen"), "standard" to L.t("Standard")) +
+            if (!hud) SChoice(L.t("Font"), listOf("follow" to L.t("Follow main screen"), "standard" to L.t("Standard")) +
                 com.headunit.launcher.MAP_FONTS.map { it to it },
                 prefs.clusterFontChoice(), wrap = true) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_FONT, it) }
-            SChoice(L.t("Map source"), listOf("follow" to L.t("Follow main screen"), "mapbox" to L.t("Mapbox"),
+            if (!hud) SChoice(L.t("Map source"), listOf("follow" to L.t("Follow main screen"), "mapbox" to L.t("Mapbox"),
                 "tomtom" to L.t("TomTom"), "osm" to L.t("OpenStreetMap")),
                 prefs.clusterSourceChoice(), wrap = true) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_SOURCE, it) }
-            SChoice(L.t("Map detail"), listOf("follow" to L.t("Follow main screen"), "full" to L.t("Full 3D"),
+            if (!hud) SChoice(L.t("Map detail"), listOf("follow" to L.t("Follow main screen"), "full" to L.t("Full 3D"),
                 "lite" to L.t("Lite"), "lightest" to L.t("Lightest")),
                 prefs.clusterDetailChoice(), wrap = true) { prefs.setClusterStyle(PreferenceKeys.CLUSTER_STYLE_DETAIL, it) }
             // (stored as "full"/"lite", not a boolean, so a switch of its own rather than SToggle; it trims
@@ -1797,12 +1817,12 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // only while the detail ceiling above is Full 3D: under Lite/Lightest (chosen here or followed
             // from a lighter main screen) this switch could not change anything on the map, so it is not
             // shown at all - picking Full 3D above brings it back, already on
-            if (prefs.clusterDetailCeiling() == "full") SItem(L.t("3D detail"),
+            if (!hud && prefs.clusterDetailCeiling() == "full") SItem(L.t("3D detail"),
                 L.t("Buildings and objects with height; needs Full 3D in the map detail above"),
                 onClick = { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (clusterDetailOn) "lite" else "full") }) {
                 Switch(clusterDetailOn, { prefs.put(PreferenceKeys.CLUSTER_DETAIL, if (it) "full" else "lite") })
             }
-            if (clusterFull) {
+            if (!hud && clusterFull) {
                 SToggle(prefs, L.t("Buildings"), PreferenceKeys.CLUSTER_BUILDINGS, true)
                 // Mapbox Standard draws the 3D trees; the TomTom and OpenStreetMap maps have none to
                 // switch, so the toggle is only offered while this display's source is Mapbox's
@@ -1811,19 +1831,19 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 SToggle(prefs, L.t("Map details"), PreferenceKeys.CLUSTER_EXTRAS, true,
                     L.t("Facades and landmarks need Buildings on; also paths and street furniture"))
             }
-            SSlider(L.t("Zoom"), (zoomTotal / 5f).roundToInt().toFloat(), -58f..64f, "",
+            if (!hud) SSlider(L.t("Zoom"), (zoomTotal / 5f).roundToInt().toFloat(), -58f..64f, "",
                 sub = L.t("0 is the usual distance; + is closer and − is further away"), steps = 121, reset = 0f) {
                 prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, (it * 5).coerceIn(-290, 320))
                 prefs.put(PreferenceKeys.CLUSTER_ZOOM, 0)
             }
-            SSlider(L.t("Tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
+            if (!hud) SSlider(L.t("Tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
                 sub = L.t("0° is flat, 40° is the usual view and 75° is the most tilted"), steps = 14, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
         }
     }
     if (!cluster) return
     // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
     // petrol starts off because the map already draws its own petrol-station icons there
-    SGroup(L.t("Places"), footer = L.t("From OpenStreetMap, along the route; applies straight away.")) {
+    if (!hud) SGroup(L.t("Places"), footer = L.t("From OpenStreetMap, along the route; applies straight away.")) {
         SToggle(prefs, L.t("Show places"), PreferenceKeys.CLUSTER_POI, true,
             L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"))
         if (prefs.b(PreferenceKeys.CLUSTER_POI, true)) {
@@ -1841,7 +1861,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
     SGroup(L.t("Light & 3D"), footer = L.t("Applies straight away on the driver's display.")) {
         // the plain driving map has no light to move: only offered while the Standard map (full
         // detail) or the TomTom/OpenStreetMap maps' own soft light is showing, as Trees above
-        if (clusterFull || prefs.clusterSource() != "mapbox")
+        if (!hud && (clusterFull || prefs.clusterSource() != "mapbox"))
             SToggle(prefs, L.t("Sun in its real place"), PreferenceKeys.CLUSTER_SUN, false,
                 L.t("Light and shadows come from where the sun really is right now, and at night from the moon"))
         SToggle(prefs, L.t("Flatten the map to 2D at turns"), PreferenceKeys.CLUSTER_FLAT_TURN, false)
@@ -1855,7 +1875,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
     }
     // the lowest the car can sit depends on the tilt (the framing clamp in Cluster.follow): past this the
     // slider would move without the car moving, so the range stops where the car stops
-    val carPitch = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
+    val carPitch = if (hud) prefs.clusterHudPitch() else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
     val carMaxY = (((0.75 - (0.35 + ((carPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
     SGroup(L.t("Car and arrow"), footer = L.t("Position and size apply straight away.")) {
         SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
@@ -1864,12 +1884,12 @@ private fun DriverDisplaySection(prefs: Prefs) {
             sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
         SSlider(L.t("Car up/down"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY).toFloat(), -10f..carMaxY.toFloat(), "",
             sub = L.t("− moves up; + moves down"), steps = carMaxY + 9, reset = -2f) { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, it) }
-        SItem(L.t("Car and arrow size"), L.t("Percentage of the main screen size, by map zoom"))
-        SSlider(L.t("Far away · zoom 13 or less"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 55f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
-        SSlider(L.t("Far · zoom 14"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 70f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
-        SSlider(L.t("Medium · zoom 15"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 85f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
-        SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
-        SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
+        if (!hud) SItem(L.t("Car and arrow size"), L.t("Percentage of the main screen size, by map zoom"))
+        if (!hud) SSlider(L.t("Far away · zoom 13 or less"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 55f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
+        if (!hud) SSlider(L.t("Far · zoom 14"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 70f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
+        if (!hud) SSlider(L.t("Medium · zoom 15"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 85f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
+        if (!hud) SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
+        if (!hud) SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
     }
     SGroup(L.t("Turn card"), footer = L.t("Place, size and adjustments apply straight away.")) {
         // one item per place: picking the timeline's place swaps the two
@@ -1886,7 +1906,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
         // are folded into these pixels by the cluster, so the card stays where it was)
         // transparency of the card's glass only (the writing stays solid); starts at the look
         // Glass panels gives it today, and once moved the slider wins over that setting
-        SSlider(L.t("Card transparency"),
+        if (!hud) SSlider(L.t("Card transparency"),
             prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, if (prefs.b(PreferenceKeys.GLASS, false)) 35 else 20).coerceIn(0, 70).toFloat(),
             0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
             steps = 13, reset = if (prefs.b(PreferenceKeys.GLASS, false)) 35f else 20f) {
@@ -1925,7 +1945,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // stopped halfway down, around the car, and could never reach the bottom of the display
             SSlider(L.t("Timeline up/down"), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100).toFloat(), -100f..100f, "%",
                 sub = L.t("Fine adjustment from its place; + moves down"), steps = 199, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_DY, it) }
-            SSlider(L.t("Timeline transparency"),
+            if (!hud) SSlider(L.t("Timeline transparency"),
                 prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70).toFloat(),
                 0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
                 steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, it) }
@@ -1933,7 +1953,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
         if (prefs.clusterShowsMiniMap()) {
             SChoice(L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                 prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr"), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
-            SSlider(L.t("Mini map transparency"),
+            if (!hud) SSlider(L.t("Mini map transparency"),
                 prefs.i(PreferenceKeys.CLUSTER_MINI_ALPHA, 24).coerceIn(0, 70).toFloat(),
                 0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
                 steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_MINI_ALPHA, it) }
@@ -2520,14 +2540,17 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         }
     }
     // this display's style, read from the settings as the cluster reads it, applied on change only
-    val detail = prefs.clusterEffectiveDetail()
+    // the active profile, as the cluster reads it: Immersive HUD's own lite high-contrast map,
+    // or classic's choices - switching the style above swaps the whole profile here too
+    val hud = prefs.clusterHud()
+    val detail = if (hud) "lite" else prefs.clusterEffectiveDetail()
     val clusterFull = detail == "full"
-    val cols = prefs.clusterColours()
-    val font = prefs.clusterFont()
+    val cols = if (hud) "contrast" else prefs.clusterColours()
+    val font = if (hud) "" else prefs.clusterFont()
     val noMapbox = com.headunit.launcher.Plus.free ||
         !MapboxRest.looksValid(MapboxRest.clean(prefs.s(PreferenceKeys.MAPBOX_TOKEN, "")))
     val ttKey = prefs.s(PreferenceKeys.API_KEY, "").ifBlank { BuildConfig.TOMTOM_API_KEY }.trim()
-    val source = if (noMapbox) "osm" else prefs.clusterSource().let {
+    val source = if (noMapbox) "osm" else if (hud) "mapbox" else prefs.clusterSource().let {
         if (it == "tomtom" && (ttKey.isEmpty() || ttKey.startsWith("YOUR_"))) "mapbox" else it }
     val night = when (mode) {
         "day" -> false; "night" -> true
@@ -2551,25 +2574,25 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             map.setFont(font)
             // Immersive HUD in the preview too: flat 2.5D (no buildings, trees or facades,
             // lamps stay) and the accent on route, arrow and card, day and night as picked above
-            val hudFlat = prefs.clusterHud()
+            val hudFlat = hud
             map.setHudStyle(if (hudFlat) prefs.clusterHudColour() else null)
-            val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true) && !hudFlat
-            map.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true) && !hudFlat)
-            map.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true) && !hudFlat)
-            map.lampsEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))
-            if (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) {
+            val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
+            map.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
+            map.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
+            map.lampsEnabled(hudFlat || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)))
+            if (hudFlat || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))) {
                 map.setDetailMinZoom(13.5)
                 map.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
             }
             // terrain off, as on the real display: it occludes the location-indicator car model
             map.setExtras(extras, extras, extras, false, false, extras, extras)
-            map.setLightOpts(MapBinding.LightOpts(sunReal = prefs.b(PreferenceKeys.CLUSTER_SUN, false)))
+            map.setLightOpts(MapBinding.LightOpts(sunReal = !hudFlat && prefs.b(PreferenceKeys.CLUSTER_SUN, false)))
             if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
                 map.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
                 map.setLocator("model", "car|" + (if (hudFlat) prefs.clusterHudColour() else prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) + "|" +
                     (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
             } else map.setLocator("arrow", if (hudFlat) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
-            val standard = cols != "mapbox" || font.isNotEmpty() || clusterFull ||
+            val standard = hudFlat || cols != "mapbox" || font.isNotEmpty() || clusterFull ||
                 prefs.clusterColoursChoice() == "follow" || prefs.clusterSourceChoice() == "follow"
             when {
                 source == "osm" -> { map.nightStyle = night; map.recolourBase = cols != "mapbox"
@@ -2587,9 +2610,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
     }
     // camera at this display's zoom and tilt, the car where its X/Y place puts it (the same framing
     // sums as the cluster: 15.1 with a route, the tilt's progressive pad, Y=-2 today's place)
-    val userZoom = prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320) / 100.0
+    val userZoom = (if (hud) prefs.clusterHudZoomFine()
+        else prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)) / 100.0
     val zoom = (15.1 + userZoom).coerceAtMost(18.7)
-    val pitch = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toDouble()
+    val pitch = (if (hud) prefs.clusterHudPitch()
+        else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)).toDouble()
     val basePad = 0.35 + ((pitch - 40.0) / 35.0).coerceIn(0.0, 1.0) * 0.2
     val pad = (basePad + (prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10) + 2) * 0.04).coerceIn(0.05, 0.75)
     val sidePad = (prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20) * 0.02).coerceIn(-0.4, 0.4)
@@ -2606,7 +2631,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 zoom <= 16.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100)
                 else -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115)
             }.coerceIn(30, 200)
-            map.setArrowScale(1.2f * prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f * band / 100f)
+            map.setArrowScale(if (hud) 0.85f
+                else 1.2f * prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f * band / 100f)
         } catch (e: Throwable) { }
     }
     // overlays in the cluster window's own units (about 1010x376 visible), shrunk by one factor to
@@ -2636,7 +2662,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             // the example turn card, at its place, size and transparency (the arrows below move it here)
             val (cax, cay) = anchorXY(prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"))
             val cardScale = prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150) / 100f
-            val cardAlpha = if (prefs.has(PreferenceKeys.CLUSTER_CARD_ALPHA))
+            val cardAlpha = if (hud) (100 - prefs.clusterHudAlpha()) / 100f
+                else if (prefs.has(PreferenceKeys.CLUSTER_CARD_ALPHA))
                 (100 - prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, 20).coerceIn(0, 70)) / 100f
                 else if (prefs.b(PreferenceKeys.GLASS, false)) 0.65f else 0.8f
             val textK = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
@@ -2707,7 +2734,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         v.frac = 0.32f; v.night = night
                         v.accent = if (prefs.clusterHud())
                             android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
-                        v.bgAlpha = if (prefs.has(PreferenceKeys.CLUSTER_TIMELINE_ALPHA))
+                        v.bgAlpha = if (hud) (100 - prefs.clusterHudAlpha()) * 255 / 100
+                            else if (prefs.has(PreferenceKeys.CLUSTER_TIMELINE_ALPHA))
                             (100 - prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70)) * 255 / 100 else -1
                         v.invalidate()
                     },
@@ -2740,7 +2768,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         v.frac = 0.32f; v.heading = bearing; v.night = night
                         v.accent = if (prefs.clusterHud())
                             android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
-                        v.bgAlpha = if (prefs.has(PreferenceKeys.CLUSTER_MINI_ALPHA))
+                        v.bgAlpha = if (hud) (100 - prefs.clusterHudAlpha()) * 255 / 100
+                            else if (prefs.has(PreferenceKeys.CLUSTER_MINI_ALPHA))
                             (100 - prefs.i(PreferenceKeys.CLUSTER_MINI_ALPHA, 24).coerceIn(0, 70)) * 255 / 100 else -1
                         v.invalidate()
                     },

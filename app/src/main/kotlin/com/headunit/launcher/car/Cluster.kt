@@ -129,14 +129,25 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // and detail, each following Settings > Map style until a value of its own is picked there
             // (follow() keeps them in step live). The chosen detail is the ceiling: the 3D detail switch
             // can only trim below it, never raise it, so this second map is never heavier than asked for.
-            val clusterFull = prefs.clusterEffectiveDetail() == "full"
-            // Immersive HUD is flat 2.5D: no building extrusions, trees or facades while it is on
-            // (the camera tilt gives the depth); street lamps stay, their glow is part of the look
+            // Immersive HUD is a profile of its own (see PreferenceKeys.CLUSTER_VISUAL_STYLE): its
+            // own flat lite map, high-contrast colours and standard lettering, whatever classic is
+            // set to, so making the HUD look right never means unsetting classic. follow() keeps
+            // the same profile in step live, and back to classic every classic choice returns.
             val hudFlat = prefs.clusterHud()
-            if (clusterFull) {
-                val extras = prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true) && !hudFlat
-                m.setView(false, prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true) && !hudFlat)
-                m.treesEnabled(prefs.b(PreferenceKeys.CLUSTER_TREES, true) && !hudFlat)
+            val clusterFull = !hudFlat && prefs.clusterEffectiveDetail() == "full"
+            if (hudFlat) {
+                // flat 2.5D: no buildings, trees or facades (the camera tilt gives the depth);
+                // street lamps stay, their glow is part of the look
+                m.setView(false, false)
+                m.treesEnabled(false)
+                m.lampsEnabled(true)
+                m.setDetailMinZoom(13.5)
+                m.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
+                m.setExtras(false, false, false, false, false, false, false)
+            } else if (clusterFull) {
+                val extras = prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
+                m.setView(false, prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
+                m.treesEnabled(prefs.b(PreferenceKeys.CLUSTER_TREES, true))
                 m.lampsEnabled(prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))
                 // the lamps (and the road reading that places them) only show from zoom 15, but this map sits around
                 // 14.7-15.8 and eases further out at speed, so they never appeared here while the main screen (zoom
@@ -162,16 +173,17 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // Immersive HUD, if picked: the accent the route, arrow and card wear (day and night
             // from the light in force, as the map's own colours do); classic otherwise
             m.setHudStyle(if (prefs.clusterHud()) prefs.clusterHudColour() else null)
-            // the effective detail (the chosen ceiling, trimmed by this display's 3D switch), set before any map loads
-            m.setMapDetail(prefs.clusterEffectiveDetail())
+            // the effective detail (the chosen ceiling, trimmed by this display's 3D switch), set before any map loads;
+            // the HUD's own is lite: flat, and the map's place and transit icons stay off with it
+            m.setMapDetail(if (hudFlat) "lite" else prefs.clusterEffectiveDetail())
             // colours and lettering as this display's own choices stand, read from the settings themselves:
             // copying them from the main screen's map only worked while that screen was running and showing
             // Mapbox's Standard map, so on its own (or with TomTom/OpenStreetMap there) this display fell
             // back to Mapbox's own colours and lettering whatever was picked (Twilight and Roboto included)
-            val cols0 = prefs.clusterColours()
+            val cols0 = if (hudFlat) "contrast" else prefs.clusterColours()
             m.setColours(if (cols0 == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols0)
             m.setCustom(cols0 == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""), prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
-            m.setFont(prefs.clusterFont())
+            m.setFont(if (hudFlat) "" else prefs.clusterFont())
             styleSet = ""
             // the car model / arrow is applied in follow(), as its switch changes: applied only here, turning the
             // car model off left nothing in its place until a reconnect (the arrow never came back)
@@ -340,6 +352,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  floor), or -1 while the slider was never moved and the old look stands. */
     private fun sliderAlpha(key: String): Int =
         if (prefs.has(key)) (100 - prefs.i(key, 0).coerceIn(0, 70)) * 255 / 100 else -1
+
+    /** The glass alpha for one element: the HUD profile's own transparency while it is on (one
+     *  value for card, alert, timeline and mini map), classic's slider for that element otherwise. */
+    private fun glassAlpha(key: String): Int =
+        if (prefs.clusterHud()) (100 - prefs.clusterHudAlpha()) * 255 / 100 else sliderAlpha(key)
 
     /** [c] at alpha [a] (0-255), its colour unchanged. */
     private fun withAlpha(c: Int, a: Int): Int = (a shl 24) or (c and 0x00FFFFFF)
@@ -516,7 +533,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val frac = (e.barProgress / maxOf(1.0, r.len)).coerceIn(0.0, 1.0).toFloat()
         val head = e.fix?.heading ?: -999.0
         v.night = dark == true
-        val miniAlpha = sliderAlpha(PreferenceKeys.CLUSTER_MINI_ALPHA)
+        val miniAlpha = glassAlpha(PreferenceKeys.CLUSTER_MINI_ALPHA)
         val miniAccent = if (prefs.clusterHud()) android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
         val alphaMoved = miniAlpha != v.bgAlpha || miniAccent != v.accent
         v.bgAlpha = miniAlpha; v.accent = miniAccent
@@ -587,14 +604,19 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // The effective detail: the chosen detail is the ceiling, this display's 3D switch trims below it
         // (see Prefs.clusterEffectiveDetail). With full detail the plain driving map cannot draw
         // buildings, trees or facades, so those switches would do nothing there: Standard map instead.
-        val detail = prefs.clusterEffectiveDetail()
+        // Immersive HUD wears its own profile (lite detail, Mapbox's map in high-contrast colours,
+        // standard lettering) and reads none of the classic choices below, so switching back to
+        // classic returns the classic look exactly as it was left
+        val hudOn = prefs.clusterHud()
+        val detail = if (hudOn) "lite" else prefs.clusterEffectiveDetail()
         val clusterFull = detail == "full"
         // the map source as chosen for this display; TomTom's map needs its key (without one, Mapbox's
         // map shows, as on the main screen), and with no Mapbox token at all OpenStreetMap's shows
         val ttKey = prefs.s(PreferenceKeys.API_KEY, "").ifBlank { com.headunit.launcher.BuildConfig.TOMTOM_API_KEY }.trim()
-        val source = if (noMapbox) "osm" else prefs.clusterSource().let { if (it == "tomtom" && (ttKey.isEmpty() || ttKey.startsWith("YOUR_"))) "mapbox" else it }
-        val cols = prefs.clusterColours()
-        val font = prefs.clusterFont()
+        val source = if (noMapbox) "osm" else if (hudOn) "mapbox"
+            else prefs.clusterSource().let { if (it == "tomtom" && (ttKey.isEmpty() || ttKey.startsWith("YOUR_"))) "mapbox" else it }
+        val cols = if (hudOn) "contrast" else prefs.clusterColours()
+        val font = if (hudOn) "" else prefs.clusterFont()
         // everything the style is made of, in one key: a change in Settings (colours, lettering, source,
         // detail, the 3D switches) shows here straight away, without a reconnect; no change, no work
         val styleKey = "$source|$cols|$font|$detail|" +
@@ -607,15 +629,15 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             m.setColours(if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols)
             m.setCustom(cols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""), prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
             m.setFont(font)
-            // the 3D objects, only at full detail, each as its switch stands - except in
-            // Immersive HUD, which is flat 2.5D: no buildings, trees or facades (lamps stay).
-            // Back to classic and they return exactly as the switches stand
-            val hudFlat = prefs.clusterHud()
-            val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true) && !hudFlat
-            m.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true) && !hudFlat)
-            m.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true) && !hudFlat)
-            m.lampsEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))
-            if (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)) {
+            // the 3D objects, only at full detail, each as its switch stands. In Immersive HUD
+            // (lite detail, so clusterFull is false) there are none of them - flat 2.5D, no
+            // buildings, trees or facades - but the street lamps stay, their glow is part of the
+            // look. Back to classic and they all return exactly as the switches stand
+            val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
+            m.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
+            m.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
+            m.lampsEnabled(hudOn || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)))
+            if (hudOn || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))) {
                 m.setDetailMinZoom(13.5)
                 m.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
             }
@@ -627,7 +649,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // is still following the main screen, as it always showed); the plain driving map only for the
         // plain look itself - Mapbox colours, standard lettering, flat - which is what the old switch's
         // off position showed, so deriving the choices from it does not change the picture
-        val standard = cols != "mapbox" || font.isNotEmpty() || clusterFull ||
+        val standard = hudOn || cols != "mapbox" || font.isNotEmpty() || clusterFull ||
             prefs.clusterColoursChoice() == "follow" || prefs.clusterSourceChoice() == "follow"
         val look = when {
             source == "osm" -> "osm|$night"
@@ -657,7 +679,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // own soft light, as on the main screen; the plain driving map has no light to move, so
         // the menus only offer the switch while one of those is showing. Applied on change only:
         // turning it off hands the light back (the map reloads its style, as the main screen's does)
-        val sunOn = prefs.b(PreferenceKeys.CLUSTER_SUN, false)
+        // the HUD profile's light is its own (the day/night presets); the sun switch is classic's
+        val sunOn = !hudOn && prefs.b(PreferenceKeys.CLUSTER_SUN, false)
         if (sunOn != sunSet) {
             if (sunSet != null || sunOn) try { m.setLightOpts(MapBinding.LightOpts(sunReal = sunOn)) } catch (x: Exception) { }
             sunSet = sunOn
@@ -740,7 +763,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 (legacyZoom * 70 + prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-150, 250)).coerceIn(-290, 320))
             prefs.put(PreferenceKeys.CLUSTER_ZOOM, 0)
         }
-        val user = prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320) / 100.0
+        // the HUD's own zoom while it is on; classic's value is neither read nor folded into
+        val user = (if (hudOn) prefs.clusterHudZoomFine()
+            else prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)) / 100.0
         // (closer as a turn comes up, as on the main screen: a little in the last 300 m, #430)
         val turnIn = e?.turn?.takeIf { route.isNotEmpty() }?.let { ((300.0 - it.dist) / 300.0).coerceIn(0.0, 1.0) * 0.7 } ?: 0.0
         // Light & 3D when stopped, as the main screen has it (its own switches here): circling the
@@ -772,14 +797,18 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // driver's display), scaled by the driver's display's own size for this zoom (the car's settings: smaller far
         // out, bigger close in, blended between zooms), so it stays in proportion as the map eases in and out
         val arrowPct = prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180)
-        val arrowScale = 1.2f * arrowPct / 100f * (clusterArrowBand(zoomNow) / 100.0).toFloat()
+        // in Immersive HUD the arrow keeps one modest size of its own: classic's per-zoom sizes at
+        // the HUD's close zoom made it a giant slab across the road
+        val arrowScale = if (hudOn) 0.85f
+            else 1.2f * arrowPct / 100f * (clusterArrowBand(zoomNow) / 100.0).toFloat()
         if (kotlin.math.abs(arrowScale - arrowScaleSet) > 0.005f) {
             arrowScaleSet = arrowScale
             try { m.setArrowScale(arrowScale) } catch (x: Exception) { }
         }
         // the tilt eased like the zoom (and as the main screen eases its tilt): jumped in one step, the car
         // vanished from the driver's display when the tilt was adjusted
-        var pitchTarget = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toDouble()
+        var pitchTarget = (if (hudOn) prefs.clusterHudPitch()
+            else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)).toDouble()
         // tilt with speed, anchored on this display's own tilt: the chosen tilt (75 degrees, say)
         // is the slow view, kept whole up to about 30 km/h, and the camera flattens from there as
         // speed builds - 18 degrees flatter by about 110 km/h (75 -> 57, about 66 at 70 km/h) for
@@ -865,7 +894,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - poiCheckAt < 1000L) return
         poiCheckAt = now
-        val kinds = if (!prefs.b(PreferenceKeys.CLUSTER_POI, true)) emptyList() else listOfNotNull(
+        // in Immersive HUD places are off unless its own switch asks for them (all kinds then):
+        // the classic Places switches are classic's, and the flat HUD map stays clean by default
+        val kinds = if (prefs.clusterHud()) {
+            if (prefs.clusterHudPlaces()) listOf("fuel", "fastfood", "bakery", "convenience", "mall") else emptyList()
+        } else if (!prefs.b(PreferenceKeys.CLUSTER_POI, true)) emptyList() else listOfNotNull(
             if (prefs.b(PreferenceKeys.CLUSTER_POI_FUEL, false)) "fuel" else null,
             if (prefs.b(PreferenceKeys.CLUSTER_POI_FASTFOOD, true)) "fastfood" else null,
             if (prefs.b(PreferenceKeys.CLUSTER_POI_BAKERY, true)) "bakery" else null,
@@ -945,7 +978,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private fun applyAlertAlpha() {
         val a = alertView ?: return
         if (alertBaseCol == 0) return
-        val alpha = sliderAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA).let { if (it >= 0) it else 0xD9 }
+        val alpha = glassAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA).let { if (it >= 0) it else 0xD9 }
         if (alpha == alertAlphaSet) return
         alertAlphaSet = alpha
         (a.background as? android.graphics.drawable.GradientDrawable)?.setColor(withAlpha(alertBaseCol, alpha))
@@ -1006,7 +1039,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // the card's own transparency slider, once moved, wins over Glass panels; until then the
         // fills keep the alphas they always had, so nothing changes on its own. Only the fills
         // fade: the writing, the arrow and the brighter edge stay solid
-        val cardSlider = sliderAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA)
+        val cardSlider = glassAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA)
         // Immersive HUD: the card is dark glass with the accent on its edge and its distance, as
         // the reference has it, day and night (the fill stays dark so white writing reads in the
         // sun too); the transparency slider still sets how see-through the fills are
@@ -1066,7 +1099,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         v.frac = (e.barProgress / len).coerceIn(0.0, 1.0).toFloat()
         v.night = dark == true
         v.accent = if (prefs.clusterHud()) android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
-        v.bgAlpha = sliderAlpha(PreferenceKeys.CLUSTER_TIMELINE_ALPHA)
+        v.bgAlpha = glassAlpha(PreferenceKeys.CLUSTER_TIMELINE_ALPHA)
         if (v.visibility != android.view.View.VISIBLE) { v.visibility = android.view.View.VISIBLE; placeTimeline() }
         v.invalidate()
     }

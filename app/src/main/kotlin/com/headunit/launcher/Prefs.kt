@@ -516,13 +516,31 @@ internal object PreferenceKeys {
     const val CLUSTER_ORBIT = "clusterorbit"
     const val CLUSTER_TRAFFIC_VIEW = "clustertrafficview"
     /** The driver's display's visual style: "classic" (as it always looked, the default) or "hud"
-     *  (Immersive HUD: the route, arrow and card in one glowing accent colour, day and night). A
-     *  layer over the map style above, not a replacement for it: colours, lettering, source and
-     *  detail keep coming from the CLUSTER_STYLE_* choices either way. */
+     *  (Immersive HUD: the route, arrow and card in one glowing accent colour, day and night).
+     *  Immersive HUD is a profile of its own, not a layer over the classic settings: while it is
+     *  on, the display wears the HUD's own map (Mapbox's, high-contrast colours, flat lite detail,
+     *  no buildings, trees, facades or place icons) at the HUD's own zoom and tilt below, and none
+     *  of the classic choices (CLUSTER_STYLE_*, CLUSTER_ZOOM_FINE, CLUSTER_PITCH, the 3D switches,
+     *  the transparency sliders) is read or written. Back to classic, everything is exactly as it
+     *  was left, because nothing of it was ever overwritten to make the HUD look right. */
     const val CLUSTER_VISUAL_STYLE = "clustervisualstyle"
     /** The Immersive HUD accent colour ("#RRGGBB", amber to start with): the route line and its
      *  glow, the arrow, the turn card's edge and distance, the timeline and the mini map. */
     const val CLUSTER_HUD_COLOUR = "clusterhudcolour"
+    /** The Immersive HUD's own zoom, in hundredths of a level over the usual distance, as
+     *  CLUSTER_ZOOM_FINE is for classic: closer than classic by default, the reference's low,
+     *  close camera. Only read while the HUD is on. */
+    const val CLUSTER_HUD_ZOOM_FINE = "clusterhudzoomfine"
+    /** The Immersive HUD's own tilt in degrees: steep by default, the reference's camera low over
+     *  the road. Only read while the HUD is on. */
+    const val CLUSTER_HUD_PITCH = "clusterhudpitch"
+    /** How see-through the Immersive HUD's glass is, in percent (0 solid to 70), one value for
+     *  the turn card, the alert pill, the route timeline and the mini map together. Only read
+     *  while the HUD is on; the classic sliders keep their own values for classic. */
+    const val CLUSTER_HUD_ALPHA = "clusterhudalpha"
+    /** Places (the OpenStreetMap icons) in Immersive HUD: off to start with, so the flat map
+     *  stays clean as the reference has it. Only read while the HUD is on. */
+    const val CLUSTER_HUD_PLACES = "clusterhudplaces"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
@@ -826,6 +844,14 @@ class Prefs(ctx: Context) {
      *  (an edited backup) falls back to the amber rather than breaking the route's colour. */
     fun clusterHudColour(): String =
         s(PreferenceKeys.CLUSTER_HUD_COLOUR, "#FF9E00").takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) } ?: "#FF9E00"
+
+    /** The Immersive HUD profile's own camera and glass, with the reference's look as the
+     *  defaults: close in (zoom +1.4 levels over the usual), steep (68 degrees), glass a third
+     *  see-through, no place icons. Read only while the HUD is on, so classic is never touched. */
+    fun clusterHudZoomFine(): Int = i(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, 140).coerceIn(-290, 320)
+    fun clusterHudPitch(): Int = i(PreferenceKeys.CLUSTER_HUD_PITCH, 68).coerceIn(0, 75)
+    fun clusterHudAlpha(): Int = i(PreferenceKeys.CLUSTER_HUD_ALPHA, 35).coerceIn(0, 70)
+    fun clusterHudPlaces(): Boolean = b(PreferenceKeys.CLUSTER_HUD_PLACES, false)
 
     /** The colour set the driver's display map wears now: its own choice, or the main screen's while following. */
     fun clusterColours(): String =
