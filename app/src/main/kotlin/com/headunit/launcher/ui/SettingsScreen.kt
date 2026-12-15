@@ -1744,7 +1744,35 @@ private fun SNudgeArrows(title: String, x: Int, y: Int, move: (Int, Int) -> Unit
 }
 
 @Composable
+/** Which tab of the driver's display page a setting lives on, by its English title, so a jump
+ *  from the settings search opens the tab that holds it instead of a page where it is hidden. */
+private fun driverTabFor(title: String): String? = when (title) {
+    "Show map", "Visual style", "HUD colour", "Text size",
+    "Immersive HUD zoom", "Immersive HUD tilt", "Immersive HUD transparency",
+    "Places in Immersive HUD", "Street lamps in Immersive HUD",
+    "Colours", "Font", "Map source", "Map detail", "3D detail", "Buildings", "Trees",
+    "Street lamps", "Map details", "Zoom", "Tilt" -> "map"
+    "Arrow HUD arrow size", "Arrow HUD arrow position", "Arrow HUD arrow tilt",
+    "Arrow HUD distance size", "Arrow HUD distance position",
+    "Arrow HUD trip place", "Arrow HUD trip position" -> "arrow"
+    "Show places", "Fuel stations", "Fast food", "Bakeries",
+    "Convenience stores", "Shopping centres" -> "places"
+    "Sun in its real place", "Flatten the map to 2D at turns", "Tilt with speed",
+    "Circle the car when stopped", "Traffic overview when stopped" -> "light"
+    "Car model", "Car left/right", "Car up/down", "Car and arrow size",
+    "Far away · zoom 13 or less", "Far · zoom 14", "Medium · zoom 15",
+    "Close · zoom 16", "Very close · zoom 17 or more" -> "car"
+    "Card place", "Card size", "Card position", "Card transparency" -> "card"
+    "Route view", "Timeline place", "Timeline position", "Timeline transparency",
+    "Mini map place", "Mini map position", "Mini map transparency" -> "route"
+    "Show alerts", "Alert position", "Alert colour by kind", "Alert colour",
+    "Speed limit sign", "Speed limit sign position" -> "alerts"
+    else -> null
+}
+
+@Composable
 private fun DriverDisplaySection(prefs: Prefs) {
+    val c = LocalVw.current
     val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
     // Immersive HUD is a profile of its own: while it is on, only its own controls show here
     // (colour, zoom, tilt, transparency, places) and classic's are hidden, untouched, for when
@@ -1760,7 +1788,34 @@ private fun DriverDisplaySection(prefs: Prefs) {
     val zoomTotal = (prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 70 +
         prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)).coerceIn(-290, 320)
     val cardAnchor = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
-    SGroup(L.t("Map"), footer = if (cluster) L.t("Map style and 3D changes apply straight away, like zoom and tilt.") else null) {
+    // the groups are tabs now, one showing at a time under the live preview, instead of one
+    // long page to scroll through: only the tabs that hold something in the style picked
+    // (Arrow HUD has no places, light, car, card or route to set, so those tabs are not there)
+    val tabs = buildList {
+        if (cluster) {
+            add("map" to L.t("Map"))
+            if (arrowHud) add("arrow" to L.t("Arrow"))
+            if (!hud && !arrowHud) add("places" to L.t("Places"))
+            if (!arrowHud) {
+                add("light" to L.t("Light & 3D"))
+                add("car" to L.t("Car and arrow"))
+                add("card" to L.t("Turn card"))
+                add("route" to L.t("Route"))
+            }
+            add("alerts" to L.t("Alerts"))
+        }
+    }
+    var tab by rememberSaveable { mutableStateOf("map") }
+    // a jump from the settings search opens the tab holding that setting
+    val highlight = LocalSettingHighlight.current
+    androidx.compose.runtime.LaunchedEffect(highlight) {
+        highlight?.let { h -> driverTabFor(h)?.let { t -> if (tabs.any { it.first == t }) tab = t } }
+    }
+    // the style picked may have taken the open tab away: fall back to the map tab
+    val active = if (tabs.any { it.first == tab }) tab else "map"
+    // always on show, whichever tab is open: the map on/off, the visual style, its colour
+    // and the text size, so changing style never means hunting for it first
+    SGroup {
         SToggle(prefs, L.t("Show map"), PreferenceKeys.CLUSTER_MAP, true, L.t("On cars that offer it; applies when Android Auto reconnects"))
         if (cluster) {
             // the visual style: classic as it always looked, or Immersive HUD (flat 2.5D, no
@@ -1779,64 +1834,25 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     "#F2F2F6" to L.t("White")),
                     prefs.clusterHudColour()) { prefs.put(PreferenceKeys.CLUSTER_HUD_COLOUR, it) }
             }
-            if (arrowHud) {
-                // the big arrow and the distance block, sized and placed as the turn card is:
-                // a percent slider and 20 px arrows each, from where they have always sat
-                SSlider(L.t("Arrow HUD arrow size"), prefs.clusterArrowHudSize().toFloat(), 50f..200f, "%",
-                    sub = L.t("The big arrow on the driver's display while guiding"), steps = 29, reset = 100f, live = true) {
-                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, it)
-                }
-                SNudgeArrows(L.t("Arrow HUD arrow position"),
-                    prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0),
-                    move = { dx, dy ->
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PX,
-                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0) + dx).coerceIn(-2000, 2000))
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PY,
-                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0) + dy).coerceIn(-2000, 2000))
-                    },
-                    reset = {
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0)
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0)
-                    })
-                SSlider(L.t("Arrow HUD arrow tilt"), prefs.clusterArrowHudTilt().toFloat(), 0f..60f, "°",
-                    sub = L.t("0° is flat as it always was; more lays the arrow back in perspective"),
-                    steps = 11, reset = 0f, live = true) {
-                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, it)
-                }
-                SSlider(L.t("Arrow HUD distance size"), prefs.clusterArrowDistSize().toFloat(), 50f..200f, "%",
-                    sub = L.t("Distance to the next turn and the road, together"), steps = 29, reset = 100f, live = true) {
-                    prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, it)
-                }
-                SNudgeArrows(L.t("Arrow HUD distance position"),
-                    prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0),
-                    move = { dx, dy ->
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PX,
-                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0) + dx).coerceIn(-2000, 2000))
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PY,
-                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0) + dy).coerceIn(-2000, 2000))
-                    },
-                    reset = {
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0)
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0)
-                    })
-                // the trip figures apart from the big arrow: where they sit is the driver's pick
-                SChoice(L.t("Arrow HUD trip place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
-                    prefs.clusterArrowTotalPos(), L.t("Time left, distance left and arrival, apart from the next turn"), wrap = true) {
-                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_POS, it)
-                }
-                SNudgeArrows(L.t("Arrow HUD trip position"),
-                    prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0),
-                    move = { dx, dy ->
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX,
-                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0) + dx).coerceIn(-2000, 2000))
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY,
-                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0) + dy).coerceIn(-2000, 2000))
-                    },
-                    reset = {
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0)
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0)
-                    })
+            SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
+                prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString(), L.t("Turn card and alerts")) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
+        }
+    }
+    if (!cluster) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((id, label) in tabs) {
+            val on = id == active
+            Box(Modifier.clip(RoundedCornerShape(50)).background(if (on) c.accent else c.tile)
+                .clickable { tab = id }.padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center) {
+                Text(label, color = if (on) Color.White else c.text, fontSize = 15.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
             }
+        }
+    }
+    when (active) {
+        "map" -> SGroup(L.t("Map"), footer = L.t("Map style and 3D changes apply straight away, like zoom and tilt.")) {
             // the Immersive profile's own controls show under Arrow HUD too: that profile
             // is what the display wears until a route is guiding
             if (hud || arrowHud) {
@@ -1857,8 +1873,6 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 SToggle(prefs, L.t("Street lamps in Immersive HUD"), PreferenceKeys.CLUSTER_HUD_LAMPS, true,
                     L.t("Mostly seen at night"))
             }
-            SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
-                prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString(), L.t("Turn card and alerts")) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
             // this display's own style, part by part: each follows the main screen (Settings > Map style)
             // until a value of its own is picked, so the two displays can differ - lite here under a full
             // 3D main screen, Twilight here under Horizon there. They replace the one Main screen colours
@@ -1907,187 +1921,256 @@ private fun DriverDisplaySection(prefs: Prefs) {
             if (!hud && !arrowHud) SSlider(L.t("Tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
                 sub = L.t("0° is flat, 40° is the usual view and 75° is the most tilted"), steps = 14, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
         }
-    }
-    if (!cluster) return
-    // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
-    // petrol starts off because the map already draws its own petrol-station icons there
-    if (!hud && !arrowHud) SGroup(L.t("Places"), footer = L.t("From OpenStreetMap, along the route; applies straight away.")) {
-        SToggle(prefs, L.t("Show places"), PreferenceKeys.CLUSTER_POI, true,
-            L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"))
-        if (prefs.b(PreferenceKeys.CLUSTER_POI, true)) {
-            SToggle(prefs, L.t("Fuel stations"), PreferenceKeys.CLUSTER_POI_FUEL, false,
-                L.t("The map already shows its own petrol icons; this adds OpenStreetMap's"))
-            SToggle(prefs, L.t("Fast food"), PreferenceKeys.CLUSTER_POI_FASTFOOD, true)
-            SToggle(prefs, L.t("Bakeries"), PreferenceKeys.CLUSTER_POI_BAKERY, true)
-            SToggle(prefs, L.t("Convenience stores"), PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)
-            SToggle(prefs, L.t("Shopping centres"), PreferenceKeys.CLUSTER_POI_MALL, true)
-        }
-    }
-    // Light & 3D, this display's own switches (the main screen has its own): all off to start
-    // with, as this display always behaved. Circling takes the traffic overview's place, as on
-    // the main screen, so the overview switch is only offered while circling is off
-    if (!arrowHud) SGroup(L.t("Light & 3D"), footer = L.t("Applies straight away on the driver's display.")) {
-        // the plain driving map has no light to move: only offered while the Standard map (full
-        // detail) or the TomTom/OpenStreetMap maps' own soft light is showing, as Trees above
-        if (!hud && !arrowHud && (clusterFull || prefs.clusterSource() != "mapbox"))
-            SToggle(prefs, L.t("Sun in its real place"), PreferenceKeys.CLUSTER_SUN, false,
-                L.t("Light and shadows come from where the sun really is right now, and at night from the moon"))
-        SToggle(prefs, L.t("Flatten the map to 2D at turns"), PreferenceKeys.CLUSTER_FLAT_TURN, false)
-        SToggle(prefs, L.t("Tilt with speed"), PreferenceKeys.CLUSTER_PITCH_SPEED, false,
-            L.t("Your tilt when slow, flatter at speed for a longer view"))
-        SToggle(prefs, L.t("Circle the car when stopped"), PreferenceKeys.CLUSTER_ORBIT, false,
-            L.t("After you've been stopped a while, the camera slowly circles your car, and comes back round as soon as you move off. It takes the place of the traffic overview. More work for a slow head unit"))
-        if (!prefs.b(PreferenceKeys.CLUSTER_ORBIT, false))
-            SToggle(prefs, L.t("Traffic overview when stopped"), PreferenceKeys.CLUSTER_TRAFFIC_VIEW, false,
-                L.t("After 30 seconds stopped (lights, a queue), the map pulls back to a top-down view of the traffic round you, and back again when you move off"))
-    }
-    // the lowest the car can sit depends on the tilt (the framing clamp in Cluster.follow): past this the
-    // slider would move without the car moving, so the range stops where the car stops
-    val carPitch = if (hud) prefs.clusterHudPitch() else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
-    val carMaxY = (((0.75 - (0.35 + ((carPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
-    if (!arrowHud) SGroup(L.t("Car and arrow"), footer = L.t("Position and size apply straight away.")) {
-        SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
-            L.t("Show your car instead of the arrow"))
-        SSlider(L.t("Car left/right"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
-            sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
-        SSlider(L.t("Car up/down"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY).toFloat(), -10f..carMaxY.toFloat(), "",
-            sub = L.t("− moves up; + moves down"), steps = carMaxY + 9, reset = -2f) { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, it) }
-        if (!hud && !arrowHud) SItem(L.t("Car and arrow size"), L.t("Percentage of the main screen size, by map zoom"))
-        if (!hud && !arrowHud) SSlider(L.t("Far away · zoom 13 or less"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 55f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
-        if (!hud && !arrowHud) SSlider(L.t("Far · zoom 14"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 70f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
-        if (!hud && !arrowHud) SSlider(L.t("Medium · zoom 15"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 85f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
-        if (!hud && !arrowHud) SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
-        if (!hud && !arrowHud) SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
-    }
-    if (!arrowHud) SGroup(L.t("Turn card"), footer = L.t("Place, size and adjustments apply straight away.")) {
-        // one item per place: picking the timeline's place swaps the two
-        SChoice(L.t("Card place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
-            cardAnchor, wrap = true) { pick ->
-            if (prefs.clusterShowsTimeline() &&
-                pick == prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"))
-                prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, cardAnchor)
-            prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, pick)
-        }
-        SSlider(L.t("Card size"), prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150).toFloat(), 50f..150f, "%",
-            steps = 19, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, it) }
-        // arrows, not sliders: each tap moves the card 20 px from its place (the old percent nudges
-        // are folded into these pixels by the cluster, so the card stays where it was)
-        // transparency of the card's glass only (the writing stays solid); starts at the look
-        // Glass panels gives it today, and once moved the slider wins over that setting
-        if (!hud && !arrowHud) SSlider(L.t("Card transparency"),
-            prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, if (prefs.b(PreferenceKeys.GLASS, false)) 35 else 20).coerceIn(0, 70).toFloat(),
-            0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
-            steps = 13, reset = if (prefs.b(PreferenceKeys.GLASS, false)) 35f else 20f) {
-            prefs.put(PreferenceKeys.CLUSTER_CARD_ALPHA, it)
-        }
-            SNudgeArrows(L.t("Card position"),
-            prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0),
-            move = { dx, dy ->
-                prefs.put(PreferenceKeys.CLUSTER_CARD_PX,
-                    (prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) + dx).coerceIn(-2000, 2000))
-                prefs.put(PreferenceKeys.CLUSTER_CARD_PY,
-                    (prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) + dy).coerceIn(-2000, 2000))
-            },
-            reset = {
-                prefs.put(PreferenceKeys.CLUSTER_CARD_PX, 0)
-                prefs.put(PreferenceKeys.CLUSTER_CARD_PY, 0)
-            })
-    }
-    if (!arrowHud) SGroup(L.t("Route"), footer = L.t("Place and adjustments apply straight away.")) {
-        // one choice instead of a switch each: the timeline, the mini map, both or neither. Until it is
-        // picked it reads as whatever the two old switches said, so the display does not jump
-        SChoice(L.t("Route view"), listOf("timeline" to L.t("Route timeline"), "minimap" to L.t("Route mini map"),
-            "both" to L.t("Both"), "none" to L.t("Neither")),
-            prefs.clusterRouteMode(), L.t("Only while navigating; applies straight away"), wrap = true) { prefs.setClusterRouteMode(it) }
-        if (prefs.clusterShowsTimeline()) {
-            SChoice(L.t("Timeline place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
-                prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"), wrap = true) { pick ->
-                val old = prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
-                if (pick == prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"))
-                    prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, old)
-                prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, pick)
+        "arrow" -> SGroup("Arrow HUD") {
+            // the big arrow and the distance block, sized and placed as the turn card is:
+            // a percent slider and 20 px arrows each, from where they have always sat
+            SSlider(L.t("Arrow HUD arrow size"), prefs.clusterArrowHudSize().toFloat(), 50f..200f, "%",
+                sub = L.t("The big arrow on the driver's display while guiding"), steps = 29, reset = 100f, live = true) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, it)
             }
-            // arrows, not sliders, like the card and the mini map: each tap moves the timeline
-            // 20 px from its place (the old percent nudges are folded into these pixels by the
-            // cluster, so the timeline stays where it was)
-            SNudgeArrows(L.t("Timeline position"),
-                prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PX, 0), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0),
+            SNudgeArrows(L.t("Arrow HUD arrow position"),
+                prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0),
                 move = { dx, dy ->
-                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PX,
-                        (prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PX, 0) + dx).coerceIn(-2000, 2000))
-                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PY,
-                        (prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0) + dy).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PX,
+                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0) + dx).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PY,
+                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0) + dy).coerceIn(-2000, 2000))
                 },
                 reset = {
-                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PX, 0)
-                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PY, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0)
                 })
-            if (!hud && !arrowHud) SSlider(L.t("Timeline transparency"),
-                prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70).toFloat(),
+            SSlider(L.t("Arrow HUD arrow tilt"), prefs.clusterArrowHudTilt().toFloat(), 0f..60f, "°",
+                sub = L.t("0° is flat as it always was; more lays the arrow back in perspective"),
+                steps = 11, reset = 0f, live = true) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, it)
+            }
+            SSlider(L.t("Arrow HUD distance size"), prefs.clusterArrowDistSize().toFloat(), 50f..200f, "%",
+                sub = L.t("Distance to the next turn and the road, together"), steps = 29, reset = 100f, live = true) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, it)
+            }
+            SNudgeArrows(L.t("Arrow HUD distance position"),
+                prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0),
+                move = { dx, dy ->
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PX,
+                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0) + dx).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PY,
+                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0) + dy).coerceIn(-2000, 2000))
+                },
+                reset = {
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0)
+                })
+            // the trip figures apart from the big arrow: where they sit is the driver's pick
+            SChoice(L.t("Arrow HUD trip place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                prefs.clusterArrowTotalPos(), L.t("Time left, distance left and arrival, apart from the next turn"), wrap = true) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_POS, it)
+            }
+            SNudgeArrows(L.t("Arrow HUD trip position"),
+                prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0),
+                move = { dx, dy ->
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX,
+                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0) + dx).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY,
+                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0) + dy).coerceIn(-2000, 2000))
+                },
+                reset = {
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0)
+                })
+        }
+        "places" -> {
+        // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
+        // petrol starts off because the map already draws its own petrol-station icons there
+        if (!hud && !arrowHud) SGroup(L.t("Places"), footer = L.t("From OpenStreetMap, along the route; applies straight away.")) {
+            SToggle(prefs, L.t("Show places"), PreferenceKeys.CLUSTER_POI, true,
+                L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"))
+            if (prefs.b(PreferenceKeys.CLUSTER_POI, true)) {
+                SToggle(prefs, L.t("Fuel stations"), PreferenceKeys.CLUSTER_POI_FUEL, false,
+                    L.t("The map already shows its own petrol icons; this adds OpenStreetMap's"))
+                SToggle(prefs, L.t("Fast food"), PreferenceKeys.CLUSTER_POI_FASTFOOD, true)
+                SToggle(prefs, L.t("Bakeries"), PreferenceKeys.CLUSTER_POI_BAKERY, true)
+                SToggle(prefs, L.t("Convenience stores"), PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)
+                SToggle(prefs, L.t("Shopping centres"), PreferenceKeys.CLUSTER_POI_MALL, true)
+            }
+        }
+        }
+        "light" -> {
+        // Light & 3D, this display's own switches (the main screen has its own): all off to start
+        // with, as this display always behaved. Circling takes the traffic overview's place, as on
+        // the main screen, so the overview switch is only offered while circling is off
+        if (!arrowHud) SGroup(L.t("Light & 3D"), footer = L.t("Applies straight away on the driver's display.")) {
+            // the plain driving map has no light to move: only offered while the Standard map (full
+            // detail) or the TomTom/OpenStreetMap maps' own soft light is showing, as Trees above
+            if (!hud && !arrowHud && (clusterFull || prefs.clusterSource() != "mapbox"))
+                SToggle(prefs, L.t("Sun in its real place"), PreferenceKeys.CLUSTER_SUN, false,
+                    L.t("Light and shadows come from where the sun really is right now, and at night from the moon"))
+            SToggle(prefs, L.t("Flatten the map to 2D at turns"), PreferenceKeys.CLUSTER_FLAT_TURN, false)
+            SToggle(prefs, L.t("Tilt with speed"), PreferenceKeys.CLUSTER_PITCH_SPEED, false,
+                L.t("Your tilt when slow, flatter at speed for a longer view"))
+            SToggle(prefs, L.t("Circle the car when stopped"), PreferenceKeys.CLUSTER_ORBIT, false,
+                L.t("After you've been stopped a while, the camera slowly circles your car, and comes back round as soon as you move off. It takes the place of the traffic overview. More work for a slow head unit"))
+            if (!prefs.b(PreferenceKeys.CLUSTER_ORBIT, false))
+                SToggle(prefs, L.t("Traffic overview when stopped"), PreferenceKeys.CLUSTER_TRAFFIC_VIEW, false,
+                    L.t("After 30 seconds stopped (lights, a queue), the map pulls back to a top-down view of the traffic round you, and back again when you move off"))
+        }
+        }
+        "car" -> {
+        // the lowest the car can sit depends on the tilt (the framing clamp in Cluster.follow): past this the
+        // slider would move without the car moving, so the range stops where the car stops
+        val carPitch = if (hud) prefs.clusterHudPitch() else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
+        val carMaxY = (((0.75 - (0.35 + ((carPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
+        if (!arrowHud) SGroup(L.t("Car and arrow"), footer = L.t("Position and size apply straight away.")) {
+            SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
+                L.t("Show your car instead of the arrow"))
+            SSlider(L.t("Car left/right"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
+                sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
+            SSlider(L.t("Car up/down"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY).toFloat(), -10f..carMaxY.toFloat(), "",
+                sub = L.t("− moves up; + moves down"), steps = carMaxY + 9, reset = -2f) { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, it) }
+            if (!hud && !arrowHud) SItem(L.t("Car and arrow size"), L.t("Percentage of the main screen size, by map zoom"))
+            if (!hud && !arrowHud) SSlider(L.t("Far away · zoom 13 or less"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 55f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
+            if (!hud && !arrowHud) SSlider(L.t("Far · zoom 14"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 70f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
+            if (!hud && !arrowHud) SSlider(L.t("Medium · zoom 15"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 85f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
+            if (!hud && !arrowHud) SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
+            if (!hud && !arrowHud) SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
+        }
+        }
+        "card" -> {
+        if (!arrowHud) SGroup(L.t("Turn card"), footer = L.t("Place, size and adjustments apply straight away.")) {
+            // one item per place: picking the timeline's place swaps the two
+            SChoice(L.t("Card place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                cardAnchor, wrap = true) { pick ->
+                if (prefs.clusterShowsTimeline() &&
+                    pick == prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"))
+                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, cardAnchor)
+                prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, pick)
+            }
+            SSlider(L.t("Card size"), prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150).toFloat(), 50f..150f, "%",
+                steps = 19, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, it) }
+            // arrows, not sliders: each tap moves the card 20 px from its place (the old percent nudges
+            // are folded into these pixels by the cluster, so the card stays where it was)
+            // transparency of the card's glass only (the writing stays solid); starts at the look
+            // Glass panels gives it today, and once moved the slider wins over that setting
+            if (!hud && !arrowHud) SSlider(L.t("Card transparency"),
+                prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, if (prefs.b(PreferenceKeys.GLASS, false)) 35 else 20).coerceIn(0, 70).toFloat(),
                 0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
-                steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, it) }
-        }
-        if (prefs.clusterShowsMiniMap()) {
-            SChoice(L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
-                prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr"), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
-            if (!hud && !arrowHud) SSlider(L.t("Mini map transparency"),
-                prefs.i(PreferenceKeys.CLUSTER_MINI_ALPHA, 24).coerceIn(0, 70).toFloat(),
-                0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
-                steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_MINI_ALPHA, it) }
-            SNudgeArrows(L.t("Mini map position"),
-                prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0), prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0),
+                steps = 13, reset = if (prefs.b(PreferenceKeys.GLASS, false)) 35f else 20f) {
+                prefs.put(PreferenceKeys.CLUSTER_CARD_ALPHA, it)
+            }
+                SNudgeArrows(L.t("Card position"),
+                prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0),
                 move = { dx, dy ->
-                    prefs.put(PreferenceKeys.CLUSTER_MINI_PX,
-                        (prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0) + dx).coerceIn(-2000, 2000))
-                    prefs.put(PreferenceKeys.CLUSTER_MINI_PY,
-                        (prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0) + dy).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_CARD_PX,
+                        (prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) + dx).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_CARD_PY,
+                        (prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) + dy).coerceIn(-2000, 2000))
                 },
                 reset = {
-                    prefs.put(PreferenceKeys.CLUSTER_MINI_PX, 0)
-                    prefs.put(PreferenceKeys.CLUSTER_MINI_PY, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_CARD_PX, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_CARD_PY, 0)
                 })
         }
-    }
-    SGroup(L.t("Alerts")) {
-        SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
-            L.t("Speed, camera and hazard warnings below the turn card"))
-        if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
-            SNudgeArrows(L.t("Alert position"),
-                prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0),
+        }
+        "route" -> {
+        if (!arrowHud) SGroup(L.t("Route"), footer = L.t("Place and adjustments apply straight away.")) {
+            // one choice instead of a switch each: the timeline, the mini map, both or neither. Until it is
+            // picked it reads as whatever the two old switches said, so the display does not jump
+            SChoice(L.t("Route view"), listOf("timeline" to L.t("Route timeline"), "minimap" to L.t("Route mini map"),
+                "both" to L.t("Both"), "none" to L.t("Neither")),
+                prefs.clusterRouteMode(), L.t("Only while navigating; applies straight away"), wrap = true) { prefs.setClusterRouteMode(it) }
+            if (prefs.clusterShowsTimeline()) {
+                SChoice(L.t("Timeline place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                    prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"), wrap = true) { pick ->
+                    val old = prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
+                    if (pick == prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"))
+                        prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, old)
+                    prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, pick)
+                }
+                // arrows, not sliders, like the card and the mini map: each tap moves the timeline
+                // 20 px from its place (the old percent nudges are folded into these pixels by the
+                // cluster, so the timeline stays where it was)
+                SNudgeArrows(L.t("Timeline position"),
+                    prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PX, 0), prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0),
+                    move = { dx, dy ->
+                        prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PX,
+                            (prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PX, 0) + dx).coerceIn(-2000, 2000))
+                        prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PY,
+                            (prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0) + dy).coerceIn(-2000, 2000))
+                    },
+                    reset = {
+                        prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PX, 0)
+                        prefs.put(PreferenceKeys.CLUSTER_TIMELINE_PY, 0)
+                    })
+                if (!hud && !arrowHud) SSlider(L.t("Timeline transparency"),
+                    prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70).toFloat(),
+                    0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
+                    steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, it) }
+            }
+            if (prefs.clusterShowsMiniMap()) {
+                SChoice(L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
+                    prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr"), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
+                if (!hud && !arrowHud) SSlider(L.t("Mini map transparency"),
+                    prefs.i(PreferenceKeys.CLUSTER_MINI_ALPHA, 24).coerceIn(0, 70).toFloat(),
+                    0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
+                    steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_MINI_ALPHA, it) }
+                SNudgeArrows(L.t("Mini map position"),
+                    prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0), prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0),
+                    move = { dx, dy ->
+                        prefs.put(PreferenceKeys.CLUSTER_MINI_PX,
+                            (prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0) + dx).coerceIn(-2000, 2000))
+                        prefs.put(PreferenceKeys.CLUSTER_MINI_PY,
+                            (prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0) + dy).coerceIn(-2000, 2000))
+                    },
+                    reset = {
+                        prefs.put(PreferenceKeys.CLUSTER_MINI_PX, 0)
+                        prefs.put(PreferenceKeys.CLUSTER_MINI_PY, 0)
+                    })
+            }
+        }
+        }
+        "alerts" -> {
+        SGroup(L.t("Alerts")) {
+            SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
+                L.t("Speed, camera and hazard warnings below the turn card"))
+            if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
+                SNudgeArrows(L.t("Alert position"),
+                    prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0),
+                    move = { dx, dy ->
+                        prefs.put(PreferenceKeys.CLUSTER_ALERT_PX,
+                            (prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0) + dx).coerceIn(-2000, 2000))
+                        prefs.put(PreferenceKeys.CLUSTER_ALERT_PY,
+                            (prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0) + dy).coerceIn(-2000, 2000))
+                    },
+                    reset = {
+                        prefs.put(PreferenceKeys.CLUSTER_ALERT_PX, 0)
+                        prefs.put(PreferenceKeys.CLUSTER_ALERT_PY, 0)
+                    })
+                SToggle(prefs, L.t("Alert colour by kind"), PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true,
+                    L.t("Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest"))
+                if (!prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
+                    SColours(L.t("Alert colour"), listOf(
+                        "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
+                        "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
+                        "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
+                        "#F2F2F6" to L.t("White")),
+                        prefs.clusterAlertColour()) { prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) }
+            }
+            SToggle(prefs, L.t("Speed limit sign"), PreferenceKeys.CLUSTER_LIMIT_SIGN, true,
+                L.t("The road's speed limit in a corner of the driver's display"))
+            if (prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) SNudgeArrows(L.t("Speed limit sign position"),
+                prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0), prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0),
                 move = { dx, dy ->
-                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PX,
-                        (prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0) + dx).coerceIn(-2000, 2000))
-                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PY,
-                        (prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0) + dy).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX,
+                        (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0) + dx).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY,
+                        (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0) + dy).coerceIn(-2000, 2000))
                 },
                 reset = {
-                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PX, 0)
-                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PY, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY, 0)
                 })
-            SToggle(prefs, L.t("Alert colour by kind"), PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true,
-                L.t("Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest"))
-            if (!prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
-                SColours(L.t("Alert colour"), listOf(
-                    "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
-                    "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
-                    "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
-                    "#F2F2F6" to L.t("White")),
-                    prefs.clusterAlertColour()) { prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) }
         }
-        SToggle(prefs, L.t("Speed limit sign"), PreferenceKeys.CLUSTER_LIMIT_SIGN, true,
-            L.t("The road's speed limit in a corner of the driver's display"))
-        if (prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) SNudgeArrows(L.t("Speed limit sign position"),
-            prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0), prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0),
-            move = { dx, dy ->
-                prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX,
-                    (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0) + dx).coerceIn(-2000, 2000))
-                prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY,
-                    (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0) + dy).coerceIn(-2000, 2000))
-            },
-            reset = {
-                prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX, 0)
-                prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY, 0)
-            })
+        }
     }
 }
 // ------------------------------------------------------------------ Performance
