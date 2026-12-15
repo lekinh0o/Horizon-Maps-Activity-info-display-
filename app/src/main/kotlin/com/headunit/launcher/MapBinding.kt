@@ -3429,7 +3429,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         pushDoor()
         if (!im) {
             addL(st, CircleLayer("dl-me-halo", "dl-me")
-                .circleRadius(15.0 * 0.625 * arrowScale).circleColor("#2e8bff").circleOpacity(0.25).circleEmissiveStrength(1.0)
+                .circleRadius(15.0 * 0.625 * arrowScale).circleColor(hudColour ?: "#2e8bff").circleOpacity(0.25).circleEmissiveStrength(1.0)
                 .circlePitchAlignment(CirclePitchAlignment.MAP).circlePitchScale(CirclePitchScale.MAP))
         }
         // the "+4 min" / "−2 min" bubbles on the alternatives (on top of everything, so they're always readable)
@@ -4256,6 +4256,14 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                     it.lineOpacity(if (want != null) 0.22 else 1.0)
                 }
                 (layer("dl-me-glow-l") as? CircleLayer)?.circleColor(want ?: "#4C9BE6")
+                // the ring round the arrow wears the accent too: the flat halo circle here, the
+                // 3D model's disc below (its own blue in classic), and the sprite's ring, whose
+                // pictures are cached by colour, so they are dropped and redrawn
+                (layer("dl-me-halo") as? CircleLayer)?.circleColor(want ?: "#2e8bff")
+                if (!carLike && modelShape != "own") (layer("dl-me-model-b") as? ModelLayer)?.let {
+                    it.modelColor(want ?: "#FFFFFF"); it.modelColorMixIntensity(if (want != null) 1.0 else 0.0)
+                }
+                spriteBmps.clear(); spriteName = null; pushModel(true)
                 if (st.styleLayerExists("dl-me-arrow")) { flatArrow = hudArrowBitmap(); addImg(st, "dl-arrow", flatArrow!!) }
                 // the near-black map and the clean look, or traffic on the other roads back in classic
                 // (the palette colours themselves are handed back by the style reload that the
@@ -5488,6 +5496,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             // the untinted part first (the blue disc under the arrow, or the car's glass, lights and tyres), then the coloured part
             // set up the way Mapbox's own location marker is (a "location indicator" model, no shadows): the tested path
             addL(st, ModelLayer("dl-me-model-b", "dl-me-mb").modelType(ModelType.LOCATION_INDICATOR).modelScaleMode(ModelScaleMode.VIEWPORT).modelScale(scale)
+                // in Immersive HUD the arrow's disc wears the accent like the ring it is; the
+                // car's glass/lights/tyres and classic's blue disc stay untinted
+                .modelColor(if (!car && !own) hudColour ?: "#FFFFFF" else "#FFFFFF")
+                .modelColorMixIntensity(if (!car && !own && hudColour != null) 1.0 else 0.0)
                 .modelCastShadows(false).modelReceiveShadows(false).modelEmissiveStrength(if (car) (if (modelGlow) 0.85 else 0.6) else 1.0)
                 .visibility(vis(p != null && !own)))
             // the arrow / car in your colour. In the default white it keeps the model's own shading (a white top over a grey-blue
@@ -5723,15 +5735,31 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         fun depth(x: Double, y: Double, z: Double): Double { val (_, Y) = rot(x, y); return -Y * sp + z * cp }
         // soft glow / shadow on the road
         val glowR = if (car) 1.45 else 0.95
+        // in Immersive HUD the ring and the ground glow wear the accent, like the route and
+        // the arrow; classic keeps its blue ring and pale blue car glow
+        val hudBase = hudColour?.let { android.graphics.Color.parseColor(it) and 0x00FFFFFF }
         val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (car) 0x667FC8FF else 0x9E2F78AE.toInt()
+            color = when {
+                hudBase != null -> ((if (car) 0x66 else 0x9E) shl 24) or hudBase
+                car -> 0x667FC8FF
+                else -> 0x9E2F78AE.toInt()
+            }
             if (car) maskFilter = android.graphics.BlurMaskFilter((unitPx * 0.45).toFloat(), android.graphics.BlurMaskFilter.Blur.NORMAL)
         }
         val ring = Path()
         for (k in 0..40) { val a = 2 * Math.PI * k / 40; val (px, py) = proj(Math.cos(a) * glowR, Math.sin(a) * glowR * (if (car) 2.0 else 1.0), 0.0); if (k == 0) ring.moveTo(px, py) else ring.lineTo(px, py) }
         ring.close()
         c.drawPath(ring, glowPaint)
-        if (!car) c.drawPath(ring, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4f; color = 0xB39ED0E2.toInt() })
+        if (!car) c.drawPath(ring, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 4f
+            // the ring's bright edge: the accent lightened towards white, as the flat picture's rim
+            color = if (hudBase != null) {
+                fun ch(v: Int) = (v + (255 - v) * 0.45f).toInt().coerceIn(0, 255)
+                (0xB3 shl 24) or (android.graphics.Color.rgb(
+                    ch(android.graphics.Color.red(hudBase)), ch(android.graphics.Color.green(hudBase)),
+                    ch(android.graphics.Color.blue(hudBase))) and 0x00FFFFFF)
+            } else 0xB39ED0E2.toInt()
+        })
         // light comes from the viewer's upper left
         val lx = -0.35; val ly = 0.45
         // each face: its outline on screen, depth, base colour and how brightly it's lit; walls get a top-to-bottom shade, tops a soft sheen
@@ -5827,7 +5855,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val upright = custom && !cTurns
         val yawB = if (upright) 0L else (Math.round(rel / 8.0) * 8) % 360
         val pitB = if (upright) 0L else Math.round(cam.pitch / 5.0) * 5
-        val key = "spr-$locatorStyle-${if (locatorStyle == "car") carModel else ""}-${locatorColor.removePrefix("#")}-$yawB-$pitB"
+        val key = "spr-$locatorStyle-${if (locatorStyle == "car") carModel else ""}-${locatorColor.removePrefix("#")}-${hudColour?.removePrefix("#") ?: ""}-$yawB-$pitB"
         if (key != spriteName || force) {
             val have = spriteBmps[key]
             if (have != null) {
