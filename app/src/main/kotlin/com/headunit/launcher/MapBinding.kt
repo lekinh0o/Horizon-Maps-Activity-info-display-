@@ -456,7 +456,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     fun setColours(c: String) {
-        val v = if (c in setOf("mapbox", "horizon", "twilight", "faded", "grey") || c in ThemeLut.ids) c else if (c == "moonlight") "horizon" else "mapbox"
+        val v = if (c in setOf("mapbox", "horizon", "twilight", "faded", "grey", "hud") || c in ThemeLut.ids) c else if (c == "moonlight") "horizon" else "mapbox"
         if (v == colours) return
         colours = v
         // the colours are part of how the map loads (and Horizon is a different base map), so it's loaded again
@@ -523,6 +523,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         else if (buildingsTinted) { buildingsTinted = false; if (isMapboxStyle(wantedStyle)) { loadedStyle = null; setStyleUrl(baseStyle()) } }
         applyLights()
         applyCustom()
+        applyHudPalette()
         // the hill shading has its own day and night shades
         if (hillsOn) style?.let { installHills(it) }
     }
@@ -723,7 +724,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun hzFamily() = colours == "horizon" || colours == "twilight"
     private fun twilight() = colours == "twilight"
     /** The other colour themes, painted colour by colour on the TomTom and OpenStreetMap maps. */
-    private fun classicThemed() = colours in ThemeLut.classicIds
+    private fun classicThemed() = colours in ThemeLut.classicIds || colours == "hud"
     /** The ground's two ends: Twilight from a deep violet-blue to a pale lavender; Horizon the same brightness in slate blue with a touch of purple. */
     private fun landDark() = if (twilight()) 0x3F3A66 else 0x37475F
     private fun landLight() = if (twilight()) 0xEAE4FF else 0xE4EDFB
@@ -770,6 +771,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             "horizon" -> if (!sat) { c.put("theme", "custom"); c.put("theme-data", HorizonLut.BASE64) }
             // the same with the original deeper purple-blue night
             "twilight" -> if (!sat) { c.put("theme", "custom"); c.put("theme-data", TwilightLut.BASE64) }
+            // Immersive HUD's own map: near-black at night, clean and pale by day (see hudLut/hudPalette)
+            "hud" -> { c.put("theme", "custom"); hudLut()?.let { c.put("theme-data", it) }
+                for ((k, v) in hudPalette()) c.put(k, v) }
             // the other themes (Ember, Mono Night, Forest...): tables made on the device
             else -> if (colours in ThemeLut.ids) ThemeLut.lut(colours, carTint, carTintStr)?.let { c.put("theme", "custom"); c.put("theme-data", it) }
         }
@@ -3086,7 +3090,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .lineOpacity(trafficOpacity()).lineEmissiveStrength(1.0)
             .lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND)
             .minZoom(8.0)
-            .visibility(vis(trafficOn && !(routing && hideTraffic))),
+            .visibility(vis(trafficOn && hudColour == null && !(routing && hideTraffic))),
             // (the TomTom and OpenStreetMap maps have no layer slots: the traffic went on top of everything, and the green of the
             // free-flowing roads beside a motorway covered their names at night. It goes under the map's first names there.)
             labelBelow)
@@ -3199,10 +3203,21 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val glow = ln("dl-route-glow", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(hudGlowW(im, dayLook))).lineBlur(hudGlowBlur(dayLook))
             .lineOpacity(hudGlowOpacity(im, dayLook)).visibility(vis(!lite || hudColour != null))
         addL(st, glow, labelBelow); glowLayer = glow
-        // by day a light blue edge, but deep enough to show against the light map
-        addL(st, ln("dl-route-casing", "dl-route").lineColor(routeCasing(im, dayLook))
-            .lineWidth(routeW(if (hudColour != null) 1.75f else if (im) 1.5f else 1.25f)).lineOpacity(if (dayLook) 1.0 else if (im) 0.95 else 0.92), labelBelow)
-        addL(st, ln("dl-route-line", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (hudColour != null) 1.4f else if (im) 1.0f else 0.85f)), labelBelow)
+        // by day a light blue edge, but deep enough to show against the light map. In Immersive HUD
+        // this casing is the neon tube's bright rim: the accent itself, full strength, lightly blurred
+        addL(st, ln("dl-route-casing", "dl-route").lineColor(if (hudColour != null) sevColor(im, dayLook) else routeCasing(im, dayLook))
+            .lineWidth(routeW(if (hudColour != null) 1.8f else if (im) 1.5f else 1.25f))
+            .lineBlur(if (hudColour != null) 1.5 else 0.0)
+            .lineOpacity(if (hudColour != null) 0.95 else if (dayLook) 1.0 else if (im) 0.95 else 0.92), labelBelow)
+        // the route itself: in Immersive HUD a translucent core inside the bright rim, so the dark
+        // road shows through the colour as in the reference, instead of a flat opaque slab
+        addL(st, ln("dl-route-line", "dl-route").lineColor(sevColor(im, dayLook))
+            .lineWidth(routeW(if (hudColour != null) 1.25f else if (im) 1.0f else 0.85f))
+            .lineOpacity(if (hudColour != null) hudCoreOpacity(dayLook) else 1.0), labelBelow)
+        // and the tube's bright filament down its middle (Immersive HUD only)
+        addL(st, ln("dl-route-filament", "dl-route").lineColor(sevColor(im, dayLook))
+            .lineWidth(routeW(0.32f)).lineBlur(1.0).lineOpacity(0.85)
+            .visibility(vis(hudColour != null)), labelBelow)
         // ...and the route showing faintly through 3D buildings that stand in front of it: a see-through copy drawn above them
         if (ribbonOn && slotsOn && MapStylePolicy.supportsFullDetailFeatures(mapDetail)) addL(st, LineLayer("dl-route-xray", "dl-route").inSlot(TOP).lineEmissiveStrength(1.0)
             .lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineColor(sevColor(im, dayLook)).lineWidth(routeW(0.7f)).lineOpacity(0.28))
@@ -3234,10 +3249,13 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconSize(zoomed(1.0, 15 to 0.28, 18 to 0.5, 20 to 0.7))
             .minZoom(15.0).visibility(vis(chevOn)))
         // the part of the route you have already driven turns grey, drawn over the blue
-        addL(st, ln("dl-done-casing", "dl-done").lineColor(if (im) "#B4B9CE" else "#C3C8D8").lineWidth(routeW(if (im) 1.5f else 1.25f)).lineOpacity(0.9).lineCap(LineCap.BUTT), labelBelow)
-        // (in Immersive HUD the driven stretch keeps the accent, dimmed, instead of turning grey)
+        addL(st, ln("dl-done-casing", "dl-done").lineColor(hudColour ?: if (im) "#B4B9CE" else "#C3C8D8")
+            .lineWidth(routeW(if (hudColour != null) 1.8f else if (im) 1.5f else 1.25f))
+            .lineOpacity(if (hudColour != null) 0.18 else 0.9).lineCap(LineCap.BUTT), labelBelow)
+        // (in Immersive HUD the driven stretch keeps the accent, well dimmed, instead of turning grey)
         addL(st, ln("dl-done-line", "dl-done").lineColor(hudColour ?: if (im) "#7E849F" else "#8C92AC")
-            .lineWidth(routeW(if (im) 1.0f else 0.85f)).lineOpacity(if (hudColour != null) 0.45 else 1.0).lineCap(LineCap.BUTT), labelBelow)
+            .lineWidth(routeW(if (hudColour != null) 1.25f else if (im) 1.0f else 0.85f))
+            .lineOpacity(if (hudColour != null) 0.22 else 1.0).lineCap(LineCap.BUTT), labelBelow)
         // lane ribbons: the lane you need is a solid teal ribbon that fades away into the distance, the others are quiet road-coloured strips
         val night = nightStyle
         val onCol = if (night) "#2FC9B8" else "#1FB5A8"
@@ -3270,9 +3288,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // in Immersive HUD the turn arrow wears the accent with a slim white core: the full white
         // slab it is in classic covered the glowing route ahead of the car like a white stretch
         addL(st, ln("dl-turn-case", "dl-turn", TOP).lineColor(hudColour ?: "#16467A")
-            .lineWidth(routeW(if (hudColour != null) 1.5f else 1.28f)).minZoom(13.0))
+            .lineWidth(routeW(if (hudColour != null) 1.5f else 1.28f))
+            .lineBlur(if (hudColour != null) 2.0 else 0.0)
+            .lineOpacity(if (hudColour != null) 0.55 else 1.0).minZoom(13.0))
         addL(st, ln("dl-turn-line", "dl-turn", TOP).lineColor("#FFFFFF")
-            .lineWidth(routeW(if (hudColour != null) 0.55f else 1.08f)).minZoom(13.0))
+            .lineWidth(routeW(if (hudColour != null) 0.4f else 1.08f))
+            .lineOpacity(if (hudColour != null) 0.85 else 1.0).minZoom(13.0))
         addImg(st, "dl-turn-head-img", turnHeadBitmap(dayLook))
         addL(st, SymbolLayer("dl-turn-head", "dl-turn-head").inSlot(TOP)
             .iconImage("dl-turn-head-img").iconRotate(Expression.get("b"))
@@ -3289,7 +3310,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (clusterPoisWanted) installClusterPois(st)
         installHills(st)
         // (the route line was just made with the colour wanted now)
-        appliedRouteCol = customRouteCol(); customApplied = emptySet(); applyCustom()
+        appliedRouteCol = customRouteCol(); customApplied = emptySet(); applyCustom(); applyHudPalette()
         lightsApplied = null; applyLights()
         // traffic lights (icons stand on the road, above shop labels)
         addImg(st, "dl-signal", signalBitmap())
@@ -3535,7 +3556,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     private fun applyTraffic() {
-        try { layer("dl-traffic")?.visibility(vis(trafficOn && !(routing && hideTraffic))) } catch (e: Throwable) { }
+        try { layer("dl-traffic")?.visibility(vis(trafficOn && hudColour == null && !(routing && hideTraffic))) } catch (e: Throwable) { }
         try { (layer("dl-traffic") as? LineLayer)?.let { it.lineWidth(trafficWidth()); it.lineOffset(trafficOffset()); it.lineOpacity(trafficOpacity()) } } catch (e: Throwable) { }
     }
     // Driving with no route, the traffic lines are all there is to show it: they're drawn about 1.6 times as wide and fully solid,
@@ -3596,7 +3617,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         fun nt(violet: String, slateBlue: String) = if (slate) slateBlue else violet
         // the other themes (Ember, Mono Night, Arctic...): each colour as that theme shows it
         val themed = classicThemed()
-        fun th(hex: String) = if (themed) ThemeLut.recolour(colours, hex, carTint, carTintStr) else hex
+        fun th(hex: String) = if (colours == "hud") hudRecolour(hex) else if (themed) ThemeLut.recolour(colours, hex, carTint, carTintStr) else hex
         // TomTom's map in the Horizon colours: soft white buildings, white roads with cream main roads and soft yellow motorways,
         // fresher parks and water, like TomTom's own examples (by day; at night in Horizon's slate blue, with light road edges).
         // Twilight's purple night, the other themes and Custom colours keep their own colours.
@@ -4193,31 +4214,59 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             try {
                 val st = style ?: return@post
                 val im = theme == "immersive"; val day = !nightStyle
-                for (id in listOf("dl-route-line", "dl-route-glow", "dl-route-xray"))
+                for (id in listOf("dl-route-line", "dl-route-glow", "dl-route-xray", "dl-route-filament"))
                     if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", sevColor(im, day))
-                if (st.styleLayerExists("dl-route-casing"))
+                // the casing is the neon rim in Immersive HUD (the accent at full strength), the
+                // plain edge it always was in classic
+                if (want != null) {
+                    if (st.styleLayerExists("dl-route-casing"))
+                        st.setStyleLayerProperty("dl-route-casing", "line-color", sevColor(im, day))
+                } else if (st.styleLayerExists("dl-route-casing"))
                     st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(routeCasing(im, day)))
                 (layer("dl-route-glow") as? LineLayer)?.let {
                     it.lineWidth(routeW(hudGlowW(im, day))); it.lineBlur(hudGlowBlur(day)); it.lineOpacity(hudGlowOpacity(im, day))
                     it.visibility(vis(!lite || want != null))
                 }
-                (layer("dl-route-casing") as? LineLayer)?.lineWidth(routeW(if (want != null) 1.75f else if (im) 1.5f else 1.25f))
-                (layer("dl-route-line") as? LineLayer)?.lineWidth(routeW(if (want != null) 1.4f else if (im) 1.0f else 0.85f))
+                (layer("dl-route-casing") as? LineLayer)?.let {
+                    it.lineWidth(routeW(if (want != null) 1.8f else if (im) 1.5f else 1.25f))
+                    it.lineBlur(if (want != null) 1.5 else 0.0)
+                    it.lineOpacity(if (want != null) 0.95 else if (day) 1.0 else if (im) 0.95 else 0.92)
+                }
+                (layer("dl-route-line") as? LineLayer)?.let {
+                    it.lineWidth(routeW(if (want != null) 1.25f else if (im) 1.0f else 0.85f))
+                    it.lineOpacity(if (want != null) hudCoreOpacity(day) else 1.0)
+                }
+                (layer("dl-route-filament") as? LineLayer)?.visibility(vis(want != null))
                 (layer("dl-turn-case") as? LineLayer)?.let {
                     it.lineColor(want ?: "#16467A"); it.lineWidth(routeW(if (want != null) 1.5f else 1.28f))
+                    it.lineBlur(if (want != null) 2.0 else 0.0); it.lineOpacity(if (want != null) 0.55 else 1.0)
                 }
-                (layer("dl-turn-line") as? LineLayer)?.lineWidth(routeW(if (want != null) 0.55f else 1.08f))
+                (layer("dl-turn-line") as? LineLayer)?.let {
+                    it.lineWidth(routeW(if (want != null) 0.4f else 1.08f)); it.lineOpacity(if (want != null) 0.85 else 1.0)
+                }
+                if (st.styleLayerExists("dl-turn-head")) addImg(st, "dl-turn-head-img", turnHeadBitmap(day))
+                (layer("dl-done-casing") as? LineLayer)?.let {
+                    it.lineColor(want ?: if (im) "#B4B9CE" else "#C3C8D8")
+                    it.lineWidth(routeW(if (want != null) 1.8f else if (im) 1.5f else 1.25f))
+                    it.lineOpacity(if (want != null) 0.18 else 0.9)
+                }
                 (layer("dl-done-line") as? LineLayer)?.let {
-                    it.lineColor(want ?: if (im) "#7E849F" else "#8C92AC"); it.lineOpacity(if (want != null) 0.45 else 1.0)
+                    it.lineColor(want ?: if (im) "#7E849F" else "#8C92AC")
+                    it.lineWidth(routeW(if (want != null) 1.25f else if (im) 1.0f else 0.85f))
+                    it.lineOpacity(if (want != null) 0.22 else 1.0)
                 }
                 (layer("dl-me-glow-l") as? CircleLayer)?.circleColor(want ?: "#4C9BE6")
                 if (st.styleLayerExists("dl-me-arrow")) { flatArrow = hudArrowBitmap(); addImg(st, "dl-arrow", flatArrow!!) }
+                // the near-black map and the clean look, or traffic on the other roads back in classic
+                // (the palette colours themselves are handed back by the style reload that the
+                // profile switch already makes when the colours change from "hud" to classic's)
+                applyHudPalette(); applyTraffic()
             } catch (e: Throwable) { }
         }
     }
 
-    /** The route casing's colour: in Immersive HUD a plain edge (white by day, near-black at
-     *  night) so the accent line itself carries the colour, as before otherwise. */
+    /** The route casing's colour in classic (in Immersive HUD the casing is the neon rim and
+     *  wears the accent itself, set where the layer is made and in setHudStyle). */
     private fun routeCasing(im: Boolean, day: Boolean): String =
         if (hudColour != null) (if (day) "#FFFFFF" else "#14100A")
         else if (richRoute && customRouteCol() == null) routeCaseRich(day)
@@ -4225,14 +4274,99 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         else if (im) "#D4F4FF" else "#eaf2ff"
 
     private fun hudGlowW(im: Boolean, day: Boolean) =
-        if (hudColour != null) (if (day) 2.2f else 2.8f) else if (im) 1.45f else 1.3f
-    private fun hudGlowBlur(day: Boolean) = if (hudColour != null) (if (day) 8.0 else 12.0) else 4.0
+        if (hudColour != null) (if (day) 2.4f else 3.2f) else if (im) 1.45f else 1.3f
+    private fun hudGlowBlur(day: Boolean) = if (hudColour != null) (if (day) 9.0 else 14.0) else 4.0
     private fun hudGlowOpacity(im: Boolean, day: Boolean) =
-        if (hudColour != null) (if (day) 0.45 else 0.65) else if (im) 0.62 else 0.4
+        if (hudColour != null) (if (day) 0.5 else 0.7) else if (im) 0.62 else 0.4
+    /** The translucent core of the neon tube: see-through at night so the black road shows
+     *  through the colour, a touch stronger by day so it still reads in the sun. */
+    private fun hudCoreOpacity(day: Boolean) = if (day) 0.55 else 0.42
 
-    /** The flat locator picture for the look in force: in Immersive HUD the slab arrow in the
-     *  accent colour, lit from above with a coloured glow under it (a flat picture, so no metal
-     *  sheen; the 3D arrow model and sprite wear the same colour through setLocator). */
+    // ---- Immersive HUD's near-black map ----
+    // Two means together, both the app's own: a colour look-up table for the whole map (the same
+    // theme-data mechanism as the other colour themes) that crushes the dark colours to near
+    // black and takes most of the colour out of everything, and Standard's own part colours
+    // (the Custom theme's colorLand/colorRoads/... settings) pinning the ground, water, green
+    // and roads to the reference's shades. The table alone would leave the night ground a dark
+    // navy; the part colours alone would leave labels, shields and blocks as Mapbox paints them.
+    // By day the same table lifts the light colours instead, so the day map is the clean pale
+    // twin: soft ground, white roads, muted water and green, the route carrying the colour.
+    private var hudLutCache: String? = null
+
+    /** One colour through the HUD table's recipe: strongly desaturated, darks crushed towards
+     *  black with a hint of blue, lights lifted and kept clean. */
+    private fun hudRecipe(r: Float, g: Float, b: Float, o: FloatArray) {
+        val l = 0.2126f * r + 0.7152f * g + 0.0722f * b
+        fun curve(v: Float): Float {
+            val d = v + (l - v) * 0.82f
+            return if (d < 0.55f) 0.55f * Math.pow((d / 0.55f).toDouble(), 2.4).toFloat()
+            else 0.55f + 0.45f * Math.pow(((d - 0.55f) / 0.45f).toDouble(), 0.8).toFloat()
+        }
+        val dark = (1f - l) * (1f - l)
+        o[0] = curve(r) * (1f - 0.10f * dark)
+        o[1] = curve(g)
+        o[2] = curve(b) + 0.025f * dark
+    }
+
+    /** The HUD table as base64 PNG (Mapbox's 1024 x 32 layout, as ThemeLut makes them), kept. */
+    private fun hudLut(): String? {
+        hudLutCache?.let { return it }
+        return try {
+            val w = 1024; val h = 32
+            val px = IntArray(w * h); val out = FloatArray(3)
+            fun to255(v: Float) = (v.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+            for (y in 0 until h) for (x in 0 until w) {
+                hudRecipe((x % 32) / 31f, y / 31f, (x / 32) / 31f, out)
+                px[y * w + x] = (0xFF shl 24) or (to255(out[0]) shl 16) or (to255(out[1]) shl 8) or to255(out[2])
+            }
+            val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+            val bo = java.io.ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, bo)
+            android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP).also { hudLutCache = it }
+        } catch (e: Throwable) { null }
+    }
+
+    /** One colour as the HUD map shows it, for the maps painted colour by colour (the
+     *  OpenStreetMap fallback): the same recipe as the table. */
+    private fun hudRecolour(hex: String): String = try {
+        val c = android.graphics.Color.parseColor(hex); val out = FloatArray(3)
+        hudRecipe(android.graphics.Color.red(c) / 255f, android.graphics.Color.green(c) / 255f,
+            android.graphics.Color.blue(c) / 255f, out)
+        fun to255(v: Float) = (v.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+        String.format("#%02X%02X%02X", to255(out[0]), to255(out[1]), to255(out[2]))
+    } catch (e: Throwable) { hex }
+
+    /** Standard's part colours for the HUD map, for the light in force. Night: the ground,
+     *  water and green practically black, ordinary roads a discreet blue-grey, main roads a
+     *  step lighter so the network still reads. Day: the clean pale twin. (These go through
+     *  the table above as well, so they are picked a shade brighter than they land.) */
+    private fun hudPalette(): Map<String, String> =
+        if (lightPreset == "night" || lightPreset == "dusk") mapOf(
+            "colorLand" to "#141A26", "colorWater" to "#101623", "colorGreenspace" to "#121A18",
+            "colorRoads" to "#46536B", "colorTrunks" to "#5A6B88", "colorMotorways" to "#66779A",
+            "colorBuildings" to "#1A2130")
+        else mapOf(
+            "colorLand" to "#F0EFE9", "colorWater" to "#C7DCE8", "colorGreenspace" to "#DCE8D0",
+            "colorRoads" to "#FFFFFF", "colorTrunks" to "#FFF0CE", "colorMotorways" to "#FFE3A8",
+            "colorBuildings" to "#E7E4DC")
+
+    /** Puts the HUD palette on the showing map (and keeps place names off it: road names stay,
+     *  they are the ones that matter at a glance). No-op outside the HUD profile; classic's
+     *  colours come back with the style reload the profile switch makes. */
+    private fun applyHudPalette() {
+        if (colours != "hud" || satellite || !slotsOn) return
+        for ((k, v) in hudPalette()) setBase(k, Value.valueOf(v))
+        setBase("showPlaceLabels", Value.valueOf(false))
+        setBase("showPointOfInterestLabels", Value.valueOf(false))
+        setBase("showTransitLabels", Value.valueOf(false))
+        setBase("showLandmarkIcons", Value.valueOf(false))
+        setBase("showPedestrianRoads", Value.valueOf(false))
+    }
+
+    /** The flat locator picture for the look in force: in Immersive HUD a translucent arrow in
+     *  the accent colour with a bright rim and a coloured glow under it, the route's neon tube
+     *  in arrow form (a flat picture, so no metal sheen; the 3D arrow model and sprite wear
+     *  the same colour through setLocator). */
     private fun hudArrowBitmap(): Bitmap {
         val hex = hudColour ?: return if (richRoute) arrowBitmapHorizon()
             else if (theme == "immersive") arrowBitmapImmersive() else arrowBitmap()
@@ -4255,23 +4389,28 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             moveTo(cx, cy - 92f); lineTo(cx + 68f, cy + 26f); lineTo(cx, cy + 8f); lineTo(cx - 68f, cy + 26f); close()
         }
         val round = android.graphics.CornerPathEffect(26f)
-        val h = 34
         // the glow the reference arrow throws on the road, in its own colour
-        c.drawPath(Path(top).apply { offset(0f, h + 26f) }, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        c.drawPath(Path(top).apply { offset(0f, 30f) }, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = (0x8C shl 24) or (base and 0x00FFFFFF); pathEffect = round
             maskFilter = android.graphics.BlurMaskFilter(30f, android.graphics.BlurMaskFilter.Blur.NORMAL) })
-        for (d in h downTo 1) {
-            val t = d / h.toFloat()
-            c.drawPath(Path(top).apply { offset(0f, d.toFloat()) },
-                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = mix(0.25f + 0.45f * t, false); pathEffect = round })
-        }
+        // a translucent body, brighter towards the tip, so the black road shows through it;
+        // stronger by day, where the sun washes a faint fill out
+        val fillA = if (nightStyle) 0x59 else 0x8C
         c.drawPath(top, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             pathEffect = round
-            shader = android.graphics.LinearGradient(0f, cy - 92f, 0f, cy + 26f, mix(0.55f, true), base,
+            shader = android.graphics.LinearGradient(0f, cy - 92f, 0f, cy + 26f,
+                (fillA shl 24) or (mix(0.45f, true) and 0x00FFFFFF),
+                (fillA shl 24) or (base and 0x00FFFFFF),
                 android.graphics.Shader.TileMode.CLAMP)
         })
+        // the bright rim: a soft outer pass for the bloom, then the rim itself at full strength
         c.drawPath(top, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 3f; color = 0xCCFFFFFF.toInt(); pathEffect = round })
+            style = Paint.Style.STROKE; strokeWidth = 13f; pathEffect = round
+            color = (0x66 shl 24) or (base and 0x00FFFFFF)
+            maskFilter = android.graphics.BlurMaskFilter(9f, android.graphics.BlurMaskFilter.Blur.NORMAL) })
+        c.drawPath(top, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 6f; pathEffect = round
+            color = (0xF2 shl 24) or (mix(0.35f, true) and 0x00FFFFFF) })
         return bmp
     }
     private fun routeCaseRich(day: Boolean) = if (day) "#FFFFFF" else "#1C56C4"
@@ -5904,6 +6043,26 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      * white with the same dark edge as the shaft, slightly rounded. Drawn at 1:1 map pixels (200 wide).
      */
     private fun turnHeadBitmap(day: Boolean): Bitmap {
+        // Immersive HUD: the same translucent body and bright rim as the route and the arrow,
+        // in the accent, instead of classic's white slab with a dark edge
+        hudColour?.let { hex ->
+            val base = android.graphics.Color.parseColor(hex)
+            val b = Bitmap.createBitmap(220, 162, Bitmap.Config.ARGB_8888)
+            b.density = android.util.DisplayMetrics.DENSITY_DEFAULT
+            val c = Canvas(b)
+            val outer = Path().apply { moveTo(110f, 12f); lineTo(208f, 162f); lineTo(12f, 162f); close() }
+            val round = android.graphics.CornerPathEffect(30f)
+            c.drawPath(outer, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ((if (day) 0x8C else 0x59) shl 24) or (base and 0x00FFFFFF); pathEffect = round })
+            c.drawPath(outer, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 16f; strokeJoin = Paint.Join.ROUND; pathEffect = round
+                color = (0x66 shl 24) or (base and 0x00FFFFFF)
+                maskFilter = android.graphics.BlurMaskFilter(7f, android.graphics.BlurMaskFilter.Blur.NORMAL) })
+            c.drawPath(outer, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 8f; strokeJoin = Paint.Join.ROUND; pathEffect = round
+                color = (0xF2 shl 24) or (base and 0x00FFFFFF) })
+            return b
+        }
         // the triangle is 196 wide inside a 220 wide picture, leaving room round it for the soft halo; its base is the bottom edge
         val b = Bitmap.createBitmap(220, 162, Bitmap.Config.ARGB_8888)
         b.density = android.util.DisplayMetrics.DENSITY_DEFAULT

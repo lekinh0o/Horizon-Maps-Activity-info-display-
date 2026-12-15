@@ -2540,12 +2540,12 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         }
     }
     // this display's style, read from the settings as the cluster reads it, applied on change only
-    // the active profile, as the cluster reads it: Immersive HUD's own lite high-contrast map,
+    // the active profile, as the cluster reads it: Immersive HUD's own lite near-black map,
     // or classic's choices - switching the style above swaps the whole profile here too
     val hud = prefs.clusterHud()
     val detail = if (hud) "lite" else prefs.clusterEffectiveDetail()
     val clusterFull = detail == "full"
-    val cols = if (hud) "contrast" else prefs.clusterColours()
+    val cols = if (hud) "hud" else prefs.clusterColours()
     val font = if (hud) "" else prefs.clusterFont()
     val noMapbox = com.headunit.launcher.Plus.free ||
         !MapboxRest.looksValid(MapboxRest.clean(prefs.s(PreferenceKeys.MAPBOX_TOKEN, "")))

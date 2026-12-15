@@ -130,7 +130,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // (follow() keeps them in step live). The chosen detail is the ceiling: the 3D detail switch
             // can only trim below it, never raise it, so this second map is never heavier than asked for.
             // Immersive HUD is a profile of its own (see PreferenceKeys.CLUSTER_VISUAL_STYLE): its
-            // own flat lite map, high-contrast colours and standard lettering, whatever classic is
+            // own flat lite map in its near-black colours and standard lettering, whatever classic is
             // set to, so making the HUD look right never means unsetting classic. follow() keeps
             // the same profile in step live, and back to classic every classic choice returns.
             val hudFlat = prefs.clusterHud()
@@ -180,7 +180,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // copying them from the main screen's map only worked while that screen was running and showing
             // Mapbox's Standard map, so on its own (or with TomTom/OpenStreetMap there) this display fell
             // back to Mapbox's own colours and lettering whatever was picked (Twilight and Roboto included)
-            val cols0 = if (hudFlat) "contrast" else prefs.clusterColours()
+            val cols0 = if (hudFlat) "hud" else prefs.clusterColours()
             m.setColours(if (cols0 == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols0)
             m.setCustom(cols0 == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""), prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
             m.setFont(if (hudFlat) "" else prefs.clusterFont())
@@ -604,7 +604,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // The effective detail: the chosen detail is the ceiling, this display's 3D switch trims below it
         // (see Prefs.clusterEffectiveDetail). With full detail the plain driving map cannot draw
         // buildings, trees or facades, so those switches would do nothing there: Standard map instead.
-        // Immersive HUD wears its own profile (lite detail, Mapbox's map in high-contrast colours,
+        // Immersive HUD wears its own profile (lite detail, Mapbox's map in its near-black colours,
         // standard lettering) and reads none of the classic choices below, so switching back to
         // classic returns the classic look exactly as it was left
         val hudOn = prefs.clusterHud()
@@ -615,7 +615,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val ttKey = prefs.s(PreferenceKeys.API_KEY, "").ifBlank { com.headunit.launcher.BuildConfig.TOMTOM_API_KEY }.trim()
         val source = if (noMapbox) "osm" else if (hudOn) "mapbox"
             else prefs.clusterSource().let { if (it == "tomtom" && (ttKey.isEmpty() || ttKey.startsWith("YOUR_"))) "mapbox" else it }
-        val cols = if (hudOn) "contrast" else prefs.clusterColours()
+        val cols = if (hudOn) "hud" else prefs.clusterColours()
         val font = if (hudOn) "" else prefs.clusterFont()
         // everything the style is made of, in one key: a change in Settings (colours, lettering, source,
         // detail, the 3D switches) shows here straight away, without a reconnect; no change, no work

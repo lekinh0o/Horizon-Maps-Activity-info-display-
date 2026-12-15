@@ -518,7 +518,7 @@ internal object PreferenceKeys {
     /** The driver's display's visual style: "classic" (as it always looked, the default) or "hud"
      *  (Immersive HUD: the route, arrow and card in one glowing accent colour, day and night).
      *  Immersive HUD is a profile of its own, not a layer over the classic settings: while it is
-     *  on, the display wears the HUD's own map (Mapbox's, high-contrast colours, flat lite detail,
+     *  on, the display wears the HUD's own map (Mapbox's, near-black colours, flat lite detail,
      *  no buildings, trees, facades or place icons) at the HUD's own zoom and tilt below, and none
      *  of the classic choices (CLUSTER_STYLE_*, CLUSTER_ZOOM_FINE, CLUSTER_PITCH, the 3D switches,
      *  the transparency sliders) is read or written. Back to classic, everything is exactly as it
