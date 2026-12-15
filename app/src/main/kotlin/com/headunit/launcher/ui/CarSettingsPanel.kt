@@ -227,6 +227,9 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster && hud) item { SetSwitch("st-cluhudplaces", L.t("Places in Immersive HUD"),
                             L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"),
                             prefs.clusterHudPlaces()) { prefs.put(PreferenceKeys.CLUSTER_HUD_PLACES, it) } }
+                        if (cluster && hud) item { SetSwitch("st-cluhudlamps", L.t("Street lamps in Immersive HUD"),
+                            L.t("Mostly seen at night"),
+                            prefs.clusterHudLamps()) { prefs.put(PreferenceKeys.CLUSTER_HUD_LAMPS, it) } }
                         if (cluster) item {
                             SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }

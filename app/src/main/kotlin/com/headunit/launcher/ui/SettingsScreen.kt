@@ -1788,6 +1788,8 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 }
                 SToggle(prefs, L.t("Places in Immersive HUD"), PreferenceKeys.CLUSTER_HUD_PLACES, false,
                     L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"))
+                SToggle(prefs, L.t("Street lamps in Immersive HUD"), PreferenceKeys.CLUSTER_HUD_LAMPS, true,
+                    L.t("Mostly seen at night"))
             }
             SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString(), L.t("Turn card and alerts")) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
@@ -2560,7 +2562,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         "${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_SUN, false)}|${prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)}|" +
-        "${prefs.clusterHud()}|${prefs.clusterHudColour()}|" +
+        "${prefs.clusterHud()}|${prefs.clusterHudColour()}|${prefs.clusterHudLamps()}|" +
         (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") +
             prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100) else "")
     val applied = remember { arrayOf("") }
@@ -2572,15 +2574,16 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             map.setCustom(cols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""),
                 prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
             map.setFont(font)
-            // Immersive HUD in the preview too: flat 2.5D (no buildings, trees or facades,
-            // lamps stay) and the accent on route, arrow and card, day and night as picked above
+            // Immersive HUD in the preview too: flat 2.5D (no buildings, trees or facades;
+            // lamps as the HUD's own switch stands) and the accent on route, arrow and card,
+            // day and night as picked above
             val hudFlat = hud
             map.setHudStyle(if (hudFlat) prefs.clusterHudColour() else null)
             val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
             map.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
             map.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
-            map.lampsEnabled(hudFlat || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)))
-            if (hudFlat || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))) {
+            map.lampsEnabled((hudFlat && prefs.clusterHudLamps()) || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)))
+            if ((hudFlat && prefs.clusterHudLamps()) || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))) {
                 map.setDetailMinZoom(13.5)
                 map.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
             }

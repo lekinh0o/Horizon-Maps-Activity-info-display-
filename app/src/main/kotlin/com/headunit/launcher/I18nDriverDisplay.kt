@@ -162,7 +162,9 @@ internal object I18nDriverDisplay {
         "Classic or Immersive HUD on the driver's display",
         "The glowing accent colour on the driver's display",
         "Amber",
-        "Cyan"
+        "Cyan",
+        "Street lamps in Immersive HUD",
+        "Street lamps on the Immersive HUD map, mostly seen at night"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -322,7 +324,9 @@ internal object I18nDriverDisplay {
         "Clássico ou Immersive HUD no ecrã do condutor",
         "A cor de destaque luminosa no ecrã do condutor",
         "Âmbar",
-        "Ciano"
+        "Ciano",
+        "Candeeiros de rua no Immersive HUD",
+        "Candeeiros de rua no mapa do Immersive HUD, vêem-se sobretudo à noite"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -480,7 +484,9 @@ internal object I18nDriverDisplay {
         "Clássico ou Immersive HUD na tela do motorista",
         "A cor de destaque luminosa na tela do motorista",
         "Âmbar",
-        "Ciano"
+        "Ciano",
+        "Postes de luz no Immersive HUD",
+        "Postes de luz no mapa do Immersive HUD, aparecem mais à noite"
     ),
     )
 

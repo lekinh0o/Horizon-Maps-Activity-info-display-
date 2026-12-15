@@ -137,12 +137,14 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val clusterFull = !hudFlat && prefs.clusterEffectiveDetail() == "full"
             if (hudFlat) {
                 // flat 2.5D: no buildings, trees or facades (the camera tilt gives the depth);
-                // street lamps stay, their glow is part of the look
+                // street lamps stay unless the HUD's own switch takes them off
                 m.setView(false, false)
                 m.treesEnabled(false)
-                m.lampsEnabled(true)
-                m.setDetailMinZoom(13.5)
-                m.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
+                m.lampsEnabled(prefs.clusterHudLamps())
+                if (prefs.clusterHudLamps()) {
+                    m.setDetailMinZoom(13.5)
+                    m.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
+                }
                 m.setExtras(false, false, false, false, false, false, false)
             } else if (clusterFull) {
                 val extras = prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
@@ -622,7 +624,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val styleKey = "$source|$cols|$font|$detail|" +
             (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") + prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100)
              else if (cols == "car") prefs.s(PreferenceKeys.CAR_TINT, "#8A5AD0") + prefs.i(PreferenceKeys.CAR_TINT_STR, 40) else "") +
-            "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|${prefs.clusterHud()}"
+            "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|${prefs.clusterHud()}|${prefs.clusterHudLamps()}"
         if (styleKey != styleSet) {
             styleSet = styleKey
             m.setMapDetail(detail)
@@ -631,13 +633,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             m.setFont(font)
             // the 3D objects, only at full detail, each as its switch stands. In Immersive HUD
             // (lite detail, so clusterFull is false) there are none of them - flat 2.5D, no
-            // buildings, trees or facades - but the street lamps stay, their glow is part of the
-            // look. Back to classic and they all return exactly as the switches stand
+            // buildings, trees or facades - but the street lamps stay, unless the HUD's own
+            // switch takes them off. Back to classic and they all return exactly as the switches stand
             val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
             m.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
             m.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
-            m.lampsEnabled(hudOn || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)))
-            if (hudOn || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))) {
+            m.lampsEnabled((hudOn && prefs.clusterHudLamps()) || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)))
+            if ((hudOn && prefs.clusterHudLamps()) || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))) {
                 m.setDetailMinZoom(13.5)
                 m.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
             }

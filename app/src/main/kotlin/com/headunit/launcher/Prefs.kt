@@ -541,6 +541,10 @@ internal object PreferenceKeys {
     /** Places (the OpenStreetMap icons) in Immersive HUD: off to start with, so the flat map
      *  stays clean as the reference has it. Only read while the HUD is on. */
     const val CLUSTER_HUD_PLACES = "clusterhudplaces"
+    /** Street lamps in Immersive HUD: on to start with, their glow part of the look, but they
+     *  can be taken off the flat map for a cleaner picture. Only read while the HUD is on; the
+     *  classic switch (CLUSTER_LAMPS) keeps its own value for classic. */
+    const val CLUSTER_HUD_LAMPS = "clusterhudlamps"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
@@ -852,6 +856,7 @@ class Prefs(ctx: Context) {
     fun clusterHudPitch(): Int = i(PreferenceKeys.CLUSTER_HUD_PITCH, 68).coerceIn(0, 75)
     fun clusterHudAlpha(): Int = i(PreferenceKeys.CLUSTER_HUD_ALPHA, 35).coerceIn(0, 70)
     fun clusterHudPlaces(): Boolean = b(PreferenceKeys.CLUSTER_HUD_PLACES, false)
+    fun clusterHudLamps(): Boolean = b(PreferenceKeys.CLUSTER_HUD_LAMPS, true)
 
     /** The colour set the driver's display map wears now: its own choice, or the main screen's while following. */
     fun clusterColours(): String =
