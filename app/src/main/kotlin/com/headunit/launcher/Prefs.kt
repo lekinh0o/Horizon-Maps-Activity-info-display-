@@ -863,9 +863,11 @@ class Prefs(ctx: Context) {
     /** Immersive HUD picked for the driver's display (the classic look until it is). */
     fun clusterHud(): Boolean = clusterVisualStyle() == "hud"
 
-    /** Arrow HUD picked: all black, no map, only the next change - a big neon arrow, its
-     *  distance and road, and the trip figures apart at their own chosen place. It shares the
-     *  Immersive HUD accent colour below, so the colour picked once is the colour in both. */
+    /** Arrow HUD picked: while guiding, all black, no map, only the next change - a big
+     *  neon arrow, its distance and road, and the trip figures apart at their own chosen
+     *  place; with no route guiding, the Immersive HUD profile shows instead, so the
+     *  display is never a waiting arrow. It shares the Immersive HUD accent colour below,
+     *  so the colour picked once is the colour in both. */
     fun clusterArrowHud(): Boolean = clusterVisualStyle() == "arrow"
 
     /** Where Arrow HUD's trip figures sit (centre bottom until another place is picked). */

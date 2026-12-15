@@ -96,6 +96,14 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
 
     private val prefs: Prefs by lazy { Prefs(carContext.applicationContext) }
 
+    /** Immersive HUD is what shows: picked itself, or Arrow HUD picked with no route guiding
+     *  yet (its black waiting arrow was a poor home screen, so until a route is set the
+     *  Immersive map shows; guiding, Arrow HUD takes over, and ending the route hands back).
+     *  Guiding is the engine's own word for it (a route, not previewing, with a destination),
+     *  so a route preview or an ended route never flips the display. */
+    private fun hudShowing(): Boolean =
+        prefs.clusterHud() || (prefs.clusterArrowHud() && ClusterLink.engine?.driving() != true)
+
     override fun onSurfaceAvailable(surfaceContainer: SurfaceContainer) {
         // switched off in the car's settings: nothing is drawn (Android Auto shows its own plain screen)
         if (!prefs.b(PreferenceKeys.CLUSTER_MAP, true)) return
@@ -133,7 +141,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // own flat lite map in its near-black colours and standard lettering, whatever classic is
             // set to, so making the HUD look right never means unsetting classic. follow() keeps
             // the same profile in step live, and back to classic every classic choice returns.
-            val hudFlat = prefs.clusterHud()
+            val hudFlat = hudShowing()
             val clusterFull = !hudFlat && prefs.clusterEffectiveDetail() == "full"
             if (hudFlat) {
                 // flat 2.5D: no buildings, trees or facades (the camera tilt gives the depth);
@@ -174,7 +182,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             m.setTheme("immersive")
             // Immersive HUD, if picked: the accent the route, arrow and card wear (day and night
             // from the light in force, as the map's own colours do); classic otherwise
-            m.setHudStyle(if (prefs.clusterHud()) prefs.clusterHudColour() else null)
+            m.setHudStyle(if (hudShowing()) prefs.clusterHudColour() else null)
             // the effective detail (the chosen ceiling, trimmed by this display's 3D switch), set before any map loads;
             // the HUD's own is lite: flat, and the map's place and transit icons stay off with it
             m.setMapDetail(if (hudFlat) "lite" else prefs.clusterEffectiveDetail())
@@ -369,7 +377,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     /** The glass alpha for one element: the HUD profile's own transparency while it is on (one
      *  value for card, alert, timeline and mini map), classic's slider for that element otherwise. */
     private fun glassAlpha(key: String): Int =
-        if (prefs.clusterHud() || prefs.clusterArrowHud()) (100 - prefs.clusterHudAlpha()) * 255 / 100 else sliderAlpha(key)
+        if (hudShowing() || prefs.clusterArrowHud()) (100 - prefs.clusterHudAlpha()) * 255 / 100 else sliderAlpha(key)
 
     /** [c] at alpha [a] (0-255), its colour unchanged. */
     private fun withAlpha(c: Int, a: Int): Int = (a shl 24) or (c and 0x00FFFFFF)
@@ -567,7 +575,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val head = e.fix?.heading ?: -999.0
         v.night = dark == true
         val miniAlpha = glassAlpha(PreferenceKeys.CLUSTER_MINI_ALPHA)
-        val miniAccent = if (prefs.clusterHud()) android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
+        val miniAccent = if (hudShowing()) android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
         val alphaMoved = miniAlpha != v.bgAlpha || miniAccent != v.accent
         v.bgAlpha = miniAlpha; v.accent = miniAccent
         if (v.visibility != android.view.View.VISIBLE) { v.visibility = android.view.View.VISIBLE; placeMini() }
@@ -656,11 +664,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             "night", "dusk" -> true
             else -> try { carContext.isDarkMode } catch (x: Exception) { true }
         }
-        // Arrow HUD: black and mapless, so none of the map work below runs at all - no style,
-        // camera, route or places to keep up, only the next turn and the alerts. The map and
-        // its overlays are hidden, not torn down, so switching back to Classic or Immersive
-        // HUD brings them straight back exactly as they were left
-        if (prefs.clusterArrowHud()) {
+        // Arrow HUD while guiding: black and mapless, so none of the map work below runs at
+        // all - no style, camera, route or places to keep up, only the next turn and the
+        // alerts. The map and its overlays are hidden, not torn down, so the route ending
+        // (or switching style) brings the Immersive map straight back exactly as it was
+        // left, with no style reload while nothing else changed. Arrow HUD picked with no
+        // route guiding falls through to the Immersive profile below (hudShowing)
+        if (prefs.clusterArrowHud() && e?.driving() == true) {
             updateArrowHud(e, night)
             updateAlert(e)
             updateLimitSign(e)
@@ -673,7 +683,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             m.beamView.visibility = android.view.View.VISIBLE
             m.roadView.visibility = android.view.View.VISIBLE
             m.locatorView.visibility = android.view.View.VISIBLE
-            lookSet = ""; styleSet = ""
+            // no look/style reset: the keys below still compare against what the map wears,
+            // so handing back reloads only if a setting or the light really changed while
+            // the arrow was up - otherwise the Immersive map simply reappears, no flicker
         }
         // This display's own style choices (its menu's Map group): colours, lettering, map source and
         // detail each follow Settings > Map style until a value of its own is picked, read from the
@@ -692,7 +704,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // Immersive HUD wears its own profile (lite detail, Mapbox's map in its near-black colours,
         // standard lettering) and reads none of the classic choices below, so switching back to
         // classic returns the classic look exactly as it was left
-        val hudOn = prefs.clusterHud()
+        val hudOn = hudShowing()
         val detail = if (hudOn) "lite" else prefs.clusterEffectiveDetail()
         val clusterFull = detail == "full"
         // the map source as chosen for this display; TomTom's map needs its key (without one, Mapbox's
@@ -707,7 +719,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val styleKey = "$source|$cols|$font|$detail|" +
             (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") + prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100)
              else if (cols == "car") prefs.s(PreferenceKeys.CAR_TINT, "#8A5AD0") + prefs.i(PreferenceKeys.CAR_TINT_STR, 40) else "") +
-            "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|${prefs.clusterHud()}|${prefs.clusterHudLamps()}"
+            "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|${hudShowing()}|${prefs.clusterHudLamps()}"
         if (styleKey != styleSet) {
             styleSet = styleKey
             m.setMapDetail(detail)
@@ -772,10 +784,14 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         // Immersive HUD picked or recoloured in the menu: applied straight away, like the style
         // above (the map recolours in place; the card, timeline and mini map read it below)
-        val hud = if (prefs.clusterHud()) prefs.clusterHudColour() else null
+        val hud = if (hudShowing()) prefs.clusterHudColour() else null
         if (hud != hudSet) { hudSet = hud; try { m.setHudStyle(hud) } catch (x: Exception) { } }
         val st = e?.clusterState()
-        val pos = st?.first ?: lastKnown() ?: return
+        val pos = st?.first ?: lastKnown() ?: run {
+            // no place to centre on yet: alerts and the limit sign still show, as they did
+            // on Arrow HUD's black, in whichever of its two states is up
+            updateAlert(e); updateLimitSign(e); return
+        }
         val bearing = st?.second ?: 0.0
         val route = st?.third ?: emptyList()
         if (route !== routeShown) {
@@ -969,8 +985,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     }
 
     /** Arrow HUD's picture, from the main screen's engine: the next turn's big neon arrow, its
-     *  distance and road, and the trip figures apart at their chosen place. No route: a dim
-     *  straight arrow waiting, nothing else. Only redrawn when what it shows changes. */
+     *  distance and road, and the trip figures apart at their chosen place. Only called
+     *  while guiding: with no route the Immersive map shows instead (see hudShowing), so
+     *  the dim waiting arrow below is only a guard for a route ending mid-tick. Only
+     *  redrawn when what it shows changes. */
     private fun updateArrowHud(e: NavEngine?, night: Boolean) {
         val v = arrowHudView ?: return
         if (!arrowModeSet) {
@@ -1045,7 +1063,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         poiCheckAt = now
         // in Immersive HUD places are off unless its own switch asks for them (all kinds then):
         // the classic Places switches are classic's, and the flat HUD map stays clean by default
-        val kinds = if (prefs.clusterHud()) {
+        val kinds = if (hudShowing()) {
             if (prefs.clusterHudPlaces()) listOf("fuel", "fastfood", "bakery", "convenience", "mall") else emptyList()
         } else if (!prefs.b(PreferenceKeys.CLUSTER_POI, true)) emptyList() else listOfNotNull(
             if (prefs.b(PreferenceKeys.CLUSTER_POI_FUEL, false)) "fuel" else null,
@@ -1194,7 +1212,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // keeping its own colour by kind. The fill deepens downwards and is shaded just
         // enough that white writing stays readable on the pale colours too; the HUD
         // transparency still sets how see-through the fills are
-        val hud = if (prefs.clusterHud()) prefs.clusterHudColour() else null
+        val hud = if (hudShowing()) prefs.clusterHudColour() else null
         if (cardCol != turnColSet || glass != glassSet || cardSlider != cardAlphaSet || hud != hudCardSet) {
             turnColSet = cardCol; glassSet = glass; cardAlphaSet = cardSlider; hudCardSet = hud
             val cardA = if (cardSlider >= 0) cardSlider else if (glass) 0xA6 else 0xCC
@@ -1260,7 +1278,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         v.events = e.barEvents.map { ((it.off / len).coerceIn(0.0, 1.0).toFloat()) to it.kind }
         v.frac = (e.barProgress / len).coerceIn(0.0, 1.0).toFloat()
         v.night = dark == true
-        v.accent = if (prefs.clusterHud()) android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
+        v.accent = if (hudShowing()) android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
         v.bgAlpha = glassAlpha(PreferenceKeys.CLUSTER_TIMELINE_ALPHA)
         if (v.visibility != android.view.View.VISIBLE) { v.visibility = android.view.View.VISIBLE; placeTimeline() }
         v.invalidate()

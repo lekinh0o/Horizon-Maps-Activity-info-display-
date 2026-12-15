@@ -199,7 +199,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         item { SetSwitch("st-clu", L.t("Show map"), L.t("On cars that offer it; applies when Android Auto reconnects"), cluster) { prefs.put(PreferenceKeys.CLUSTER_MAP, it) } }
                         if (cluster) item {
                             SetChoice("st-cluvstyle", L.t("Visual style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
-                                prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic")) { prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it) }
+                                prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic"),
+                                L.t("Arrow HUD: Immersive HUD with no route, the big arrow while guiding")) { prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it) }
                         }
                         if (cluster && (hud || arrowHud)) item {
                             SetChoice("st-cluhudcol", L.t("HUD colour"), listOf(
@@ -213,28 +214,28 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetChoice("st-cluarrowtotal", L.t("Arrow HUD trip place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                                 prefs.clusterArrowTotalPos()) { prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_POS, it) }
                         }
-                        if (cluster && hud) item {
+                        if (cluster && (hud || arrowHud)) item {
                             val v = (prefs.clusterHudZoomFine() / 5f).roundToInt().coerceIn(-58, 64)
                             SetStepper("st-cluhudzoom", L.t("Immersive HUD zoom"), (if (v > 0) "+" else "") + "$v",
                                 { prefs.put(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, ((v - 1) * 5).coerceAtLeast(-290)) },
                                 { prefs.put(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, ((v + 1) * 5).coerceAtMost(320)) })
                         }
-                        if (cluster && hud) item {
+                        if (cluster && (hud || arrowHud)) item {
                             val v = prefs.clusterHudPitch()
                             SetStepper("st-cluhudpitch", L.t("Immersive HUD tilt"), "$v°",
                                 { prefs.put(PreferenceKeys.CLUSTER_HUD_PITCH, (v - 5).coerceAtLeast(0)) },
                                 { prefs.put(PreferenceKeys.CLUSTER_HUD_PITCH, (v + 5).coerceAtMost(75)) })
                         }
-                        if (cluster && hud) item {
+                        if (cluster && (hud || arrowHud)) item {
                             val v = prefs.clusterHudAlpha()
                             SetStepper("st-cluhudalpha", L.t("Immersive HUD transparency"), "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, (v - 5).coerceAtLeast(0)) },
                                 { prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, (v + 5).coerceAtMost(70)) })
                         }
-                        if (cluster && hud) item { SetSwitch("st-cluhudplaces", L.t("Places in Immersive HUD"),
+                        if (cluster && (hud || arrowHud)) item { SetSwitch("st-cluhudplaces", L.t("Places in Immersive HUD"),
                             L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"),
                             prefs.clusterHudPlaces()) { prefs.put(PreferenceKeys.CLUSTER_HUD_PLACES, it) } }
-                        if (cluster && hud) item { SetSwitch("st-cluhudlamps", L.t("Street lamps in Immersive HUD"),
+                        if (cluster && (hud || arrowHud)) item { SetSwitch("st-cluhudlamps", L.t("Street lamps in Immersive HUD"),
                             L.t("Mostly seen at night"),
                             prefs.clusterHudLamps()) { prefs.put(PreferenceKeys.CLUSTER_HUD_LAMPS, it) } }
                         if (cluster) item {
@@ -540,10 +541,11 @@ private fun SetSwitch(id: String, title: String, sub: String, on: Boolean, set: 
  *  More than six values (the driver's display's colours and lettering) wrap four to a row, or the
  *  labels would be squeezed to nothing in one row. */
 @Composable
-private fun SetChoice(id: String, title: String, options: List<Pair<String, String>>, current: String, pick: (String) -> Unit) {
+private fun SetChoice(id: String, title: String, options: List<Pair<String, String>>, current: String, sub: String = "", pick: (String) -> Unit) {
     val c = LocalVw.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tile).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+        if (sub.isNotBlank()) Text(sub, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
         val rows = if (options.size <= 6) listOf(options) else options.chunked(4)
         for (row in rows) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

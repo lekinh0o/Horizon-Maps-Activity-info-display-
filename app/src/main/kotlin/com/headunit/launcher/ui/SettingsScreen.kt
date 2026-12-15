@@ -1768,7 +1768,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // over the map colours below, not a replacement for them
             SChoice(L.t("Visual style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
                 prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic"),
-                L.t("Each style keeps its own settings; Arrow HUD is black with no map, only the next turn"), wrap = true) {
+                L.t("Arrow HUD: Immersive HUD with no route, the big arrow while guiding"), wrap = true) {
                 prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it)
             }
             if (hud || arrowHud) {
@@ -1786,7 +1786,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_POS, it)
                 }
             }
-            if (hud) {
+            // the Immersive profile's own controls show under Arrow HUD too: that profile
+            // is what the display wears until a route is guiding
+            if (hud || arrowHud) {
                 SSlider(L.t("Immersive HUD zoom"), (prefs.clusterHudZoomFine() / 5f).roundToInt().toFloat(), -58f..64f, "",
                     sub = L.t("0 is the usual distance; + is closer and − is further away"), steps = 121, reset = 28f) {
                     prefs.put(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, (it * 5).coerceIn(-290, 320))
@@ -2568,9 +2570,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
     // this display's style, read from the settings as the cluster reads it, applied on change only
     // the active profile, as the cluster reads it: Immersive HUD's own lite near-black map,
     // or classic's choices - switching the style above swaps the whole profile here too
-    val hud = prefs.clusterHud()
-    // Arrow HUD in the preview too: black, no map, the example turn's big neon arrow alone
-    val arrowHud = prefs.clusterArrowHud()
+    // Arrow HUD follows the route here too: no route guiding, the preview wears the
+    // Immersive profile (its example route and card, as that preview always shows);
+    // guiding, it is Arrow HUD's black with the example turn's big neon arrow alone
+    val arrowHud = prefs.clusterArrowHud() && engine.driving()
+    val hud = prefs.clusterHud() || (prefs.clusterArrowHud() && !engine.driving())
     val detail = if (hud) "lite" else prefs.clusterEffectiveDetail()
     val clusterFull = detail == "full"
     val cols = if (hud) "hud" else prefs.clusterColours()
@@ -2588,7 +2592,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         "${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_SUN, false)}|${prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)}|" +
-        "${prefs.clusterHud()}|${prefs.clusterHudColour()}|${prefs.clusterHudLamps()}|${prefs.clusterArrowHud()}|" +
+        "$hud|${prefs.clusterHudColour()}|${prefs.clusterHudLamps()}|$arrowHud|" +
         (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") +
             prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100) else "")
     val applied = remember { arrayOf("") }
@@ -2721,7 +2725,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 else if (prefs.b(PreferenceKeys.GLASS, false)) 0.65f else 0.8f
             val textK = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
                 -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f }
-            val hudAccent = if (prefs.clusterHud())
+            val hudAccent = if (hud)
                 Color(android.graphics.Color.parseColor(prefs.clusterHudColour())) else null
             // the HUD card wears the alert pill's model filled with the chosen colour, shaded
             // by luminance as the cluster shades it, so the preview matches the display
@@ -2798,7 +2802,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         v.levels = intArrayOf(0, 0, 1, 0, 2, 0, 0, 1, 0, 0)
                         v.events = listOf(0.45f to "camera", 0.72f to "hazard")
                         v.frac = 0.32f; v.night = night
-                        v.accent = if (prefs.clusterHud())
+                        v.accent = if (hud)
                             android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
                         v.bgAlpha = if (hud) (100 - prefs.clusterHudAlpha()) * 255 / 100
                             else if (prefs.has(PreferenceKeys.CLUSTER_TIMELINE_ALPHA))
@@ -2832,7 +2836,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                             if (routePts.size > 1) i.toFloat() / (routePts.size - 1) else 0f }
                         v.sev = IntArray(maxOf(0, routePts.size - 1)) { if (it == 3) 1 else 0 }
                         v.frac = 0.32f; v.heading = bearing; v.night = night
-                        v.accent = if (prefs.clusterHud())
+                        v.accent = if (hud)
                             android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
                         v.bgAlpha = if (hud) (100 - prefs.clusterHudAlpha()) * 255 / 100
                             else if (prefs.has(PreferenceKeys.CLUSTER_MINI_ALPHA))
