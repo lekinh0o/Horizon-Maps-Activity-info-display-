@@ -224,11 +224,14 @@ internal object I18nDriverDisplay {
         "Alert height",
         "Speed limit sign width",
         "Speed limit sign height",
-        "How wide it may grow; it still wraps its content",
+        "Scales it sideways; it still wraps its content",
         "How tall its writing is",
         "Destination address on arrival",
         "The number and street in the last 500 m, to check against the houses",
-        "Example address"
+        "Example address",
+        "Arrow HUD address position",
+        "Arrow HUD address width",
+        "Arrow HUD address height"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -450,11 +453,14 @@ internal object I18nDriverDisplay {
         "Altura do alerta",
         "Largura da placa de limite de velocidade",
         "Altura da placa de limite de velocidade",
-        "Quão largo pode crescer; continua a ajustar-se ao conteúdo",
+        "Escala na horizontal; continua a ajustar-se ao conteúdo",
         "Quão alta é a sua escrita",
         "Endereço do destino à chegada",
         "O número e a rua nos últimos 500 m, para conferir com as casas",
-        "Endereço de exemplo"
+        "Endereço de exemplo",
+        "Posição do endereço no Arrow HUD",
+        "Largura do endereço no Arrow HUD",
+        "Altura do endereço no Arrow HUD"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -674,11 +680,14 @@ internal object I18nDriverDisplay {
         "Altura do alerta",
         "Largura da placa de limite de velocidade",
         "Altura da placa de limite de velocidade",
-        "Quão largo pode crescer; continua se ajustando ao conteúdo",
+        "Escala na horizontal; continua se ajustando ao conteúdo",
         "Quão alta é a escrita dele",
         "Endereço do destino na chegada",
         "O número e a rua nos últimos 500 m, para conferir com as casas",
-        "Endereço de exemplo"
+        "Endereço de exemplo",
+        "Posição do endereço no Arrow HUD",
+        "Largura do endereço no Arrow HUD",
+        "Altura do endereço no Arrow HUD"
     ),
     )
 

@@ -1757,7 +1757,9 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Arrow HUD distance size", "Arrow HUD distance width", "Arrow HUD distance height",
     "Arrow HUD distance position",
     "Arrow HUD trip place", "Arrow HUD trip position",
-    "Arrow HUD trip width", "Arrow HUD trip height" -> "arrow"
+    "Arrow HUD trip width", "Arrow HUD trip height",
+    "Arrow HUD address position", "Arrow HUD address width",
+    "Arrow HUD address height" -> "arrow"
     "Show places", "Fuel stations", "Fast food", "Bakeries",
     "Convenience stores", "Shopping centres" -> "places"
     "Sun in its real place", "Flatten the map to 2D at turns", "Tilt with speed",
@@ -1786,7 +1788,7 @@ private fun driverTabFor(title: String): String? = when (title) {
 private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
                      wKey: String, hKey: String, wh: Pair<Int, Int>) {
     SSlider(L.t(titleW), wh.first.toFloat(), 50f..200f, "%",
-        sub = L.t("How wide it may grow; it still wraps its content"),
+        sub = L.t("Scales it sideways; it still wraps its content"),
         steps = 29, reset = 100f, live = true) { prefs.put(wKey, it) }
     SSlider(L.t(titleH), wh.second.toFloat(), 50f..200f, "%",
         sub = L.t("How tall its writing is"),
@@ -2043,6 +2045,25 @@ private fun DriverDisplaySection(prefs: Prefs) {
             DriverWH(prefs, "Arrow HUD trip width", "Arrow HUD trip height",
                 PreferenceKeys.CLUSTER_ARROW_TOTAL_W, PreferenceKeys.CLUSTER_ARROW_TOTAL_H,
                 prefs.clusterArrowTotalWH())
+            // the arrival address card, apart from the next step: place and size as
+            // the trip pill's, only while the address itself is switched on
+            if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true)) {
+                SNudgeArrows(L.t("Arrow HUD address position"),
+                    prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PY, 0),
+                    move = { dx, dy ->
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_PX,
+                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PX, 0) + dx).coerceIn(-2000, 2000))
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_PY,
+                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PY, 0) + dy).coerceIn(-2000, 2000))
+                    },
+                    reset = {
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_PX, 0)
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_PY, 0)
+                    })
+                DriverWH(prefs, "Arrow HUD address width", "Arrow HUD address height",
+                    PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H,
+                    prefs.clusterArrowAddrWH())
+            }
         }
         "places" -> {
         // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
@@ -2967,8 +2988,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                     v.setData(
                         maneuver = "TURN_RIGHT",
                         distText = "300 m",
-                        roadText = if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true))
-                            "🏁 " + L.t("Example address") else L.t("Example turn"),
+                        roadText = L.t("Example turn"),
                         totalText = "12 min · 8,4 km · 16:32",
                         totalPos = prefs.clusterArrowTotalPos(),
                         accent = android.graphics.Color.parseColor(prefs.clusterHudColour()),
@@ -2983,6 +3003,12 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         arrowW = arrowHudW, distW = arrowDistW,
                         totalW = arrowTotalW, totalH = arrowTotalH,
                         totalPx = arrowTotalPx, totalPy = arrowTotalPy,
+                        addrText = if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true))
+                            "🏁 " + L.t("Example address") else "",
+                        addrPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PX, 0),
+                        addrPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PY, 0),
+                        addrW = prefs.clusterArrowAddrWH().first,
+                        addrH = prefs.clusterArrowAddrWH().second,
                         // an example four-lane junction, in the big arrow's place as
                         // on the display, so its size, place and tilt show while adjusting
                         lanes = listOf(
@@ -3031,10 +3057,12 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         else -> Alignment.BottomCenter
                     })
                     .padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
-                    .widthIn(max = (620 * k * cardWScale).dp)
+                    .widthIn(max = (900 * k).dp)
                     .graphicsLayer {
                         translationX = prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) * nudgeK
                         translationY = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) * nudgeK
+                        // width % stretches the card sideways, as on the display
+                        scaleX = (cardWScale / cardScale.coerceAtLeast(0.01f)).coerceIn(0.5f, 2f)
                     }
                     .clip(RoundedCornerShape(((if (hudFill != null) 18 else 14) * k).dp))
                     .background((hudFill ?: Color(0xFF0C1119)).copy(alpha = cardAlpha))
@@ -3200,7 +3228,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 .clip(RoundedCornerShape((18 * k).dp))
                 .background(alertBase.copy(alpha = alertAlpha))
                 .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((18 * k).dp))
-                .widthIn(max = (700 * k * prefs.clusterAlertWH().first / 100f).dp)
+                .widthIn(max = (900 * k).dp)
+                .graphicsLayer {
+                    scaleX = (prefs.clusterAlertWH().first.toFloat() /
+                        prefs.clusterAlertWH().second.coerceAtLeast(1)).coerceIn(0.5f, 2f)
+                }
                 .padding(horizontal = (14 * k * prefs.clusterAlertWH().first / 100f).dp,
                     vertical = (7 * k * prefs.clusterAlertWH().second / 100f).dp),
                 contentAlignment = Alignment.Center) {

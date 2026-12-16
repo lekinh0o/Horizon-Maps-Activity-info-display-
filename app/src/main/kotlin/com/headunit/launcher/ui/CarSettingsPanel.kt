@@ -450,6 +450,32 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     { prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_H, (v - 5).coerceAtLeast(50)) },
                                     { prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_H, (v + 5).coerceAtMost(200)) })
                             }
+                            if (cluster && arrowHud && prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true)) item {
+                                SetNudgeArrows("st-cluarrowaddrpos", L.t("Arrow HUD address position"),
+                                    prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PY, 0),
+                                    move = { dx, dy ->
+                                        prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_PX,
+                                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PX, 0) + dx).coerceIn(-2000, 2000))
+                                        prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_PY,
+                                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PY, 0) + dy).coerceIn(-2000, 2000))
+                                    },
+                                    reset = {
+                                        prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_PX, 0)
+                                        prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_PY, 0)
+                                    })
+                            }
+                            if (cluster && arrowHud && prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true)) item {
+                                val v = prefs.clusterArrowAddrWH().first
+                                SetStepper("st-cluarrowaddrw", L.t("Arrow HUD address width"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_W, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_W, (v + 5).coerceAtMost(200)) })
+                            }
+                            if (cluster && arrowHud && prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true)) item {
+                                val v = prefs.clusterArrowAddrWH().second
+                                SetStepper("st-cluarrowaddrh", L.t("Arrow HUD address height"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_H, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_H, (v + 5).coerceAtMost(200)) })
+                            }
                         }
                         if (driverTab == "places") {
                             if (cluster && !hud && !arrowHud) item {

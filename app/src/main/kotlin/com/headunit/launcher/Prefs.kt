@@ -612,9 +612,10 @@ internal object PreferenceKeys {
      *  trip). The address is the destination's own name/address as the search gave it. */
     const val CLUSTER_ARRIVAL_ADDR = "clusterarrivaladdr"
     /** Each driver-display element's width and height in percent, apart from each other:
-     *  width is how wide it may grow (its writing wraps inside that), height how tall its
-     *  writing and rows are. The element still wraps its content - a short street makes a
-     *  narrow card at any width - so nothing is stretched empty and nothing is cut off.
+     *  width scales it sideways (its writing, padding and wrap room together, so moving
+     *  it always shows) and height scales its writing and rows. The element still wraps
+     *  its content - a short street makes a narrower card than a long one at any width -
+     *  so nothing is stretched empty and nothing is cut off.
      *  Absent until first moved: until then both read as the element's old one size
      *  (the card's, the Arrow arrow's and distance block's), or 100 for the elements that
      *  never had a size, so nothing jumps. The old size keys stay for older backups. */
@@ -634,6 +635,13 @@ internal object PreferenceKeys {
     const val CLUSTER_LIMIT_H = "clusterlimith"
     const val CLUSTER_ALERT_W = "clusteralertw"
     const val CLUSTER_ALERT_H = "clusteralerth"
+    /** Arrow HUD's arrival address card: its place as 20 px nudges from the top centre
+     *  (0,0 to start with, clear of the arrow, the distance block and the trip pill) and
+     *  its width/height percents, as the other elements'. Only read while Arrow HUD is on. */
+    const val CLUSTER_ARROW_ADDR_PX = "clusterarrowaddrpx"
+    const val CLUSTER_ARROW_ADDR_PY = "clusterarrowaddrpy"
+    const val CLUSTER_ARROW_ADDR_W = "clusterarrowaddrw"
+    const val CLUSTER_ARROW_ADDR_H = "clusterarrowaddrh"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
@@ -978,6 +986,8 @@ class Prefs(ctx: Context) {
         clusterCompWH(PreferenceKeys.CLUSTER_LIMIT_W, PreferenceKeys.CLUSTER_LIMIT_H, 100, 50, 200)
     fun clusterAlertWH(): Pair<Int, Int> =
         clusterCompWH(PreferenceKeys.CLUSTER_ALERT_W, PreferenceKeys.CLUSTER_ALERT_H, 100, 50, 200)
+    fun clusterArrowAddrWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H, 100, 50, 200)
 
     /** The Immersive HUD accent colour, amber until another is picked; a malformed saved value
      *  (an edited backup) falls back to the amber rather than breaking the route's colour. */
