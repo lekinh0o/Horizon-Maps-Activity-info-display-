@@ -475,7 +475,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     Text(L.t("Position and size apply straight away."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            if (cluster && !arrowHud) item { SetSwitch("st-clucar", L.t("Car model"), L.t("Show your car instead of the arrow"),
+                            // classic's alone, as on the phone: the HUDs wear their own neon arrow
+                            if (cluster && !hud && !arrowHud) item { SetSwitch("st-clucar", L.t("Car model"), L.t("Show your car instead of the arrow"),
                                 prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) { prefs.put(PreferenceKeys.CLUSTER_CAR_MODEL, it) } }
                             if (cluster && !arrowHud) item {
                                 val v = prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20)

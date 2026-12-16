@@ -848,10 +848,15 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         m.setMe(pos, bearing, 0)
         // the car model or the arrow, as its switch stands now (not only as the map was made): turning the car
         // model off puts the arrow back straight away, and turning it on swaps the arrow for the car, the main
-        // screen's shape and colour (the real 3D model with full detail, its picture on the flat map)
-        val wantCar = prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)
-        // in Immersive HUD the arrow (or the car model's body) wears the accent colour, glow and
-        // all; the key carries it so picking the style or a colour swaps it straight away
+        // screen's shape and colour (the real 3D model with full detail, its picture on the flat map).
+        // The model is classic's alone: Immersive HUD (Arrow HUD's no-route face included, hudOn)
+        // always wears its own translucent neon arrow, whatever the switch stands at - the switch
+        // is not read there, so the opaque model cannot leak into the HUD, and coming back to
+        // classic restores it exactly as it was left. (Arrow HUD guiding never reaches here: it
+        // returned above, black and mapless.)
+        val wantCar = !hudOn && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)
+        // in Immersive HUD the arrow wears the accent colour, glow and all; the key carries
+        // wantCar and the colour, so picking the style or a colour swaps it straight away
         val locKey = "$wantCar|${hud ?: ""}|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
             prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6") + "|" + prefs.b(PreferenceKeys.MODEL_GLOW, true)
         if (locKey != locatorApplied) {
@@ -859,7 +864,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             try {
                 if (wantCar) {
                     m.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
-                    m.setLocator("model", "car|" + (hud ?: prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) + "|" + (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
+                    m.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" + (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
                 } else m.setLocator("arrow", hud ?: prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
             } catch (x: Exception) { }
         }

@@ -2058,7 +2058,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
         val carPitch = if (hud) prefs.clusterHudPitch() else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
         val carMaxY = (((0.75 - (0.35 + ((carPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
         if (!arrowHud) SGroup(L.t("Car and arrow"), footer = L.t("Position and size apply straight away.")) {
-            SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
+            // classic's alone: the HUDs wear their own neon arrow, so the switch is only
+            // offered where it has an effect (the X/Y place below still moves the HUD arrow)
+            if (!hud && !arrowHud) SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
                 L.t("Show your car instead of the arrow"))
             SSlider(L.t("Car left/right"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
                 sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
@@ -2827,9 +2829,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             // terrain off, as on the real display: it occludes the location-indicator car model
             map.setExtras(extras, extras, extras, false, false, extras, extras)
             map.setLightOpts(MapBinding.LightOpts(sunReal = !hudFlat && prefs.b(PreferenceKeys.CLUSTER_SUN, false)))
-            if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
+            // as on the real display: the car model is classic's alone, the HUDs preview
+            // their neon arrow whatever the switch stands at
+            if (!hudFlat && !arrowHud && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
                 map.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
-                map.setLocator("model", "car|" + (if (hudFlat) prefs.clusterHudColour() else prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) + "|" +
+                map.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
                     (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
             } else map.setLocator("arrow", if (hudFlat) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
             val standard = hudFlat || cols != "mapbox" || font.isNotEmpty() || clusterFull ||
