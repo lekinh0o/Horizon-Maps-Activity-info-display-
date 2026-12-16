@@ -543,6 +543,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 prefs.b(PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_CONVENIENCE, it) } }
                             if (cluster && classicInUse && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoimall", L.t("Shopping centres"), "",
                                 prefs.b(PreferenceKeys.CLUSTER_POI_MALL, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_MALL, it) } }
+                            if (cluster && classicInUse && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoipharm", L.t("Pharmacies"), "",
+                                prefs.b(PreferenceKeys.CLUSTER_POI_PHARMACY, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_PHARMACY, it) } }
 
                             if (cluster && (hud || arrowHud)) item { SetSwitch("st-cluhudplaces", L.t("Places in Immersive HUD"),
                                 L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"),

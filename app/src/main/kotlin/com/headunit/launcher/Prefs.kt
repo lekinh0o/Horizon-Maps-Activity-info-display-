@@ -539,6 +539,7 @@ internal object PreferenceKeys {
     const val CLUSTER_POI_BAKERY = "clusterpoibakery"
     const val CLUSTER_POI_CONVENIENCE = "clusterpoiconvenience"
     const val CLUSTER_POI_MALL = "clusterpoimall"
+    const val CLUSTER_POI_PHARMACY = "clusterpoipharmacy"
     /** Brand logos on the driver's display places (the chain's own icon, fetched once and
      *  cached, as search results wear): on to start with, as a place with no known chain or
      *  no logo keeps its generic kind icon, so nothing is lost where there is no logo. */

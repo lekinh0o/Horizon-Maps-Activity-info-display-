@@ -1211,13 +1211,14 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // in Immersive HUD places are off unless its own switch asks for them (all kinds then):
         // the classic Places switches are classic's, and the flat HUD map stays clean by default
         val kinds = if (hudShowing()) {
-            if (prefs.clusterHudPlaces()) listOf("fuel", "fastfood", "bakery", "convenience", "mall") else emptyList()
+            if (prefs.clusterHudPlaces()) listOf("fuel", "fastfood", "bakery", "convenience", "mall", "pharmacy") else emptyList()
         } else if (!prefs.b(PreferenceKeys.CLUSTER_POI, true)) emptyList() else listOfNotNull(
             if (prefs.b(PreferenceKeys.CLUSTER_POI_FUEL, false)) "fuel" else null,
             if (prefs.b(PreferenceKeys.CLUSTER_POI_FASTFOOD, true)) "fastfood" else null,
             if (prefs.b(PreferenceKeys.CLUSTER_POI_BAKERY, true)) "bakery" else null,
             if (prefs.b(PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)) "convenience" else null,
-            if (prefs.b(PreferenceKeys.CLUSTER_POI_MALL, true)) "mall" else null)
+            if (prefs.b(PreferenceKeys.CLUSTER_POI_MALL, true)) "mall" else null,
+            if (prefs.b(PreferenceKeys.CLUSTER_POI_PHARMACY, true)) "pharmacy" else null)
         val logos = prefs.b(PreferenceKeys.CLUSTER_POI_LOGOS, true)
         val key = kinds.joinToString(",") + if (logos) "|logos" else ""
         if (kinds.isEmpty()) {

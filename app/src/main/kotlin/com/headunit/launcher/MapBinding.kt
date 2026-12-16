@@ -2289,6 +2289,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             addImg(st, "dl-cpoi-bakery", poiBitmap(0xFFB7791F.toInt(), 4))
             addImg(st, "dl-cpoi-convenience", poiBitmap(0xFF0E7C86.toInt(), 5))
             addImg(st, "dl-cpoi-mall", poiBitmap(0xFF7A4FA3.toInt(), 6))
+            addImg(st, "dl-cpoi-pharmacy", poiBitmap(0xFF1E9E6A.toInt(), 7))
             addClusterLogoImgs(st)
             addS(st, GeoJsonSource.Builder("dl-cpoi").featureCollection(empty()).build())
             // the place's own icon: its brand logo where one is loaded, its kind's generic icon otherwise
@@ -2309,7 +2310,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /**
      * A round icon in [col] with a white edge: 0 a petrol pump, 1 a lightning bolt (a charger), 2 a "P" (parking),
-     * 3 a burger, 4 a loaf, 5 a shop front, 6 a shopping bag (the driver's display places). In the Horizon
+     * 3 a burger, 4 a loaf, 5 a shop front, 6 a shopping bag, 7 a cross (the driver's display places). In the Horizon
      * theme, as Mapbox's demo: a rounded square in the colour standing on a small dot that marks the spot (anchored at its bottom).
      */
     private fun poiBitmap(col: Int, kind: Int): Bitmap {
@@ -2357,6 +2358,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 for (x in listOf(24.5f, 36f, 47.5f)) c.drawCircle(x, 31f, 5.5f, w)
                 c.drawRect(RectF(23f, 35f, 49f, 55f), w)
                 c.drawRect(RectF(32f, 42f, 40f, 55f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col })
+            }
+            7 -> {
+                // a pharmacy cross
+                c.drawRoundRect(RectF(29f, 17f, 43f, 55f), 3f, 3f, w)
+                c.drawRoundRect(RectF(17f, 29f, 55f, 43f), 3f, 3f, w)
             }
             6 -> {
                 // a shopping bag with its handle

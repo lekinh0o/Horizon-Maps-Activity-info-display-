@@ -611,6 +611,7 @@ object Overpass {
         "bakery" -> "[\"shop\"=\"bakery\"]"
         "convenience" -> "[\"shop\"=\"convenience\"]"
         "mall" -> "[\"shop\"~\"^(mall|department_store)$\"]"
+        "pharmacy" -> "[\"amenity\"=\"pharmacy\"]"
         "coffee" -> "[\"amenity\"=\"cafe\"]"
         "toilets" -> "[\"amenity\"=\"toilets\"]"
         "services" -> "[\"highway\"~\"^(services|rest_area)$\"]"
@@ -622,7 +623,8 @@ object Overpass {
     fun kindLabel(kind: String): String = when (kind) {
         "fuel" -> "Fuel station"; "fuel_e85" -> "E85 station"; "fuel_lpg" -> "LPG station"; "charging" -> "Charging point"; "food" -> "Food"; "coffee" -> "Coffee"
         "toilets" -> "Toilets"; "services", "services_mw" -> "Services"; "lorrypark" -> "Lorry park"
-        "fastfood" -> "Fast food"; "bakery" -> "Bakery"; "convenience" -> "Convenience store"; "mall" -> "Shopping centre"; else -> "Car park"
+        "fastfood" -> "Fast food"; "bakery" -> "Bakery"; "convenience" -> "Convenience store"; "mall" -> "Shopping centre"
+        "pharmacy" -> "Pharmacy"; else -> "Car park"
     }
 
     /** kind: "fuel", "charging", "parking", "food", "coffee", "toilets" or "services". */
@@ -644,7 +646,7 @@ object Overpass {
     /**
      * Places for the driver's display layer, all the kinds asked for in one query: within [radius]
      * metres of the route line ahead, or around [centre] when there is no line. Returns each place's
-     * position, kind ("fuel", "fastfood", "bakery", "convenience", "mall") and name (empty when
+     * position, kind ("fuel", "fastfood", "bakery", "convenience", "mall", "pharmacy") and name (empty when
      * unmapped). Blocking, like [nearbyAlong]; throws when every server fails, so the caller can
      * keep what it already shows and try again much later.
      */
@@ -670,6 +672,7 @@ object Overpass {
                 tags.optString("shop") == "bakery" -> "bakery"
                 tags.optString("shop") == "convenience" -> "convenience"
                 tags.optString("shop") == "mall" || tags.optString("shop") == "department_store" -> "mall"
+                tags.optString("amenity") == "pharmacy" -> "pharmacy"
                 else -> continue
             }
             if (kind !in kinds) continue

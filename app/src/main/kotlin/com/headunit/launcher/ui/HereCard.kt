@@ -103,8 +103,14 @@ internal fun HereCardView(engine: NavEngine, h: NavEngine.HereCard, maxH: androi
         Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = Look.PAD, end = 14.dp, top = 14.dp, bottom = Look.PAD)) {
             // the name, what kind of place, and open or closed
             Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.size(46.dp).clip(Look.TileShape).background(accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                // a known chain wears its own logo here, as search results do ("Drogaria Araujo"
+                // included: Logos drops the generic head word); anywhere else, the kind/land icon
+                if (dropped) Box(Modifier.size(46.dp).clip(Look.TileShape).background(accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
                     Icon(kindIcon ?: landIcon(h.landClass, dropped), null, tint = accent, modifier = Modifier.size(26.dp))
+                } else PlaceLogo(h.place.copy(web = h.place.web.ifBlank { d?.website.orEmpty() }), 46.dp) {
+                    Box(Modifier.size(46.dp).clip(Look.TileShape).background(accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        Icon(kindIcon ?: landIcon(h.landClass, dropped), null, tint = accent, modifier = Modifier.size(26.dp))
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

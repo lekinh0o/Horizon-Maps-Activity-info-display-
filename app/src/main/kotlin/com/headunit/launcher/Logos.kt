@@ -59,6 +59,9 @@ object Logos {
         "supermercados bh" to "supermercadosbh.com.br", "epa" to "epa.com.br", "verdemar" to "verdemar.com.br",
         "droga raia" to "drogaraia.com.br", "raia" to "drogaraia.com.br", "drogasil" to "drogasil.com.br",
         "pacheco" to "drogariaspacheco.com.br", "panvel" to "panvel.com", "araujo" to "araujo.com.br",
+        "drogaria sao paulo" to "drogariasaopaulo.com.br", "pague menos" to "paguemenos.com.br",
+        "ultrafarma" to "ultrafarma.com.br", "drogaria venancio" to "drogariavenancio.com.br",
+        "drogaria rosario" to "drogariarosario.com.br", "supermercado bh" to "supermercadosbh.com.br",
         "americanas" to "americanas.com.br", "renner" to "lojasrenner.com.br", "c a" to "cea.com.br",
         "riachuelo" to "riachuelo.com.br", "marisa" to "marisa.com.br", "casas bahia" to "casasbahia.com.br",
         "magazine luiza" to "magazineluiza.com.br", "magalu" to "magazineluiza.com.br",
@@ -73,13 +76,29 @@ object Logos {
             .let { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "") }
             .replace(Regex("[^a-z0-9]+"), " ").trim()
 
-    /** The website to take a place's logo from: its own, or a known chain's (by the start of its name). Null when there's none. */
+    // what a place is, said before the chain's own name ("Drogaria Araujo", "Farmácia Pacheco",
+    // "Posto Ipiranga", "Supermercado BH"): dropped, one or more, before matching the chain
+    private val genericHeads = setOf(
+        "drogaria", "drogarias", "farmacia", "farmacias", "posto", "supermercado", "supermercados",
+        "hipermercado", "mercado", "loja", "lojas", "restaurante", "padaria", "lanchonete", "hotel",
+    )
+
+    /** The website to take a place's logo from: its own, or a known chain's (by the start of its name,
+     *  after any generic head word). Null when there's none. Search results name the chain alone
+     *  ("Araujo") where the map names the place ("Drogaria Araujo"): both must land on the chain. */
     fun domainFor(p: Place): String? {
         host(p.web)?.let { return it }
-        val n = norm(p.name)
+        var n = norm(p.name)
         if (n.isEmpty()) return null
-        // the longest chain name the place's name starts with ("bp pulse" before "bp")
-        return chains.entries.filter { n == it.key || (it.key !in exactOnly && n.startsWith(it.key + " ")) }.maxByOrNull { it.key.length }?.value
+        // the name as it stands, then with each generic head word dropped in turn
+        while (true) {
+            // the longest chain name the place's name starts with ("bp pulse" before "bp")
+            chains.entries.filter { n == it.key || (it.key !in exactOnly && n.startsWith(it.key + " ")) }
+                .maxByOrNull { it.key.length }?.let { return it.value }
+            val head = n.substringBefore(' ')
+            if (head !in genericHeads || head == n) return null
+            n = n.substringAfter(' ')
+        }
     }
 
     private fun host(url: String): String? {

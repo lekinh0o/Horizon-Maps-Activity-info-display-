@@ -374,6 +374,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Bakeries", "Bakeries on the driver's display", "Places", 19),
     SettingRef("Convenience stores", "Convenience stores on the driver's display", "Places", 19),
     SettingRef("Shopping centres", "Shopping centres on the driver's display", "Places", 19),
+    SettingRef("Pharmacies", "Pharmacies on the driver's display", "Places", 19),
     SettingRef("Brand logos", "Chain logos instead of generic icons on the driver's display places", "Places", 19),
     SettingRef("Sun in its real place", "Sun and moon light on the driver's display", "Light & 3D", 19),
     SettingRef("Flatten the map to 2D at turns", "Flatten the driver's display map at turns", "Light & 3D", 19),

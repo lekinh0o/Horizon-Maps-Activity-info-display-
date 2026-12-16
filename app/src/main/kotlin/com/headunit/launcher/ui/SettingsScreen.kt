@@ -1791,7 +1791,7 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Arrow HUD address height" -> "arrow"
     "Places in Immersive HUD",
     "Show places", "Fuel stations", "Fast food", "Bakeries",
-    "Convenience stores", "Shopping centres", "Brand logos" -> "places"
+    "Convenience stores", "Shopping centres", "Pharmacies", "Brand logos" -> "places"
     "Sun in its real place", "Flatten the map to 2D at turns", "Tilt with speed",
     "Circle the car when stopped", "Traffic overview when stopped" -> "light"
     "Car model", "Car left/right", "Car up/down", "Car and arrow size",
@@ -2125,6 +2125,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     SToggle(prefs, L.t("Bakeries"), PreferenceKeys.CLUSTER_POI_BAKERY, true)
                     SToggle(prefs, L.t("Convenience stores"), PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)
                     SToggle(prefs, L.t("Shopping centres"), PreferenceKeys.CLUSTER_POI_MALL, true)
+                    SToggle(prefs, L.t("Pharmacies"), PreferenceKeys.CLUSTER_POI_PHARMACY, true)
                 }
             }
             if (hud || arrowHud) SToggle(prefs, L.t("Places in Immersive HUD"), PreferenceKeys.CLUSTER_HUD_PLACES, false,
