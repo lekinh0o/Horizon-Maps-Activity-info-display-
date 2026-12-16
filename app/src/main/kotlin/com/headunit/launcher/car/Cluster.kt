@@ -263,12 +263,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 val pd = (4 * dens).toInt(); setPadding(pd, pd, pd, pd)
             }
             val words = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding((8 * dens).toInt(), 0, 0, 0) }
-            val dist = label(true); val street = label(false).apply { alpha = 0.9f }
+            val dist = label(true); val street = label(false).apply { alpha = 0.9f; maxLines = 2 }
             words.addView(dist); words.addView(street)
             val box0 = (18f * 2.1f * dens).toInt()
             turnRow.addView(arrow, android.widget.LinearLayout.LayoutParams(box0, box0)); turnRow.addView(words)
             val trip = label(true).apply {
-                gravity = android.view.Gravity.CENTER
+                gravity = android.view.Gravity.CENTER; maxLines = 3
                 val ph = (10 * dens).toInt(); val pv = (3 * dens).toInt(); setPadding(ph, pv, ph, pv)
             }
             // a hairline of light between the turn and the trip figures, as the glass panels' brighter edge.
@@ -483,8 +483,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try {
             val area = effectiveVisible()
             val gap = (8 * barDens).toInt()
-            // (never wider than the part that shows: a long road name ends in "…")
-            val maxW = (area.width() - 2 * gap).coerceAtLeast((120 * barDens).toInt())
+            // width % is how wide the card may grow: its writing wraps inside that (the
+            // street over two lines), and a short street still makes a narrow card - the
+            // card wraps its content, it is never stretched to the width picked, and
+            // never wider than the part that shows
+            val maxW = ((area.width() - 2 * gap) * prefs.clusterCardWH().first / 100)
+                .coerceIn((120 * barDens).toInt(), (area.width() - 2 * gap).coerceAtLeast((120 * barDens).toInt()))
             cardTrip?.maxWidth = maxW
             cardStreet?.maxWidth = (maxW - (cardArrow?.width ?: 0) - (24 * barDens).toInt()).coerceAtLeast((60 * barDens).toInt())
             val anchor = anchorOf(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
@@ -524,10 +528,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val area = effectiveVisible()
             val gap = (8 * barDens).toInt()
             val anchor = anchorOf(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
-            val want = ((area.width() - 2 * gap) * if (anchor.first == 0) 0.8f else 0.55f).toInt()
-                .coerceAtLeast((140 * barDens).toInt())
+            val (tlW, tlH) = prefs.clusterTimelineWH()
+            val want = (((area.width() - 2 * gap) * if (anchor.first == 0) 0.8f else 0.55f) * tlW / 100).toInt()
+                .coerceIn((140 * barDens).toInt(), (area.width() - 2 * gap).coerceAtLeast((140 * barDens).toInt()))
+            val wantH = (44 * barDens * tlH / 100).toInt().coerceAtLeast((22 * barDens).toInt())
             val lp = v.layoutParams as FrameLayout.LayoutParams
-            if (lp.width != want) { lp.width = want; v.layoutParams = lp }
+            if (lp.width != want || lp.height != wantH) { lp.width = want; lp.height = wantH; v.layoutParams = lp }
             // Pixels now, not percent, like the card and the mini map: fold the legacy nudges
             // into CLUSTER_TIMELINE_PX/PY the first time, with this display's real geometry, so
             // the timeline does not jump. Each axis only while absent, so an arrow tap made
@@ -554,6 +560,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val anchor = when (prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr")) {
                 "tl" -> -1 to -1; "bl" -> -1 to 1; "br" -> 1 to 1; else -> 1 to -1
             }
+            val (miniW, miniH) = prefs.clusterMiniWH()
+            val lp = v.layoutParams as FrameLayout.LayoutParams
+            val wantW = (132 * barDens * miniW / 100).toInt().coerceAtLeast((48 * barDens).toInt())
+            val wantH = (132 * barDens * miniH / 100).toInt().coerceAtLeast((48 * barDens).toInt())
+            if (lp.width != wantW || lp.height != wantH) { lp.width = wantW; lp.height = wantH; v.layoutParams = lp }
             placeAnchored(v, anchor, 0, px = prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0),
                 py = prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0))
         } catch (e: Exception) { }
@@ -646,6 +657,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  black there. Shared by all three visual styles, as the sign itself is. */
     private fun placeLimitSign() {
         val v = limitSignView ?: return
+        val (limW, limH) = prefs.clusterLimitWH()
+        val lp = v.layoutParams as FrameLayout.LayoutParams
+        val wantW = (56 * barDens * limW / 100).toInt().coerceAtLeast((28 * barDens).toInt())
+        val wantH = (56 * barDens * limH / 100).toInt().coerceAtLeast((28 * barDens).toInt())
+        if (lp.width != wantW || lp.height != wantH) { lp.width = wantW; lp.height = wantH; v.layoutParams = lp }
         val px = prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0).coerceIn(-2000, 2000)
         val py = prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0).coerceIn(-2000, 2000)
         limitSignPlacedPx = px; limitSignPlacedPy = py
@@ -1073,7 +1089,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // the whole next step, uncut: the view wraps it over up to three lines at the size
         // the driver picked, so nothing here is shortened first (it used to be cut at 40
         // characters and then again with an ellipsis in the drawing)
-        val road = if (turn == null) "" else listOf(
+        val addr = if (eta != null && eta.dist <= 500.0) arrivalAddress(e) else ""
+        val road = if (addr.isNotBlank()) "🏁 $addr" else if (turn == null) "" else listOf(
             if (turn.maneuver.uppercase().startsWith("ROUNDABOUT") && turn.exit > 0)
                 com.headunit.launcher.L.t("Take exit {0}", turn.exit) else "",
             turn.street.ifBlank { turn.sign },
@@ -1122,11 +1139,15 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             sides = if (rb && turn != null)
                 com.headunit.launcher.ui.roundaboutArms(turn.rbIn, turn.rbOut, turn.rbExits) else turn?.sides,
             area = effectiveVisible(),
-            arrowSize = prefs.clusterArrowHudSize(),
+            arrowSize = prefs.clusterArrowHudWH().second,
+            arrowW = prefs.clusterArrowHudWH().first,
             arrowTilt = prefs.clusterArrowHudTilt(),
             arrowPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0).coerceIn(-2000, 2000),
             arrowPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0).coerceIn(-2000, 2000),
-            distSize = prefs.clusterArrowDistSize(),
+            distSize = prefs.clusterArrowDistWH().second,
+            distW = prefs.clusterArrowDistWH().first,
+            totalW = prefs.clusterArrowTotalWH().first,
+            totalH = prefs.clusterArrowTotalWH().second,
             distPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0).coerceIn(-2000, 2000),
             distPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0).coerceIn(-2000, 2000),
             totalPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0).coerceIn(-2000, 2000),
@@ -1199,6 +1220,19 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
 
     /** The main screen's alert pop-up, mirrored on the driver's display when switched on (the car's settings). The
      *  engine clears it itself when its time is up, so this only follows what it shows. */
+    /** The alert pill at its width/height percents: width is how wide it may grow (the
+     *  writing wraps inside it, two lines), height its writing and padding. It still
+     *  wraps its content - a short alert is a short pill at any width. */
+    private fun sizeAlert(a: android.widget.TextView) {
+        val (alW, alH) = prefs.clusterAlertWH()
+        val area = effectiveVisible()
+        a.maxWidth = ((area.width() - (16 * barDens).toInt()) * alW / 100)
+            .coerceAtLeast((120 * barDens).toInt())
+        a.textSize = (when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }) * alH / 100f
+        val ph = (14 * barDens * alW / 100).toInt(); val pv = (7 * barDens * alH / 100).toInt()
+        if (a.paddingLeft != ph || a.paddingTop != pv) a.setPadding(ph, pv, ph, pv)
+    }
+
     private fun updateAlert(e: NavEngine?) {
         val a = alertView ?: return
         val now = if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) e?.alert else null
@@ -1206,7 +1240,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // the text size, the card's transparency, the colour picked and the 20 px
             // nudges still apply to an alert already showing
             if (now != null) {
-                a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+                sizeAlert(a)
                 val col = alertColour(now.kind)
                 if (col != alertBaseCol) { alertBaseCol = col; alertAlphaSet = -1 }
                 applyAlertAlpha()
@@ -1219,7 +1253,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         alertShown = now
         if (now == null) { a.visibility = android.view.View.GONE; return }
         a.text = now.text
-        a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+        sizeAlert(a)
         alertBaseCol = alertColour(now.kind)
         alertAlphaSet = -1
         applyAlertAlpha()
@@ -1255,6 +1289,20 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         (a.background as? android.graphics.drawable.GradientDrawable)?.setColor(withAlpha(alertBaseCol, alpha))
     }
 
+    /** The destination's address for the last stretch and the arrival itself, or "".
+     *  What the engine has is the destination as the search gave it: its name (for an
+     *  address, "28 Wren Gardens, Alder Holt" - number and street first) and its
+     *  secondary line (town and the like). There is no separate house-number field to
+     *  show, so the name is shown whole, with the secondary line when it adds anything. */
+    private fun arrivalAddress(e: NavEngine?): String {
+        if (e == null || !prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true)) return ""
+        val place = e.arrival?.place ?: e.dest ?: return ""
+        val name = place.name.trim()
+        if (name.isBlank()) return ""
+        val sub = place.sub.trim()
+        return if (sub.isBlank() || name.contains(sub, ignoreCase = true)) name else "$name · $sub"
+    }
+
     /** The turn card: the next turn (arrow, distance, road) over time left · distance · arrival, refreshed once a second (only redrawn when they change). */
     private fun updateTripBar(e: NavEngine?, routing: Boolean) {
         val card = cardView ?: return
@@ -1268,8 +1316,15 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val eta = if (routing) e?.eta else null
         val imp = e?.imperial == true
         val turn = if (eta != null) e?.turn else null
-        val tripText = if (eta == null) "" else try {
-            listOf(com.headunit.launcher.Geo.fmtDur(eta.secs), com.headunit.launcher.Geo.fmtDist(eta.dist, imp), eta.arrive).joinToString(" · ")
+        // in the last 500 m (and on arrival, while the arrival card stands) the
+        // destination's address joins the trip row, so the number can be checked
+        // against the houses going past; the rest of the trip it costs nothing
+        val addr = if (eta == null || eta.dist <= 500.0) arrivalAddress(e) else ""
+        val tripText = if (eta == null) {
+            if (e?.arrival != null && addr.isNotBlank()) "🏁 $addr" else ""
+        } else try {
+            val base = listOf(com.headunit.launcher.Geo.fmtDur(eta.secs), com.headunit.launcher.Geo.fmtDist(eta.dist, imp), eta.arrive).joinToString(" · ")
+            if (addr.isBlank()) base else "$base\n🏁 $addr"
         } catch (x: Exception) { "" }
         // (at a roundabout, which exit: the arrow alone didn't say, joel941703-hash #587)
         val turnText = if (turn == null) "" else try {
@@ -1278,14 +1333,22 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             turn.maneuver + "|" + com.headunit.launcher.Geo.fmtDist(turn.dist, imp) + "|" + road
         } catch (x: Exception) { "" }
         // (the writing's size from Android Auto's settings: it was a fixed 13, very small on some cars, joel941703-hash #451)
+        // height % is the writing's size (as the old one size was); width % already set
+        // how wide the card may grow in placeCard, and the arrow box follows both axes
+        val (cardW, cardH) = prefs.clusterCardWH()
         val size = (when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }) *
-            prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150) / 100f
-        if (size != barSize) {
-            barSize = size
+            cardH / 100f
+        val sizeKey = size * 1000f + cardW
+        if (sizeKey != barSize) {
+            barSize = sizeKey
             val dip = android.util.TypedValue.COMPLEX_UNIT_DIP
             cardDist?.setTextSize(dip, size * 1.1f)
             cardStreet?.setTextSize(dip, size * 0.8f); cardTrip?.setTextSize(dip, size * 0.85f)
-            cardArrow?.let { a -> val box = (size * 2.1f * barDens).toInt(); a.layoutParams = android.widget.LinearLayout.LayoutParams(box, box) }
+            cardArrow?.let { a ->
+                val boxH = (size * 2.1f * barDens).toInt()
+                val boxW = (boxH * cardW / cardH.coerceAtLeast(1)).coerceAtLeast((16 * barDens).toInt())
+                a.layoutParams = android.widget.LinearLayout.LayoutParams(boxW, boxH)
+            }
         }
         // the card's colour as on the main screen: Settings › Map look › Turn card colour, or the road signs' colours for the country
         // and the road (GitHub #602)
@@ -1489,10 +1552,14 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     // the arrow's and the distance block's own size (percent) and place (20 px nudges from
     // where each has always sat), picked in the menus as the turn card's are
     private var arrowSize = 100
+    private var arrowW = 100
     private var arrowTilt = 0
     private var arrowPx = 0
     private var arrowPy = 0
     private var distSize = 100
+    private var distW = 100
+    private var totalW = 100
+    private var totalH = 100
     private var distPx = 0
     private var distPy = 0
     // the trip pill's fine place: 20 px nudges from the anchor picked in the menus
@@ -1518,12 +1585,13 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 exit: Int, clockwise: Boolean, exitAngle: Float, sides: List<Double>?, area: Rect?,
                 arrowSize: Int = 100, arrowPx: Int = 0, arrowPy: Int = 0, arrowTilt: Int = 0,
                 distSize: Int = 100, distPx: Int = 0, distPy: Int = 0,
+                arrowW: Int = 100, distW: Int = 100, totalW: Int = 100, totalH: Int = 100,
                 totalPx: Int = 0, totalPy: Int = 0,
                 lanes: List<Pair<List<Pair<String, Boolean>>, Boolean>> = emptyList()) {
         val s = "$maneuver|$distText|$roadText|$totalText|$totalPos|$accent|$night|$waiting|" +
             "$textScale|$exit|$clockwise|${if (exitAngle.isNaN()) "-" else Math.round(exitAngle)}|" +
             "${sides?.joinToString(",") { Math.round(it).toString() }}|$area|" +
-            "$arrowSize|$arrowPx|$arrowPy|$arrowTilt|$distSize|$distPx|$distPy|$totalPx|$totalPy|" +
+            "$arrowSize|$arrowW|$arrowPx|$arrowPy|$arrowTilt|$distSize|$distW|$distPx|$distPy|$totalPx|$totalPy|$totalW|$totalH|" +
             lanes.joinToString(";") { (d, on) -> d.joinToString(",") { "${it.first}${if (it.second) 1 else 0}" } + (if (on) "*" else "") }
         if (s == sig) return
         sig = s
@@ -1532,9 +1600,10 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         this.night = night; this.waiting = waiting; this.textScale = textScale
         this.exit = exit; this.clockwise = clockwise; this.exitAngle = exitAngle
         this.sides = sides; this.area = area
-        this.arrowSize = arrowSize; this.arrowPx = arrowPx; this.arrowPy = arrowPy
+        this.arrowSize = arrowSize; this.arrowW = arrowW; this.arrowPx = arrowPx; this.arrowPy = arrowPy
         this.arrowTilt = arrowTilt
-        this.distSize = distSize; this.distPx = distPx; this.distPy = distPy
+        this.distSize = distSize; this.distW = distW; this.distPx = distPx; this.distPy = distPy
+        this.totalW = totalW; this.totalH = totalH
         this.totalPx = totalPx; this.totalPy = totalPy
         this.lanes = lanes
         invalidate()
@@ -1578,15 +1647,19 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         // inside the visible area by about the glyph's own reach, so it can be pushed to a
         // corner but never lost off the window, even at 200% - where the box is taller than
         // the window and only the glow and the box's empty corners run past the edges
+        // width and height apart: the glyph's box is as wide and as tall as picked
+        // (both read as the old one size until moved, so nothing jumps)
         val box = 262f * u * arrowSize.coerceIn(50, 200) / 100f
-        val s = box / 48f
-        val inset = minOf(box * 0.34f, aw / 2f, ah / 2f)
-        val acx = (left + aw * 0.335f + arrowPx * u).coerceIn(left + inset, right - inset)
-        val acy = (top + ah / 2f + arrowPy * u).coerceIn(top + inset, bottom - inset)
-        val ox = acx - box / 2f
+        val boxW = 262f * u * arrowW.coerceIn(50, 200) / 100f
+        val sx = boxW / 48f; val sy = box / 48f
+        val s = minOf(sx, sy)
+        val insetX = minOf(boxW * 0.34f, aw / 2f); val insetY = minOf(box * 0.34f, ah / 2f)
+        val acx = (left + aw * 0.335f + arrowPx * u).coerceIn(left + insetX, right - insetX)
+        val acy = (top + ah / 2f + arrowPy * u).coerceIn(top + insetY, bottom - insetY)
+        val ox = acx - boxW / 2f
         val oy = acy - box / 2f
-        fun px(x: Float) = ox + x * s
-        fun py(y: Float) = oy + y * s
+        fun px(x: Float) = ox + x * sx
+        fun py(y: Float) = oy + y * sy
         val sw = 7f * s
 
         fun neonStroke(path: android.graphics.Path, width: Float = sw) {
@@ -1657,7 +1730,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         // visible area. No lane data: the big manoeuvre arrow, as before
         val lanesActive = lanes.size >= 2 && !waiting
         val laneCellW = if (lanesActive)
-            minOf(box * 0.45f, box * 1.55f / lanes.size, (aw - 16f * u) / lanes.size) else 0f
+            minOf(boxW * 0.45f, boxW * 1.55f / lanes.size, (aw - 16f * u) / lanes.size) else 0f
         val laneCellH = if (lanesActive) minOf(box, laneCellW * 1.6f, ah - 16f * u) else 0f
         val laneRowW = laneCellW * lanes.size
         val laneCx = (left + aw * 0.335f + arrowPx * u).coerceIn(
@@ -1679,7 +1752,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             val tiltRad = Math.toRadians(tiltDeg.toDouble())
             val srcCx = if (lanesActive) laneCx else acx
             val srcCy = if (lanesActive) laneCy else acy
-            val srcHalfW = (if (lanesActive) laneRowW else box) / 2f
+            val srcHalfW = (if (lanesActive) laneRowW else boxW) / 2f
             val srcHalfH = (if (lanesActive) laneCellH else box) / 2f
             val halfH = srcHalfH * kotlin.math.cos(tiltRad).toFloat()
             val topHalf = srcHalfW * (1.0 - 0.5 * kotlin.math.sin(tiltRad)).toFloat()
@@ -1931,8 +2004,10 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             paint.typeface = android.graphics.Typeface.create(
                 android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             paint.textSize = 66f * u * textScale * ds
-            val distW = paint.measureText(distText)
-            val wrapW = minOf(aw - 16f * u, maxOf(distW, 440f * u * textScale * ds))
+            val distMeasW = paint.measureText(distText)
+            // width % is how wide the block may grow: the road wraps inside it, and a
+            // short road still makes a narrow block; height % (ds) is the writing's size
+            val wrapW = minOf(aw - 16f * u, maxOf(distMeasW, 440f * u * textScale * distW.coerceIn(50, 200) / 100f))
             roadShrink = 1f
             roadLines = emptyList()
             if (roadText.isNotBlank()) {
@@ -1947,7 +2022,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 }
             }
             val roadW = roadLines.maxOfOrNull { paint.measureText(it) } ?: 0f
-            blockW = minOf(maxOf(distW, roadW), aw - 16f * u)
+            blockW = minOf(maxOf(distMeasW, roadW), aw - 16f * u)
             topOff = 66f * u * textScale * ds
             botOff = if (roadLines.isEmpty()) 14f * u * textScale * ds
                 else (44f + (roadLines.size - 1) * 36f * roadShrink + 12f) * u * textScale * ds
@@ -1983,9 +2058,11 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         if (totalText.isNotBlank()) {
             paint.typeface = android.graphics.Typeface.create(
                 android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-            paint.textSize = 27f * u * textScale
+            paint.textSize = 27f * u * textScale * totalH.coerceIn(50, 200) / 100f
+            paint.textScaleX = (totalW.coerceIn(50, 200).toFloat() / totalH.coerceIn(50, 200)).coerceIn(0.5f, 2f)
             val tw = paint.measureText(totalText)
-            val padX = 18f * u; val padY = 10f * u
+            val padX = 18f * u * totalW.coerceIn(50, 200) / 100f
+            val padY = 10f * u * totalH.coerceIn(50, 200) / 100f
             val pw = tw + padX * 2; val ph = paint.textSize + padY * 2
             val gap = 14f * u
             // the anchor picked in the menus, then the driver's 20 px nudges from it
@@ -2014,6 +2091,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             val b = android.graphics.Rect()
             paint.getTextBounds(totalText, 0, totalText.length, b)
             canvas.drawText(totalText, pillX + pw / 2f, pillY + ph / 2f - (b.top + b.bottom) / 2f, paint)
+            paint.textScaleX = 1f
         }
     }
 }
@@ -2382,7 +2460,11 @@ class ClusterLimitSignView(ctx: android.content.Context) : android.view.View(ctx
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         val cx = width / 2f; val cy = height / 2f
-        val r = minOf(width, height) / 2f * 0.92f
+        // width and height apart: the sign is drawn round at its height and stretched
+        // sideways to its width, so each percent really moves its own axis
+        canvas.save()
+        if (height > 0) canvas.scale(width.toFloat() / height, 1f, cx, cy)
+        val r = height / 2f * 0.92f
         val a = if (estimated) 0.65f else 1f
         if (over) {
             // a breathing glow, about once a second, on the follow tick's redraws
@@ -2406,5 +2488,6 @@ class ClusterLimitSignView(ctx: android.content.Context) : android.view.View(ctx
         paint.textSize = r * if (num >= 100) 0.78f else 0.95f
         val fm = paint.fontMetrics
         canvas.drawText(num.toString(), cx, cy - (fm.ascent + fm.descent) / 2f, paint)
+        canvas.restore()
     }
 }

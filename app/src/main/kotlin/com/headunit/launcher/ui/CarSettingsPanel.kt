@@ -232,6 +232,9 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             val v = if (prefs.clusterMapH() == 0) 376 else prefs.clusterMapH()
                             SetStepper("st-clumaph", L.t("Map height"), "$v px", { prefs.put(PreferenceKeys.CLUSTER_MAP_H, (v - 10).coerceAtLeast(200)) }, { prefs.put(PreferenceKeys.CLUSTER_MAP_H, (v + 10).coerceAtMost(540)) })
                         }
+                        if (cluster) item { SetSwitch("st-cluarrival", L.t("Destination address on arrival"),
+                            L.t("The number and street in the last 500 m, to check against the houses"),
+                            prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true)) { prefs.put(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, it) } }
                         // the driver's display groups are tabs, as on the phone: only the
                         // tabs that hold something in the style picked, one showing at a time
                         val driverTabs = buildList {
@@ -360,10 +363,16 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 }
                             }
                             if (cluster && arrowHud) item {
-                                val v = prefs.clusterArrowHudSize()
-                                SetStepper("st-cluarrowsize", L.t("Arrow HUD arrow size"), "$v%",
-                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, (v - 5).coerceAtLeast(50)) },
-                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, (v + 5).coerceAtMost(200)) })
+                                val v = prefs.clusterArrowHudWH().first
+                                SetStepper("st-cluarroww", L.t("Arrow HUD arrow width"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_W, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_W, (v + 5).coerceAtMost(200)) })
+                            }
+                            if (cluster && arrowHud) item {
+                                val v = prefs.clusterArrowHudWH().second
+                                SetStepper("st-cluarrowh", L.t("Arrow HUD arrow height"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_H, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_H, (v + 5).coerceAtMost(200)) })
                             }
                             if (cluster && arrowHud) item {
                                 SetNudgeArrows("st-cluarrowpos", L.t("Arrow HUD arrow position"),
@@ -386,10 +395,16 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     { prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, (v + 5).coerceAtMost(60)) })
                             }
                             if (cluster && arrowHud) item {
-                                val v = prefs.clusterArrowDistSize()
-                                SetStepper("st-cluarrowdistsize", L.t("Arrow HUD distance size"), "$v%",
-                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, (v - 5).coerceAtLeast(50)) },
-                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, (v + 5).coerceAtMost(200)) })
+                                val v = prefs.clusterArrowDistWH().first
+                                SetStepper("st-cluarrowdistw", L.t("Arrow HUD distance width"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_W, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_W, (v + 5).coerceAtMost(200)) })
+                            }
+                            if (cluster && arrowHud) item {
+                                val v = prefs.clusterArrowDistWH().second
+                                SetStepper("st-cluarrowdisth", L.t("Arrow HUD distance height"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_H, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_H, (v + 5).coerceAtMost(200)) })
                             }
                             if (cluster && arrowHud) item {
                                 SetNudgeArrows("st-cluarrowdistpos", L.t("Arrow HUD distance position"),
@@ -422,6 +437,18 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                         prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0)
                                         prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0)
                                     })
+                            }
+                            if (cluster && arrowHud) item {
+                                val v = prefs.clusterArrowTotalWH().first
+                                SetStepper("st-cluarrowtotalw", L.t("Arrow HUD trip width"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_W, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_W, (v + 5).coerceAtMost(200)) })
+                            }
+                            if (cluster && arrowHud) item {
+                                val v = prefs.clusterArrowTotalWH().second
+                                SetStepper("st-cluarrowtotalh", L.t("Arrow HUD trip height"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_H, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_H, (v + 5).coerceAtMost(200)) })
                             }
                         }
                         if (driverTab == "places") {
@@ -537,8 +564,16 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 }
                             }
                             if (cluster && !arrowHud) item {
-                                val v = prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150)
-                                SetStepper("st-clucardsz", L.t("Card size"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v - 5).coerceAtLeast(50)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, (v + 5).coerceAtMost(150)) })
+                                val v = prefs.clusterCardWH().first
+                                SetStepper("st-clucardw", L.t("Card width"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_CARD_W, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_CARD_W, (v + 5).coerceAtMost(200)) })
+                            }
+                            if (cluster && !arrowHud) item {
+                                val v = prefs.clusterCardWH().second
+                                SetStepper("st-clucardh", L.t("Card height"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_CARD_H, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_CARD_H, (v + 5).coerceAtMost(200)) })
                             }
                             if (cluster && !hud && !arrowHud) item {
                                 val v = prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, if (prefs.b(PreferenceKeys.GLASS, false)) 35 else 20).coerceIn(0, 70)
@@ -607,6 +642,18 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, (v - 5).coerceAtLeast(0)) },
                                     { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, (v + 5).coerceAtMost(70)) })
                             }
+                            if (cluster && !arrowHud && prefs.clusterShowsTimeline()) item {
+                                val v = prefs.clusterTimelineWH().first
+                                SetStepper("st-clutlw", L.t("Timeline width"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_W, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_W, (v + 5).coerceAtMost(200)) })
+                            }
+                            if (cluster && !arrowHud && prefs.clusterShowsTimeline()) item {
+                                val v = prefs.clusterTimelineWH().second
+                                SetStepper("st-clutlh", L.t("Timeline height"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_H, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_H, (v + 5).coerceAtMost(200)) })
+                            }
                             if (cluster && !arrowHud && prefs.clusterShowsMiniMap()) item {
                                 SetChoice("st-cluminiat", L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                                     prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr")) { prefs.put(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, it) }
@@ -630,6 +677,18 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                         prefs.put(PreferenceKeys.CLUSTER_MINI_PX, 0)
                                         prefs.put(PreferenceKeys.CLUSTER_MINI_PY, 0)
                                     })
+                            }
+                            if (cluster && !arrowHud && prefs.clusterShowsMiniMap()) item {
+                                val v = prefs.clusterMiniWH().first
+                                SetStepper("st-cluminiw", L.t("Mini map width"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_MINI_W, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_MINI_W, (v + 5).coerceAtMost(200)) })
+                            }
+                            if (cluster && !arrowHud && prefs.clusterShowsMiniMap()) item {
+                                val v = prefs.clusterMiniWH().second
+                                SetStepper("st-cluminih", L.t("Mini map height"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_MINI_H, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_MINI_H, (v + 5).coerceAtMost(200)) })
                             }
                         }
                         if (driverTab == "alerts") {
@@ -670,6 +729,18 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     "#F2F2F6" to L.t("White")),
                                     prefs.clusterAlertColour()) { prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) }
                             }
+                            if (cluster && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) item {
+                                val v = prefs.clusterAlertWH().first
+                                SetStepper("st-clualertw", L.t("Alert width"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ALERT_W, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ALERT_W, (v + 5).coerceAtMost(200)) })
+                            }
+                            if (cluster && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) item {
+                                val v = prefs.clusterAlertWH().second
+                                SetStepper("st-clualerth", L.t("Alert height"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ALERT_H, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ALERT_H, (v + 5).coerceAtMost(200)) })
+                            }
                             if (cluster) item { SetSwitch("st-clulimit", L.t("Speed limit sign"), L.t("The road's speed limit in a corner of the driver's display"),
                                 prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) { prefs.put(PreferenceKeys.CLUSTER_LIMIT_SIGN, it) } }
                             if (cluster && prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) item {
@@ -685,6 +756,18 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                         prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX, 0)
                                         prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY, 0)
                                     })
+                            }
+                            if (cluster && prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) item {
+                                val v = prefs.clusterLimitWH().first
+                                SetStepper("st-clulimitw", L.t("Speed limit sign width"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_LIMIT_W, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_LIMIT_W, (v + 5).coerceAtMost(200)) })
+                            }
+                            if (cluster && prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) item {
+                                val v = prefs.clusterLimitWH().second
+                                SetStepper("st-clulimith", L.t("Speed limit sign height"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_LIMIT_H, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_LIMIT_H, (v + 5).coerceAtMost(200)) })
                             }
                         }
                         // how close the map zooms in for turns and junctions (also in the phone's Settings)

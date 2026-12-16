@@ -1747,14 +1747,17 @@ private fun SNudgeArrows(title: String, x: Int, y: Int, move: (Int, Int) -> Unit
  *  from the settings search opens the tab that holds it instead of a page where it is hidden. */
 private fun driverTabFor(title: String): String? = when (title) {
     "Show map", "Visual style", "HUD colour", "Text size",
-    "Custom dimensions", "Map width", "Map height",
+    "Custom dimensions", "Map width", "Map height", "Destination address on arrival",
     "Immersive HUD zoom", "Immersive HUD tilt", "Immersive HUD transparency",
     "Places in Immersive HUD", "Street lamps in Immersive HUD",
     "Colours", "Font", "Map source", "Map detail", "3D detail", "Buildings", "Trees",
     "Street lamps", "Map details", "Zoom", "Tilt" -> "map"
-    "Arrow HUD arrow size", "Arrow HUD arrow position", "Arrow HUD arrow tilt",
-    "Arrow HUD distance size", "Arrow HUD distance position",
-    "Arrow HUD trip place", "Arrow HUD trip position" -> "arrow"
+    "Arrow HUD arrow size", "Arrow HUD arrow width", "Arrow HUD arrow height",
+    "Arrow HUD arrow position", "Arrow HUD arrow tilt",
+    "Arrow HUD distance size", "Arrow HUD distance width", "Arrow HUD distance height",
+    "Arrow HUD distance position",
+    "Arrow HUD trip place", "Arrow HUD trip position",
+    "Arrow HUD trip width", "Arrow HUD trip height" -> "arrow"
     "Show places", "Fuel stations", "Fast food", "Bakeries",
     "Convenience stores", "Shopping centres" -> "places"
     "Sun in its real place", "Flatten the map to 2D at turns", "Tilt with speed",
@@ -1762,12 +1765,32 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Car model", "Car left/right", "Car up/down", "Car and arrow size",
     "Far away · zoom 13 or less", "Far · zoom 14", "Medium · zoom 15",
     "Close · zoom 16", "Very close · zoom 17 or more" -> "car"
-    "Card place", "Card size", "Card position", "Card transparency" -> "card"
+    "Card place", "Card size", "Card width", "Card height",
+    "Card position", "Card transparency" -> "card"
     "Route view", "Timeline place", "Timeline position", "Timeline transparency",
-    "Mini map place", "Mini map position", "Mini map transparency" -> "route"
+    "Timeline width", "Timeline height",
+    "Mini map place", "Mini map position", "Mini map transparency",
+    "Mini map width", "Mini map height" -> "route"
     "Show alerts", "Alert position", "Alert colour by kind", "Alert colour",
-    "Speed limit sign", "Speed limit sign position" -> "alerts"
+    "Alert width", "Alert height",
+    "Speed limit sign", "Speed limit sign position",
+    "Speed limit sign width", "Speed limit sign height" -> "alerts"
     else -> null
+}
+
+/** One element's width and height sliders, apart from each other: width is how wide it
+ *  may grow (its writing wraps inside that), height how tall its writing is. The element
+ *  still wraps its content at any setting - nothing stretched empty, nothing cut off.
+ *  Both read as the element's old one size until first moved, so nothing jumps. */
+@Composable
+private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
+                     wKey: String, hKey: String, wh: Pair<Int, Int>) {
+    SSlider(L.t(titleW), wh.first.toFloat(), 50f..200f, "%",
+        sub = L.t("How wide it may grow; it still wraps its content"),
+        steps = 29, reset = 100f, live = true) { prefs.put(wKey, it) }
+    SSlider(L.t(titleH), wh.second.toFloat(), 50f..200f, "%",
+        sub = L.t("How tall its writing is"),
+        steps = 29, reset = 100f, live = true) { prefs.put(hKey, it) }
 }
 
 @Composable
@@ -1873,6 +1896,10 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.put(PreferenceKeys.CLUSTER_MAP_H, it)
                 }
             }
+            // the destination's address in the last stretch and on arrival, in every
+            // style: on by default, as it only shows when it matters
+            SToggle(prefs, L.t("Destination address on arrival"), PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true,
+                L.t("The number and street in the last 500 m, to check against the houses"))
         }
     }
     if (!cluster) return
@@ -1961,10 +1988,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
         "arrow" -> SGroup("Arrow HUD") {
             // the big arrow and the distance block, sized and placed as the turn card is:
             // a percent slider and 20 px arrows each, from where they have always sat
-            SSlider(L.t("Arrow HUD arrow size"), prefs.clusterArrowHudSize().toFloat(), 50f..200f, "%",
-                sub = L.t("The big arrow on the driver's display while guiding"), steps = 29, reset = 100f, live = true) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, it)
-            }
+            DriverWH(prefs, "Arrow HUD arrow width", "Arrow HUD arrow height",
+                PreferenceKeys.CLUSTER_ARROW_HUD_W, PreferenceKeys.CLUSTER_ARROW_HUD_H,
+                prefs.clusterArrowHudWH())
             SNudgeArrows(L.t("Arrow HUD arrow position"),
                 prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0),
                 move = { dx, dy ->
@@ -1982,10 +2008,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 steps = 11, reset = 0f, live = true) {
                 prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, it)
             }
-            SSlider(L.t("Arrow HUD distance size"), prefs.clusterArrowDistSize().toFloat(), 50f..200f, "%",
-                sub = L.t("Distance to the next turn and the road, together"), steps = 29, reset = 100f, live = true) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, it)
-            }
+            DriverWH(prefs, "Arrow HUD distance width", "Arrow HUD distance height",
+                PreferenceKeys.CLUSTER_ARROW_DIST_W, PreferenceKeys.CLUSTER_ARROW_DIST_H,
+                prefs.clusterArrowDistWH())
             SNudgeArrows(L.t("Arrow HUD distance position"),
                 prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0),
                 move = { dx, dy ->
@@ -2015,6 +2040,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0)
                     prefs.put(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0)
                 })
+            DriverWH(prefs, "Arrow HUD trip width", "Arrow HUD trip height",
+                PreferenceKeys.CLUSTER_ARROW_TOTAL_W, PreferenceKeys.CLUSTER_ARROW_TOTAL_H,
+                prefs.clusterArrowTotalWH())
         }
         "places" -> {
         // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
@@ -2084,8 +2112,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, cardAnchor)
                 prefs.put(PreferenceKeys.CLUSTER_CARD_ANCHOR, pick)
             }
-            SSlider(L.t("Card size"), prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150).toFloat(), 50f..150f, "%",
-                steps = 19, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_CARD_SIZE, it) }
+            DriverWH(prefs, "Card width", "Card height",
+                PreferenceKeys.CLUSTER_CARD_W, PreferenceKeys.CLUSTER_CARD_H,
+                prefs.clusterCardWH())
             // arrows, not sliders: each tap moves the card 20 px from its place (the old percent nudges
             // are folded into these pixels by the cluster, so the card stays where it was)
             // transparency of the card's glass only (the writing stays solid); starts at the look
@@ -2144,6 +2173,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70).toFloat(),
                     0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
                     steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, it) }
+                DriverWH(prefs, "Timeline width", "Timeline height",
+                    PreferenceKeys.CLUSTER_TIMELINE_W, PreferenceKeys.CLUSTER_TIMELINE_H,
+                    prefs.clusterTimelineWH())
             }
             if (prefs.clusterShowsMiniMap()) {
                 SChoice(L.t("Mini map place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
@@ -2164,6 +2196,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
                         prefs.put(PreferenceKeys.CLUSTER_MINI_PX, 0)
                         prefs.put(PreferenceKeys.CLUSTER_MINI_PY, 0)
                     })
+                DriverWH(prefs, "Mini map width", "Mini map height",
+                    PreferenceKeys.CLUSTER_MINI_W, PreferenceKeys.CLUSTER_MINI_H,
+                    prefs.clusterMiniWH())
             }
         }
         }
@@ -2194,6 +2229,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
                         "#F2F2F6" to L.t("White")),
                         prefs.clusterAlertColour()) { prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) }
             }
+            if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) DriverWH(prefs, "Alert width", "Alert height",
+                PreferenceKeys.CLUSTER_ALERT_W, PreferenceKeys.CLUSTER_ALERT_H,
+                prefs.clusterAlertWH())
             SToggle(prefs, L.t("Speed limit sign"), PreferenceKeys.CLUSTER_LIMIT_SIGN, true,
                 L.t("The road's speed limit in a corner of the driver's display"))
             if (prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) SNudgeArrows(L.t("Speed limit sign position"),
@@ -2208,6 +2246,10 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX, 0)
                     prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY, 0)
                 })
+            if (prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) DriverWH(prefs,
+                "Speed limit sign width", "Speed limit sign height",
+                PreferenceKeys.CLUSTER_LIMIT_W, PreferenceKeys.CLUSTER_LIMIT_H,
+                prefs.clusterLimitWH())
         }
         }
     }
@@ -2906,11 +2948,15 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             // above still holds the glow back by day, as on the display
             // read here, in the composition, so picking a size or tapping a 20 px arrow
             // below recomposes and the miniature moves straight away
-            val arrowHudSize = prefs.clusterArrowHudSize()
+            val arrowHudSize = prefs.clusterArrowHudWH().second
+            val arrowHudW = prefs.clusterArrowHudWH().first
             val arrowHudTilt = prefs.clusterArrowHudTilt()
             val arrowHudPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0)
             val arrowHudPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0)
-            val arrowDistSize = prefs.clusterArrowDistSize()
+            val arrowDistSize = prefs.clusterArrowDistWH().second
+            val arrowDistW = prefs.clusterArrowDistWH().first
+            val arrowTotalW = prefs.clusterArrowTotalWH().first
+            val arrowTotalH = prefs.clusterArrowTotalWH().second
             val arrowDistPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PX, 0)
             val arrowDistPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0)
             val arrowTotalPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0)
@@ -2921,7 +2967,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                     v.setData(
                         maneuver = "TURN_RIGHT",
                         distText = "300 m",
-                        roadText = L.t("Example turn"),
+                        roadText = if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true))
+                            "🏁 " + L.t("Example address") else L.t("Example turn"),
                         totalText = "12 min · 8,4 km · 16:32",
                         totalPos = prefs.clusterArrowTotalPos(),
                         accent = android.graphics.Color.parseColor(prefs.clusterHudColour()),
@@ -2933,6 +2980,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         arrowSize = arrowHudSize, arrowPx = arrowHudPx, arrowPy = arrowHudPy,
                         arrowTilt = arrowHudTilt,
                         distSize = arrowDistSize, distPx = arrowDistPx, distPy = arrowDistPy,
+                        arrowW = arrowHudW, distW = arrowDistW,
+                        totalW = arrowTotalW, totalH = arrowTotalH,
                         totalPx = arrowTotalPx, totalPy = arrowTotalPy,
                         // an example four-lane junction, in the big arrow's place as
                         // on the display, so its size, place and tilt show while adjusting
@@ -2955,7 +3004,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
             // the example turn card, at its place, size and transparency (the arrows below move it here)
             val (cax, cay) = anchorXY(prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"))
-            val cardScale = prefs.i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150) / 100f
+            val cardScale = prefs.clusterCardWH().second / 100f
+            val cardWScale = prefs.clusterCardWH().first / 100f
             val cardAlpha = if (hud) (100 - prefs.clusterHudAlpha()) / 100f
                 else if (prefs.has(PreferenceKeys.CLUSTER_CARD_ALPHA))
                 (100 - prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, 20).coerceIn(0, 70)) / 100f
@@ -2981,6 +3031,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         else -> Alignment.BottomCenter
                     })
                     .padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
+                    .widthIn(max = (620 * k * cardWScale).dp)
                     .graphicsLayer {
                         translationX = prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) * nudgeK
                         translationY = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) * nudgeK
@@ -3004,8 +3055,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Text("12 min · 8,4 km · 16:32", color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = (13 * k * cardScale * textK).sp, maxLines = 1,
+                Text(if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true))
+                    "12 min · 8,4 km · 16:32\n🏁 " + L.t("Example address")
+                    else "12 min · 8,4 km · 16:32", color = Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = (13 * k * cardScale * textK).sp, maxLines = 3,
                     modifier = Modifier.padding(horizontal = (12 * k * cardScale).dp,
                         vertical = (4 * k * cardScale).dp))
             }
@@ -3032,7 +3085,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                             prefs.i(PreferenceKeys.CLUSTER_TIMELINE_PY, 0).toFloat()
                             else prefs.i(PreferenceKeys.CLUSTER_TIMELINE_DY, 0).coerceIn(-100, 100) / 100f * 376f) * nudgeK
                     }
-                    .size((320 * k).dp, (44 * k).dp)) {
+                    .size((320 * k * prefs.clusterTimelineWH().first / 100f).dp,
+                        (44 * k * prefs.clusterTimelineWH().second / 100f).dp)) {
                 androidx.compose.ui.viewinterop.AndroidView(
                     factory = { vctx -> ClusterTimelineView(vctx) },
                     update = { v ->
@@ -3047,7 +3101,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         v.invalidate()
                     },
                     modifier = Modifier.requiredSize(320.dp, 44.dp)
-                        .graphicsLayer { scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0f) },
+                        .graphicsLayer {
+                            scaleX = k * prefs.clusterTimelineWH().first / 100f
+                            scaleY = k * prefs.clusterTimelineWH().second / 100f
+                            transformOrigin = TransformOrigin(0f, 0f) },
                 )
                 }
             }
@@ -3064,7 +3121,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         translationX = prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0) * nudgeK
                         translationY = prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0) * nudgeK
                     }
-                    .size((132 * k).dp)) {
+                    .size((132 * k * prefs.clusterMiniWH().first / 100f).dp,
+                        (132 * k * prefs.clusterMiniWH().second / 100f).dp)) {
                 androidx.compose.ui.viewinterop.AndroidView(
                     factory = { vctx -> ClusterMiniMapView(vctx) },
                     update = { v ->
@@ -3081,7 +3139,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         v.invalidate()
                     },
                     modifier = Modifier.requiredSize(132.dp)
-                        .graphicsLayer { scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0f) },
+                        .graphicsLayer {
+                            scaleX = k * prefs.clusterMiniWH().first / 100f
+                            scaleY = k * prefs.clusterMiniWH().second / 100f
+                            transformOrigin = TransformOrigin(0f, 0f) },
                 )
                 }
             }
@@ -3099,12 +3160,14 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                     translationY = (prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0) * nudgeK)
                         .coerceIn(-maxOf(0f, boxH - 8f * k * dens - signPx), 8f * k * dens)
                 }
-                .size((56 * k).dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .size((56 * k * prefs.clusterLimitWH().first / 100f).dp,
+                    (56 * k * prefs.clusterLimitWH().second / 100f).dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
                 .background(Color.White)
                 .border((9 * k).dp, Color(0xFFD91B1B), androidx.compose.foundation.shape.CircleShape),
             contentAlignment = Alignment.Center) {
             Text("50", color = Color(0xFF111111), fontWeight = FontWeight.Bold,
-                fontSize = (24 * k).sp, maxLines = 1)
+                fontSize = (24 * k * prefs.clusterLimitWH().second / 100f).sp, maxLines = 1)
         }
         // the example alert pill, centred under the example turn card as on the display
         // (at the top in Arrow HUD, where there is no card), nudged from there by the
@@ -3137,11 +3200,14 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 .clip(RoundedCornerShape((18 * k).dp))
                 .background(alertBase.copy(alpha = alertAlpha))
                 .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((18 * k).dp))
-                .padding(horizontal = (14 * k).dp, vertical = (7 * k).dp),
+                .widthIn(max = (700 * k * prefs.clusterAlertWH().first / 100f).dp)
+                .padding(horizontal = (14 * k * prefs.clusterAlertWH().first / 100f).dp,
+                    vertical = (7 * k * prefs.clusterAlertWH().second / 100f).dp),
                 contentAlignment = Alignment.Center) {
                 Text(L.t("Speed camera ahead"), color = Color.White, fontWeight = FontWeight.Bold,
                     fontSize = (when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
-                        -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * k).sp, maxLines = 1)
+                        -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * k *
+                        prefs.clusterAlertWH().second / 100f).sp, maxLines = 2)
             }
         }
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {

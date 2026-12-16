@@ -607,6 +607,33 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_DIST_SIZE = "clusterarrowdistsize"
     const val CLUSTER_ARROW_DIST_PX = "clusterarrowdistpx"
     const val CLUSTER_ARROW_DIST_PY = "clusterarrowdistpy"
+    /** The destination's address on the driver's display near arrival (on by default: it
+     *  only shows in the last stretch and on arrival, so it costs nothing the rest of the
+     *  trip). The address is the destination's own name/address as the search gave it. */
+    const val CLUSTER_ARRIVAL_ADDR = "clusterarrivaladdr"
+    /** Each driver-display element's width and height in percent, apart from each other:
+     *  width is how wide it may grow (its writing wraps inside that), height how tall its
+     *  writing and rows are. The element still wraps its content - a short street makes a
+     *  narrow card at any width - so nothing is stretched empty and nothing is cut off.
+     *  Absent until first moved: until then both read as the element's old one size
+     *  (the card's, the Arrow arrow's and distance block's), or 100 for the elements that
+     *  never had a size, so nothing jumps. The old size keys stay for older backups. */
+    const val CLUSTER_CARD_W = "clustercardw"
+    const val CLUSTER_CARD_H = "clustercardh"
+    const val CLUSTER_ARROW_HUD_W = "clusterarrowhudw"
+    const val CLUSTER_ARROW_HUD_H = "clusterarrowhudh"
+    const val CLUSTER_ARROW_DIST_W = "clusterarrowdistw"
+    const val CLUSTER_ARROW_DIST_H = "clusterarrowdisth"
+    const val CLUSTER_ARROW_TOTAL_W = "clusterarrowtotalw"
+    const val CLUSTER_ARROW_TOTAL_H = "clusterarrowtotalh"
+    const val CLUSTER_MINI_W = "clusterminiw"
+    const val CLUSTER_MINI_H = "clusterminih"
+    const val CLUSTER_TIMELINE_W = "clustertimelinew"
+    const val CLUSTER_TIMELINE_H = "clustertimelineh"
+    const val CLUSTER_LIMIT_W = "clusterlimitw"
+    const val CLUSTER_LIMIT_H = "clusterlimith"
+    const val CLUSTER_ALERT_W = "clusteralertw"
+    const val CLUSTER_ALERT_H = "clusteralerth"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
@@ -930,6 +957,27 @@ class Prefs(ctx: Context) {
     /** The big arrow's perspective tilt in degrees (flat until another angle is picked). */
     fun clusterArrowHudTilt(): Int = i(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, 0).coerceIn(0, 60)
     fun clusterArrowDistSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, 100).coerceIn(50, 200)
+    /** One element's width/height percents: each absent one reads as [legacy] (the old one
+     *  size, or 100 where there never was one), so splitting the size jumps nothing. */
+    fun clusterCompWH(wKey: String, hKey: String, legacy: Int, lo: Int, hi: Int): Pair<Int, Int> =
+        i(wKey, legacy).coerceIn(lo, hi) to i(hKey, legacy).coerceIn(lo, hi)
+    fun clusterCardWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_CARD_W, PreferenceKeys.CLUSTER_CARD_H,
+            i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150), 50, 200)
+    fun clusterArrowHudWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_HUD_W, PreferenceKeys.CLUSTER_ARROW_HUD_H, clusterArrowHudSize(), 50, 200)
+    fun clusterArrowDistWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_DIST_W, PreferenceKeys.CLUSTER_ARROW_DIST_H, clusterArrowDistSize(), 50, 200)
+    fun clusterArrowTotalWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_TOTAL_W, PreferenceKeys.CLUSTER_ARROW_TOTAL_H, 100, 50, 200)
+    fun clusterMiniWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_MINI_W, PreferenceKeys.CLUSTER_MINI_H, 100, 50, 200)
+    fun clusterTimelineWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_TIMELINE_W, PreferenceKeys.CLUSTER_TIMELINE_H, 100, 50, 200)
+    fun clusterLimitWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_LIMIT_W, PreferenceKeys.CLUSTER_LIMIT_H, 100, 50, 200)
+    fun clusterAlertWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_ALERT_W, PreferenceKeys.CLUSTER_ALERT_H, 100, 50, 200)
 
     /** The Immersive HUD accent colour, amber until another is picked; a malformed saved value
      *  (an edited backup) falls back to the amber rather than breaking the route's colour. */
