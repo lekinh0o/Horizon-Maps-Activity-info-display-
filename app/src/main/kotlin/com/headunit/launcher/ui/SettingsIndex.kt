@@ -354,7 +354,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Immersive HUD zoom", "How close the Immersive HUD camera sits", "Map", 19),
     SettingRef("Immersive HUD tilt", "How steep the Immersive HUD camera is", "Map", 19),
     SettingRef("Immersive HUD transparency", "How see-through the Immersive HUD glass is", "Map", 19),
-    SettingRef("Places in Immersive HUD", "Place icons on the Immersive HUD map", "Map", 19),
+    SettingRef("Places in Immersive HUD", "Place icons on the Immersive HUD map", "Places", 19),
     SettingRef("Street lamps in Immersive HUD", "Street lamps on the Immersive HUD map, mostly seen at night", "Map", 19),
     SettingRef("Text size", "Turn card and alerts on the driver's display", "Driver's display", 19),
     SettingRef("Colours", "The driver's display's own map colours, or follow the main screen", "Map", 19),

@@ -291,7 +291,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             if (cluster) {
                                 add("map" to L.t("Map"))
                                 if (arrowHud) add("arrow" to L.t("Arrow"))
-                                if (classicInUse) add("places" to L.t("Places"))
+                                add("places" to L.t("Places"))
                                 if (classicInUse || hud) {
                                     add("light" to L.t("Light & 3D"))
                                     add("car" to L.t("Car and arrow"))
@@ -349,9 +349,6 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     { prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, (v - 5).coerceAtLeast(0)) },
                                     { prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, (v + 5).coerceAtMost(70)) })
                             }
-                            if (cluster && (hud || arrowHud)) item { SetSwitch("st-cluhudplaces", L.t("Places in Immersive HUD"),
-                                L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"),
-                                prefs.clusterHudPlaces()) { prefs.put(PreferenceKeys.CLUSTER_HUD_PLACES, it) } }
                             if (cluster && (hud || arrowHud)) item { SetSwitch("st-cluhudlamps", L.t("Street lamps in Immersive HUD"),
                                 L.t("Mostly seen at night"),
                                 prefs.clusterHudLamps()) { prefs.put(PreferenceKeys.CLUSTER_HUD_LAMPS, it) } }
@@ -528,7 +525,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                         }
                         if (driverTab == "places") {
-                            if (cluster && classicInUse) item {
+                            if (cluster) item {
                                 Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                     Text(L.t("Places"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(L.t("From OpenStreetMap, along the route; applies straight away."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -547,7 +544,11 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             if (cluster && classicInUse && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoimall", L.t("Shopping centres"), "",
                                 prefs.b(PreferenceKeys.CLUSTER_POI_MALL, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_MALL, it) } }
 
-                            if (cluster && classicInUse && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoilogos", L.t("Brand logos"),
+                            if (cluster && (hud || arrowHud)) item { SetSwitch("st-cluhudplaces", L.t("Places in Immersive HUD"),
+                                L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"),
+                                prefs.clusterHudPlaces()) { prefs.put(PreferenceKeys.CLUSTER_HUD_PLACES, it) } }
+                            if (cluster && ((classicInUse && prefs.b(PreferenceKeys.CLUSTER_POI, true)) ||
+                                ((hud || arrowHud) && prefs.clusterHudPlaces()))) item { SetSwitch("st-clupoilogos", L.t("Brand logos"),
                                 L.t("A known chain wears its own logo instead of the generic icon; places with no logo keep the generic one"),
                                 prefs.b(PreferenceKeys.CLUSTER_POI_LOGOS, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_LOGOS, it) } }
                             // Light & 3D, this display's own switches, all off to start with; circling

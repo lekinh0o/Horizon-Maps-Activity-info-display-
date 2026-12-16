@@ -1778,7 +1778,7 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Show map", "Visual style", "Style by day and night", "Day style", "Night style", "HUD colour", "Text size",
     "Custom dimensions", "Map width", "Map height", "Destination address on arrival",
     "Immersive HUD zoom", "Immersive HUD tilt", "Immersive HUD transparency",
-    "Places in Immersive HUD", "Street lamps in Immersive HUD",
+    "Street lamps in Immersive HUD",
     "Colours", "Font", "Map source", "Map detail", "3D detail", "Buildings", "Trees",
     "Street lamps", "Map details", "Zoom", "Tilt" -> "map"
     "Arrow HUD arrow size", "Arrow HUD arrow width", "Arrow HUD arrow height",
@@ -1789,6 +1789,7 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Arrow HUD trip width", "Arrow HUD trip height",
     "Arrow HUD address position", "Arrow HUD address width",
     "Arrow HUD address height" -> "arrow"
+    "Places in Immersive HUD",
     "Show places", "Fuel stations", "Fast food", "Bakeries",
     "Convenience stores", "Shopping centres", "Brand logos" -> "places"
     "Sun in its real place", "Flatten the map to 2D at turns", "Tilt with speed",
@@ -1848,12 +1849,13 @@ private fun DriverDisplaySection(prefs: Prefs) {
     val cardAnchor = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
     // the groups are tabs now, one showing at a time under the live preview, instead of one
     // long page to scroll through: only the tabs that hold something in the style picked
-    // (Arrow HUD has no places, light, car, card or route to set, so those tabs are not there)
+    // (Arrow HUD has no light, car, card or route to set, so those tabs are not there;
+    // Places is always there: classic has its kinds, the HUDs have their own switch)
     val tabs = buildList {
         if (cluster) {
             add("map" to L.t("Map"))
             if (arrowHud) add("arrow" to L.t("Arrow"))
-            if (classicInUse) add("places" to L.t("Places"))
+            add("places" to L.t("Places"))
             if (classicInUse || hud) {
                 add("light" to L.t("Light & 3D"))
                 add("car" to L.t("Car and arrow"))
@@ -1977,8 +1979,6 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     sub = L.t("How see-through its background is; the writing stays solid"), steps = 13, reset = 35f) {
                     prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, it)
                 }
-                SToggle(prefs, L.t("Places in Immersive HUD"), PreferenceKeys.CLUSTER_HUD_PLACES, false,
-                    L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"))
                 SToggle(prefs, L.t("Street lamps in Immersive HUD"), PreferenceKeys.CLUSTER_HUD_LAMPS, true,
                     L.t("Mostly seen at night"))
             }
@@ -2110,20 +2110,29 @@ private fun DriverDisplaySection(prefs: Prefs) {
         }
         "places" -> {
         // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
-        // petrol starts off because the map already draws its own petrol-station icons there
-        if (classicInUse) SGroup(L.t("Places"), footer = L.t("From OpenStreetMap, along the route; applies straight away.")) {
-            SToggle(prefs, L.t("Show places"), PreferenceKeys.CLUSTER_POI, true,
+        // petrol starts off because the map already draws its own petrol-station icons there.
+        // The tab is always here: classic picks its kinds, the HUDs have their own switch
+        // (Arrow HUD wears Immersive with no route, so its places are the HUD's), and the
+        // brand logos switch is shared, shown once while places can show in a style in use
+        SGroup(L.t("Places"), footer = L.t("From OpenStreetMap, along the route; applies straight away.")) {
+            if (classicInUse) {
+                SToggle(prefs, L.t("Show places"), PreferenceKeys.CLUSTER_POI, true,
+                    L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"))
+                if (prefs.b(PreferenceKeys.CLUSTER_POI, true)) {
+                    SToggle(prefs, L.t("Fuel stations"), PreferenceKeys.CLUSTER_POI_FUEL, false,
+                        L.t("The map already shows its own petrol icons; this adds OpenStreetMap's"))
+                    SToggle(prefs, L.t("Fast food"), PreferenceKeys.CLUSTER_POI_FASTFOOD, true)
+                    SToggle(prefs, L.t("Bakeries"), PreferenceKeys.CLUSTER_POI_BAKERY, true)
+                    SToggle(prefs, L.t("Convenience stores"), PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)
+                    SToggle(prefs, L.t("Shopping centres"), PreferenceKeys.CLUSTER_POI_MALL, true)
+                }
+            }
+            if (hud || arrowHud) SToggle(prefs, L.t("Places in Immersive HUD"), PreferenceKeys.CLUSTER_HUD_PLACES, false,
                 L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"))
-            if (prefs.b(PreferenceKeys.CLUSTER_POI, true)) {
-                SToggle(prefs, L.t("Fuel stations"), PreferenceKeys.CLUSTER_POI_FUEL, false,
-                    L.t("The map already shows its own petrol icons; this adds OpenStreetMap's"))
-                SToggle(prefs, L.t("Fast food"), PreferenceKeys.CLUSTER_POI_FASTFOOD, true)
-                SToggle(prefs, L.t("Bakeries"), PreferenceKeys.CLUSTER_POI_BAKERY, true)
-                SToggle(prefs, L.t("Convenience stores"), PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)
-                SToggle(prefs, L.t("Shopping centres"), PreferenceKeys.CLUSTER_POI_MALL, true)
+            if ((classicInUse && prefs.b(PreferenceKeys.CLUSTER_POI, true)) ||
+                ((hud || arrowHud) && prefs.clusterHudPlaces()))
                 SToggle(prefs, L.t("Brand logos"), PreferenceKeys.CLUSTER_POI_LOGOS, true,
                     L.t("A known chain wears its own logo instead of the generic icon; places with no logo keep the generic one"))
-            }
         }
         }
         "light" -> {
