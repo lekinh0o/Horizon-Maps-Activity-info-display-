@@ -1743,7 +1743,6 @@ private fun SNudgeArrows(title: String, x: Int, y: Int, move: (Int, Int) -> Unit
     }
 }
 
-@Composable
 /** Which tab of the driver's display page a setting lives on, by its English title, so a jump
  *  from the settings search opens the tab that holds it instead of a page where it is hidden. */
 private fun driverTabFor(title: String): String? = when (title) {
