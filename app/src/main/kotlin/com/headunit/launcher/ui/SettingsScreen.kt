@@ -3244,11 +3244,17 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 .padding(top = alertTopDp.dp)
                 .onSizeChanged { alertW = it.width; alertH = it.height }
                 .graphicsLayer {
+                    // held inside by the size on the glass: the pill below is
+                    // stretched whole by its width/height percents, so the clamp
+                    // room shrinks by that stretch, as on the display
+                    val alWH = if (hud || arrowHud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()
+                    val visW = alertW * alWH.first / 100f
+                    val visH = alertH * alWH.second / 100f
                     translationX = (prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0) * nudgeK)
-                        .coerceIn(-maxOf(0f, (boxW - alertW) / 2f), maxOf(0f, (boxW - alertW) / 2f))
+                        .coerceIn(-maxOf(0f, (boxW - visW) / 2f), maxOf(0f, (boxW - visW) / 2f))
                     translationY = (prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0) * nudgeK)
                         .coerceIn(-alertTopDp * dens,
-                            maxOf(-alertTopDp * dens, boxH - alertTopDp * dens - alertH))
+                            maxOf(-alertTopDp * dens, boxH - alertTopDp * dens - visH))
                 }
                 .clip(RoundedCornerShape((18 * k).dp))
                 .background(alertBase.copy(alpha = alertAlpha))
