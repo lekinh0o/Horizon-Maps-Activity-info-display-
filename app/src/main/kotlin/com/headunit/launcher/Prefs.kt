@@ -241,6 +241,8 @@ internal object PreferenceKeys {
     const val POI_FUEL = "poifuel"
     const val POI_EV = "poiev"
     const val POI_PARK = "poipark"
+    /** Known chains wear their own logo on the main map (Settings > On the map > Places on the map). */
+    const val POI_LOGOS = "poilogos"
     /** A portrait screen with no route: just the search bar at the top, and your places, music and notices in a sheet along the bottom. */
     const val PORTRAIT_SHEET = "portraitsheet"
     const val DATAPROV = "dataprov"

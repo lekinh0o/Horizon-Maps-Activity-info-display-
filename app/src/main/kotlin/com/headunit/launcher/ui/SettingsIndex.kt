@@ -63,6 +63,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Petrol stations", "Clear icons that stay on while you drive, on every screen", "Places on the map", 3),
     SettingRef("Chargers", "Clear icons that stay on while you drive, on every screen", "Places on the map", 3),
     SettingRef("Car parks", "Clear icons that stay on while you drive, on every screen", "Places on the map", 3),
+    SettingRef("Brand logos on the map", "A known chain wears its own logo on the map instead of the generic icon; places with no logo keep the generic one", "Places on the map", 3),
     SettingRef("Traffic lights", "", "On your route", 3),
     SettingRef("Traffic light size", "Smaller or bigger traffic light icons on the map", "On your route", 3),
     SettingRef("Number-plate cameras", "Flock / ALPR cameras on the map", "On your route", 3),

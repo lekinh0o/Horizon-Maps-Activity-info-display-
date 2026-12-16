@@ -253,7 +253,9 @@ internal object I18nDriverDisplay {
         "Day style",
         "Night style",
         "Brand logos",
-        "A known chain wears its own logo instead of the generic icon; places with no logo keep the generic one"
+        "A known chain wears its own logo instead of the generic icon; places with no logo keep the generic one",
+        "Brand logos on the map",
+        "A known chain wears its own logo on the map instead of the generic icon; places with no logo keep the generic one"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -504,7 +506,9 @@ internal object I18nDriverDisplay {
         "Estilo de dia",
         "Estilo à noite",
         "Logótipos das marcas",
-        "Uma cadeia conhecida usa o seu próprio logótipo em vez do ícone genérico; locais sem logótipo mantêm o genérico"
+        "Uma cadeia conhecida usa o seu próprio logótipo em vez do ícone genérico; locais sem logótipo mantêm o genérico",
+        "Logótipos das marcas no mapa",
+        "Uma cadeia conhecida usa o seu próprio logótipo no mapa em vez do ícone genérico; locais sem logótipo mantêm o genérico"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -753,7 +757,9 @@ internal object I18nDriverDisplay {
         "Estilo de dia",
         "Estilo à noite",
         "Logos das marcas",
-        "Uma rede conhecida usa o próprio logo em vez do ícone genérico; lugares sem logo mantêm o genérico"
+        "Uma rede conhecida usa o próprio logo em vez do ícone genérico; lugares sem logo mantêm o genérico",
+        "Logos das marcas no mapa",
+        "Uma rede conhecida usa o próprio logo no mapa em vez do ícone genérico; lugares sem logo mantêm o genérico"
     ),
     )
 

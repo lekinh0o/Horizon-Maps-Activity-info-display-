@@ -227,6 +227,8 @@ private fun CarLiveSettings(engine: NavEngine, dark: State<Boolean>) {
     // (petrol stations, chargers and car parks as their own icons, set from the start as well as on a change, #577)
     val poiFuel = prefs.b(PreferenceKeys.POI_FUEL, true); val poiEv = prefs.b(PreferenceKeys.POI_EV, true); val poiPark = prefs.b(PreferenceKeys.POI_PARK, false)
     androidx.compose.runtime.LaunchedEffect(poiFuel, poiEv, poiPark) { map.setPoiKinds(poiFuel, poiEv, poiPark) }
+    val poiLogos = prefs.b(PreferenceKeys.POI_LOGOS, true)
+    androidx.compose.runtime.LaunchedEffect(poiLogos) { map.setBrandLogos(poiLogos) }
     // the map source, traffic, keys and Mapbox look are read when the style is applied: apply it again in the car's current day / night
     val style = prefs.mapSource()
     val traffic = prefs.b(PreferenceKeys.TRAFFIC, true)

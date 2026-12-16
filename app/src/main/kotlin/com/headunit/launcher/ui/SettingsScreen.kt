@@ -575,6 +575,7 @@ private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, L.t("Petrol stations"), PreferenceKeys.POI_FUEL, true)
         SToggle(prefs, L.t("Chargers"), PreferenceKeys.POI_EV, true)
         SToggle(prefs, L.t("Car parks"), PreferenceKeys.POI_PARK, false)
+        SToggle(prefs, L.t("Brand logos on the map"), PreferenceKeys.POI_LOGOS, true, L.t("A known chain wears its own logo on the map instead of the generic icon; places with no logo keep the generic one"))
     }
     SGroup(L.t("Traffic")) {
         SToggle(prefs, L.t("Live traffic"), "traffic", true)

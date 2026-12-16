@@ -214,7 +214,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 val s = mbMap.pixelForCoordinate(p)
                 val pt = android.graphics.PointF(s.x.toFloat(), s.y.toFloat())
                 val handled = tapAt(pt)
-                if (!handled) { iconPoiTap(pt); classicPoiTap(pt) }
+                if (!handled) { iconPoiTap(pt); brandPoiTap(pt); classicPoiTap(pt) }
                 handled
             } catch (e: Throwable) { false }
         }
@@ -247,11 +247,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             try { onBearing?.invoke(mbMap.cameraState.bearing) } catch (e: Throwable) { }
             refreshLamps(); refreshSignals(); sizeFurniture()
             // (while you drive the map never stops moving, so the roads on screen are read on the move too, every few seconds)
-            refreshRoads()
+            refreshRoads(); refreshBrandLogos()
             // the 3D locator is sized from the zoom: rebuild it when you zoom, even if you are standing still
             if (locatorStyle != "flat") pushModel(false) else placeLocator()
         }
-        subs += mbMap.subscribeMapIdle { placeAltCards(true); refreshLamps(); refreshSignals(); refreshRoads() }
+        subs += mbMap.subscribeMapIdle { placeAltCards(true); refreshLamps(); refreshSignals(); refreshRoads(); refreshBrandLogos(true) }
         installTapSelect()
         // Mapbox must receive Android's memory-pressure callbacks; otherwise native/GPU tile caches
         // can retain memory after the system has started reclaiming it.
@@ -2111,6 +2111,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun installRoadData(st: Style) {
         addS(st, VectorSource.Builder("dl-streets").url("mapbox://mapbox.mapbox-streets-v8").build())
         installPoiIcons(st)
+        if (brandLogos) installBrandLogos(st)
         addL(st, LineLayer("dl-roadq", "dl-streets").sourceLayer("road").inSlot("bottom")
             .filter(Expression.fromRaw("[\"match\",[\"get\",\"class\"],[\"motorway\",\"motorway_link\",\"trunk\",\"trunk_link\",\"primary\",\"secondary\",\"tertiary\",\"street\",\"street_limited\",\"primary_link\",\"secondary_link\",\"tertiary_link\",\"service\"],true,false]"))
             .lineColor("#808080").lineOpacity(0.01).lineWidth(1.0).lineEmissiveStrength(1.0).minZoom(detailMinZoom))
@@ -2184,6 +2185,156 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addImg(st, "dl-poi-fuel", poiBitmap(0xFFE0582B.toInt(), 0))
         addImg(st, "dl-poi-ev", poiBitmap(0xFF1F9D55.toInt(), 1))
         addImg(st, "dl-poi-park", poiBitmap(0xFF2F6FBF.toInt(), 2))
+    }
+
+    // ---- brand logos on the main map (Settings > On the map > Places on the map) ----
+    // Mapbox Standard's own place labels can't wear our pictures, so a known chain gets our own
+    // symbol over its generic pin, the way the petrol/charger/parking icons above already do:
+    // placed in the top slot with placement on, it wins the spot and the generic label under it
+    // rests. Which chains are on screen is read from the same Mapbox Streets place data through
+    // a near-invisible query layer (fully transparent layers aren't drawn, so they can't be
+    // asked), throttled like the road reading; names go through Logos.domainFor, so the match
+    // is exactly the search card's ("Drogaria Araujo" lands on Araujo). Only places whose logo
+    // is actually loaded are drawn - everywhere else the map's generic pin stays untouched, so
+    // nothing ever doubles up waiting for a download. Off unless a main screen asks (the
+    // driver's display has its own places layer and never turns this on).
+    @Volatile private var brandLogos = false
+    private data class BrandPlace(val pos: LL, val name: String, val domain: String)
+    @Volatile private var brandPlaces: List<BrandPlace> = emptyList()
+    private val brandLogoImgs = HashSet<String>()
+    private var brandAt = 0L
+    private var brandQuerying = false
+
+    /** Known chains wear their logo on this map (Settings > On the map > Brand logos on the map). */
+    fun setBrandLogos(on: Boolean) {
+        if (on == brandLogos) return
+        brandLogos = on
+        main0.post {
+            val st = style ?: return@post
+            try {
+                if (on) {
+                    if (!st.styleLayerExists("dl-brand-l")) installBrandLogos(st)
+                    else {
+                        st.setStyleLayerProperty("dl-brand-l", "visibility", com.mapbox.bindgen.Value.valueOf("visible"))
+                        st.setStyleLayerProperty("dl-brandq", "visibility", com.mapbox.bindgen.Value.valueOf("visible"))
+                        addBrandLogoImgs(st); pushBrandLogos()
+                    }
+                    brandAt = 0L; refreshBrandLogos(true)
+                } else if (st.styleLayerExists("dl-brand-l")) {
+                    st.setStyleLayerProperty("dl-brand-l", "visibility", com.mapbox.bindgen.Value.valueOf("none"))
+                    st.setStyleLayerProperty("dl-brandq", "visibility", com.mapbox.bindgen.Value.valueOf("none"))
+                }
+            } catch (e: Throwable) { }
+        }
+    }
+
+    private fun brandLogoId(domain: String) = "dl-brand-logo-" + domain.replace(Regex("[^a-z0-9.-]"), "_")
+
+    private fun installBrandLogos(st: Style) {
+        try {
+            brandLogoImgs.clear()
+            // the query layer: every named place in the streets data, drawn at 1% so it can be
+            // asked what's on screen; it takes no part in placement, so it hides nothing
+            addL(st, SymbolLayer("dl-brandq", "dl-streets").sourceLayer("poi_label").inSlot(TOP)
+                .iconImage("dl-poi-fuel").iconOpacity(0.01).iconSize(0.1)
+                .iconAllowOverlap(true).iconIgnorePlacement(true)
+                .minZoom(14.5))
+            addBrandLogoImgs(st)
+            addS(st, GeoJsonSource.Builder("dl-brand").featureCollection(empty()).build())
+            val icon = Expression.fromRaw("[\"get\",\"icon\"]")
+            val text = Expression.fromRaw("[\"step\",[\"zoom\"],\"\",15.5,[\"get\",\"name\"]]")
+            addL(st, SymbolLayer("dl-brand-l", "dl-brand").inSlot(TOP)
+                .iconImage(icon).iconAllowOverlap(false).iconIgnorePlacement(false).iconPitchAlignment(IconPitchAlignment.VIEWPORT)
+                .iconEmissiveStrength(1.0).iconAnchor(IconAnchor.CENTER)
+                .iconSize(sized("dl-brand-l") { signSize("dl-poi-fuel", SIGN_POI, routeMin = false) })
+                .textField(text).textFont(listOf("DIN Pro Medium", "Arial Unicode MS Regular")).textSize(12.0).textColor("#FFFFFF").textHaloColor("rgba(0,0,0,0.7)").textHaloWidth(1.4).textEmissiveStrength(1.0)
+                .textAnchor(TextAnchor.TOP).textOffset(listOf(0.0, 1.3)).textOptional(true).textMaxWidth(8.0)
+                .minZoom(14.5))
+            pushBrandLogos()
+        } catch (e: Throwable) { android.util.Log.w("MapBinding", "brand logos", e) }
+    }
+
+    /** Puts every loaded logo the places on screen wear into the style. */
+    private fun addBrandLogoImgs(st: Style) {
+        for (p in brandPlaces) {
+            val id = brandLogoId(p.domain)
+            if (id in brandLogoImgs) continue
+            val bmp = Logos.cached(p.domain) ?: continue
+            addImg(st, id, clusterLogoBitmap(bmp))
+            brandLogoImgs += id
+        }
+    }
+
+    private fun pushBrandLogos() {
+        val s = src("dl-brand") ?: return
+        try {
+            // only places whose logo is in the style: the rest keep the map's generic pin
+            s.featureCollection(FeatureCollection.fromFeatures(
+                brandPlaces.filter { brandLogoId(it.domain) in brandLogoImgs }.map { p ->
+                    Feature.fromGeometry(Point.fromLngLat(p.pos.lon, p.pos.lat)).also {
+                        it.addStringProperty("name", p.name)
+                        it.addStringProperty("icon", brandLogoId(p.domain))
+                    }
+                }))
+        } catch (e: Throwable) { }
+    }
+
+    /** Reads the named places on screen and keeps the known chains among them (throttled). */
+    private fun refreshBrandLogos(now: Boolean = false) {
+        if (!brandLogos || brandQuerying || !canQuery()) return
+        val st = style ?: return
+        if (try { !st.styleLayerExists("dl-brandq") } catch (e: Throwable) { true }) return
+        if ((try { mbMap.cameraState.zoom } catch (e: Throwable) { 0.0 }) < 14.5) return
+        val t = android.os.SystemClock.uptimeMillis()
+        if (!now && t - brandAt < 4000L) return
+        brandAt = t; brandQuerying = true
+        query(RectF(0f, 0f, mapView.width.toFloat(), mapView.height.toFloat()), listOf("dl-brandq")) { feats ->
+            brandQuerying = false
+            if (!brandLogos || feats == null) return@query
+            val seen = HashSet<String>()
+            val found = ArrayList<BrandPlace>()
+            for (f in feats) {
+                var n: String? = null
+                for (k in listOf("name:latin", "name", "name_en")) {
+                    val v = try { f.getStringProperty(k) } catch (e: Throwable) { null }
+                    if (!v.isNullOrBlank()) { n = v; break }
+                }
+                if (n == null) continue
+                val g = f.geometry() as? Point ?: continue
+                val pos = LL(g.latitude(), g.longitude())
+                val domain = Logos.domainFor(Place(n, "", pos, "")) ?: continue
+                if (!seen.add(n + "@" + "%.5f,%.5f".format(pos.lat, pos.lon))) continue
+                found += BrandPlace(pos, n, domain)
+                if (found.size >= 60) break
+            }
+            if (found == brandPlaces) return@query
+            brandPlaces = found
+            val st2 = style
+            if (st2 != null && st2.styleLayerExists("dl-brand-l")) { addBrandLogoImgs(st2); pushBrandLogos() }
+            val missing = found.map { it.domain }.distinct().filter { Logos.cached(it) == null }
+            if (missing.isNotEmpty()) Thread({
+                var got = false
+                for (d in missing) if (Logos.load(ctx, d) != null) got = true
+                if (got) main0.post {
+                    val st3 = style
+                    if (brandLogos && st3 != null && st3.styleLayerExists("dl-brand-l")) { addBrandLogoImgs(st3); pushBrandLogos() }
+                }
+            }, "brand-logos").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+        }
+    }
+
+    /** A brand logo tapped: its place card, like the map's own place labels. */
+    private fun brandPoiTap(sp: android.graphics.PointF) {
+        if (!brandLogos) return
+        val st = style ?: return
+        if (try { !st.styleLayerExists("dl-brand-l") } catch (e: Throwable) { true }) return
+        val r = 22f * mapView.resources.displayMetrics.density
+        query(RectF(sp.x - r, sp.y - r, sp.x + r, sp.y + r), listOf("dl-brand-l"), 1500L) { list ->
+            val f = list?.firstOrNull() ?: return@query
+            val g = f.geometry() as? Point ?: return@query
+            val n = try { f.getStringProperty("name") } catch (e: Throwable) { null }
+            if (!n.isNullOrBlank()) onPoiTap?.invoke(n, LL(g.latitude(), g.longitude()), "")
+        }
     }
 
     // ---- places on the driver's display (its own OpenStreetMap layer, generic icons by kind) ----
