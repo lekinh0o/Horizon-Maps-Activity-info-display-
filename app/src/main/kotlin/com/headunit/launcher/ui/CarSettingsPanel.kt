@@ -661,9 +661,9 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     },
                                     reset = {
                                         prefs.put(PreferenceKeys.CLUSTER_LIMIT_PX, 0)
-                        }
-                                    prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY, 0)
-                                })
+                                        prefs.put(PreferenceKeys.CLUSTER_LIMIT_PY, 0)
+                                    })
+                            }
                         }
                         // how close the map zooms in for turns and junctions (also in the phone's Settings)
                         item {
