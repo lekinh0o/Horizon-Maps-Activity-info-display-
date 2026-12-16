@@ -13,6 +13,8 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { url = uri("https://repositories.tomtom.com/artifactory/maven") }
+        // sherpa-onnx (the neural voice): not on Maven Central, published to GitHub Pages as a Maven repository
+        maven { url = uri("https://xdcobra.github.io/maven/") }
         // the Mapbox Maps SDK
         maven {
             url = uri("https://api.mapbox.com/downloads/v2/releases/maven")

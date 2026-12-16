@@ -1859,6 +1859,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** A short line said as the voice is turned up, so the new level can be heard. */
     fun testVoice() { if (soundMode != 2) speak(L.t("You have arrived"), true) }
 
+    /** The neural voice's download/removal, for the car screen's Settings (which has no Context of its own). */
+    fun piperDownload() = PiperVoice.download(ctx)
+    fun piperRemove() = PiperVoice.remove(ctx)
+    fun piperRefresh() = PiperVoice.refresh(ctx)
+
     // one tone generator, kept and reused: making a new one for every beep leaked audio resources and caused hiccups over time
     private var toneGen: android.media.ToneGenerator? = null
     private fun chime(tone: Int = android.media.ToneGenerator.TONE_PROP_ACK) {
@@ -9405,8 +9410,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private val viaMain = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** Queues [text] to be made into a file and played; false if that couldn't be started (then it's spoken as usual). */
-    private fun speakViaApp(text: String, alert: Boolean): Boolean {
-        val t = tts ?: return false
+    private fun speakViaApp(text: String, alert: Boolean, piper: Boolean = false): Boolean {
+        val t = tts
+        if (!piper && t == null) return false
         val dir = java.io.File(ctx.cacheDir, "voice").apply { mkdirs() }
         val item = synchronized(viaQueue) {
             // (nothing waiting or playing: any lines left from before, cut off part way, are cleared out)
@@ -9417,8 +9423,17 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val id = "file${++viaSeq}"
             ViaItem(id, java.io.File(dir, "$id.wav"), text = text).also { viaQueue.addLast(it); viaBusy = true }
         }
-        val r = try { t.synthesizeToFile(text, null, item.file, item.id) } catch (e: Exception) { TextToSpeech.ERROR }
-        if (r != TextToSpeech.SUCCESS) { synchronized(viaQueue) { viaQueue.remove(item); viaBusy = viaQueue.isNotEmpty() || viaPlayer != null }; return false }
+        if (piper) {
+            // (the neural voice makes the file on its own thread; a failure is said the usual way, like a file the
+            // speech engine couldn't make — see playNextVia)
+            Thread({
+                val ok = PiperVoice.synth(ctx, text, item.file)
+                voiceFileReady(item.id, ok)
+            }, "piper-synth").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+        } else {
+            val r = try { t!!.synthesizeToFile(text, null, item.file, item.id) } catch (e: Exception) { TextToSpeech.ERROR }
+            if (r != TextToSpeech.SUCCESS) { synchronized(viaQueue) { viaQueue.remove(item); viaBusy = viaQueue.isNotEmpty() || viaPlayer != null }; return false }
+        }
         // (a speech engine that never says the file is made mustn't hold up everything after it: after 6 s it's said the usual way)
         viaMain.postDelayed({
             val stuck = synchronized(viaQueue) { if (!item.ready && viaQueue.remove(item)) true else false }
@@ -9506,7 +9521,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (quiet() || carHiddenQuiet()) return
         if (alert && walk != null && !isCar) return
         val m = soundMode
-        if (m == 2 || (m == 1 && !alert) || !ttsReady) return
+        // (the neural voice speaks even with no system voice installed; without it, no system voice means silence)
+        val piper = prefs.b(PreferenceKeys.VOICE_PIPER, false) && L.lang == "ptbr" && PiperVoice.installed(ctx)
+        if (m == 2 || (m == 1 && !alert) || (!ttsReady && !piper)) return
         // the same words twice within 6 s are one prompt said once (a prompt asked for again and again used to loop)
         val nowMs = System.currentTimeMillis()
         if (text == lastSpoken && nowMs - lastSpokenAt < 6000) return
@@ -9518,6 +9535,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // cut a direction off half way (with limits changing often in town, some directions were never heard)
         val mode = if (alert) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH
         val parts = try { foreignParts(text) } catch (e: Exception) { null }
+        if (parts == null && piper && speakViaApp(text, alert, piper = true)) return
         if (parts == null && (prefs.b(PreferenceKeys.VOICE_VIA_APP, false) || phoneSpeaker() != null) && speakViaApp(text, alert)) return
         if (parts == null) { tts?.speak(text, mode, null, "nav"); return }
         // a street name in letters the voice can't read (Hebrew names with an English voice, say): it used to be skipped. Each such

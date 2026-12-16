@@ -87,6 +87,7 @@ import com.headunit.launcher.Geo
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.OfflinePlaces
+import com.headunit.launcher.PiperVoice
 import com.headunit.launcher.OwnModel
 import com.headunit.launcher.Place
 import com.headunit.launcher.Trip
@@ -1038,6 +1039,23 @@ private fun SoundSection(prefs: Prefs, engine: NavEngine) {
             prefs.put(PreferenceKeys.VOICE_GAIN, it)
             if (it > 0) prefs.put(PreferenceKeys.VOICE_VIA_APP, true)
             engine.testVoice()
+        }
+        SToggle(prefs, L.t("Neural voice (Piper)"), PreferenceKeys.VOICE_PIPER, false, L.t("A natural Brazilian Portuguese voice on the phone itself, instead of the system voice. It needs its voice downloaded once (63 MB); until then, and whenever it can't speak, the system voice says the directions as usual"))
+        PiperVoice.refresh(ctx)
+        SItem(L.t("Neural voice (Piper)"), when (PiperVoice.state) {
+            "ready" -> L.t("Voice ready")
+            "downloading" -> L.t("Downloading voice… {0}%", PiperVoice.progress)
+            "error" -> L.t("Download failed — try again")
+            else -> L.t("Voice not downloaded yet")
+        }) {
+            when (PiperVoice.state) {
+                "ready" -> {
+                    SButton(L.t("Test"), primary = true) { prefs.put(PreferenceKeys.VOICE_PIPER, true); engine.testVoice() }
+                    SButton(L.t("Remove voice"), danger = true) { PiperVoice.remove(ctx) }
+                }
+                "downloading" -> SButton(L.t("Downloading…")) { }
+                else -> SButton(L.t("Download voice (63 MB)"), primary = true) { PiperVoice.download(ctx) }
+            }
         }
         SItem(L.t("Voice and language"), L.t("Uses the system text-to-speech voice")) { SButton(L.t("Open")) { openSystemSettings(ctx, "com.android.settings.TTS_SETTINGS") } }
         SItem(L.t("Volume")) { SButton(L.t("Open")) { openSystemSettings(ctx, Settings.ACTION_SOUND_SETTINGS) } }

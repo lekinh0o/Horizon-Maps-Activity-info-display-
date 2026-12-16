@@ -203,6 +203,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Voice comes out of", "The phone speaker instead of Bluetooth", "Voice not working?", 8),
     SettingRef("Pause the music for the voice", "Stop the music while the directions are spoken, instead of lowering it", "Voice not working?", 8),
     SettingRef("Play the voice like the chimes", "If the music is lowered for the beeps but not for the spoken directions", "Voice not working?", 8),
+    SettingRef("Neural voice (Piper)", "A natural Brazilian Portuguese voice on the phone, downloaded once", "Voice and volume", 8),
     SettingRef("Voice and language", "Uses the system text-to-speech voice", "Voice and volume", 8),
     SettingRef("Volume", "", "Voice and volume", 8),
     SettingRef("Add a place", "", "Your places", 10),

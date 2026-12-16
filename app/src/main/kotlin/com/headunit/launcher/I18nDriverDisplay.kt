@@ -231,7 +231,17 @@ internal object I18nDriverDisplay {
         "Example address",
         "Arrow HUD address position",
         "Arrow HUD address width",
-        "Arrow HUD address height"
+        "Arrow HUD address height",
+        "Neural voice (Piper)",
+        "A natural Brazilian Portuguese voice on the phone itself, instead of the system voice. It needs its voice downloaded once (63 MB); until then, and whenever it can't speak, the system voice says the directions as usual",
+        "Voice ready",
+        "Downloading voice… {0}%",
+        "Download failed — try again",
+        "Voice not downloaded yet",
+        "Download voice (63 MB)",
+        "Remove voice",
+        "Test",
+        "Downloading…"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -460,7 +470,17 @@ internal object I18nDriverDisplay {
         "Endereço de exemplo",
         "Posição do endereço no Arrow HUD",
         "Largura do endereço no Arrow HUD",
-        "Altura do endereço no Arrow HUD"
+        "Altura do endereço no Arrow HUD",
+        "Voz neural (Piper)",
+        "Uma voz natural em português do Brasil no próprio telemóvel, em vez da voz do sistema. Precisa de transferir a voz uma vez (63 MB); até lá, e sempre que não conseguir falar, a voz do sistema diz as indicações como habitualmente",
+        "Voz pronta",
+        "A transferir a voz… {0}%",
+        "Falha na transferência — tente outra vez",
+        "Voz ainda não transferida",
+        "Transferir voz (63 MB)",
+        "Remover voz",
+        "Testar",
+        "A transferir…"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -687,7 +707,17 @@ internal object I18nDriverDisplay {
         "Endereço de exemplo",
         "Posição do endereço no Arrow HUD",
         "Largura do endereço no Arrow HUD",
-        "Altura do endereço no Arrow HUD"
+        "Altura do endereço no Arrow HUD",
+        "Voz neural (Piper)",
+        "Uma voz natural em português do Brasil no próprio celular, em vez da voz do sistema. Precisa baixar a voz uma vez (63 MB); até lá, e sempre que ela não conseguir falar, a voz do sistema fala as direções como sempre",
+        "Voz pronta",
+        "Baixando a voz… {0}%",
+        "Falha no download — tente de novo",
+        "Voz ainda não baixada",
+        "Baixar voz (63 MB)",
+        "Remover voz",
+        "Testar",
+        "Baixando…"
     ),
     )
 

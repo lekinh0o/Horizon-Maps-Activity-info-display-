@@ -804,6 +804,8 @@ internal object PreferenceKeys {
     const val VOICE_PAUSES_MUSIC = "voicepausesmusic"
     /** The voice is made into a sound file and played by the app itself, like the chimes (bluelions25 #331). */
     const val VOICE_VIA_APP = "voiceviaapp"
+    /** The neural voice (Piper, Brazilian Portuguese) instead of the system text-to-speech. Off unless switched on, and only once its voice is downloaded. */
+    const val VOICE_PIPER = "voicepiper"
     /** How much louder the voice the app plays itself is made, in dB (0 to 18; Mirrrik #362). */
     const val VOICE_GAIN = "voicegain"
     /** Where the voice and chimes come out: "auto" (wherever Android sends them) or "phone" (the phone's own speaker; benkkwok #314). */

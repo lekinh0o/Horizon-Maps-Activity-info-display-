@@ -119,6 +119,27 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             val sm = prefs.i(PreferenceKeys.SOUND_MODE, if (prefs.b(PreferenceKeys.VOICE, true)) 0 else 2).coerceIn(0, 2)
                             SetChoice("st-snd", L.t("Voice guidance"), listOf("0" to L.t("All"), "1" to L.t("Alerts only"), "2" to L.t("Off")), sm.toString()) { prefs.put(PreferenceKeys.SOUND_MODE, it.toInt()) }
                         }
+                        item {
+                            engine.piperRefresh()
+                            SetSwitch("st-piper", L.t("Neural voice (Piper)"), when (com.headunit.launcher.PiperVoice.state) {
+                                "ready" -> L.t("Voice ready")
+                                "downloading" -> L.t("Downloading voice… {0}%", com.headunit.launcher.PiperVoice.progress)
+                                "error" -> L.t("Download failed — try again")
+                                else -> L.t("Voice not downloaded yet")
+                            }, prefs.b(PreferenceKeys.VOICE_PIPER, false)) { prefs.put(PreferenceKeys.VOICE_PIPER, it) }
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                when (com.headunit.launcher.PiperVoice.state) {
+                                    "ready" -> {
+                                        SetButton("st-piper-test", L.t("Test"), c.accent, Color.White) { prefs.put(PreferenceKeys.VOICE_PIPER, true); engine.testVoice() }
+                                        SetButton("st-piper-rm", L.t("Remove voice"), c.tile, c.text) { engine.piperRemove() }
+                                    }
+                                    "downloading" -> SetButton("st-piper-wait", L.t("Downloading…"), c.tile, c.text) { }
+                                    else -> SetButton("st-piper-dl", L.t("Download voice (63 MB)"), c.accent, Color.White) { engine.piperDownload() }
+                                }
+                            }
+                        }
                         item { SetSwitch("st-mw", L.t("Avoid motorways"), "", prefs.b("avoid_motorway", false)) { prefs.put("avoid_motorway", it); reroute() } }
                         item { SetSwitch("st-toll", L.t("Avoid toll roads"), "", prefs.b("avoid_toll", false)) { prefs.put("avoid_toll", it); reroute() } }
                         item { SetSwitch("st-ferry", L.t("Avoid ferries"), "", prefs.b("avoid_ferry", false)) { prefs.put("avoid_ferry", it); reroute() } }

@@ -151,6 +151,12 @@ dependencies {
     // Offline routing engine (Valhalla) that runs on downloaded road data, with the libraries it needs at run time
     implementation("io.github.rallista:valhalla-mobile:0.6.4")
     implementation("com.squareup.moshi:moshi-kotlin:1.15.1")
+    // The neural voice (Piper): sherpa-onnx runs the voice model on the phone. It isn't on Maven Central, so it
+    // comes from the GitHub Pages Maven repository declared in settings.gradle.kts (pinned version; the voice
+    // itself is downloaded in the app, not bundled). Apache-2.0.
+    implementation("com.xdcobra.sherpa:sherpa-onnx:1.13.7-1")
+    // Unpacking the downloaded voice (.tar.bz2). Apache-2.0.
+    implementation("org.apache.commons:commons-compress:1.28.0")
 
     // Google Play edition only: Google's billing library, for the Horizon Maps subscription. (It also tells Play Console the app
     // sells something, which Play needs to see in an uploaded build before a subscription can be set up there.) The GitHub edition

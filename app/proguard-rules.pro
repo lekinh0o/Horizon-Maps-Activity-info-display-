@@ -28,3 +28,8 @@
 # back in full screen when the rotary knob was turned or the map was tapped (#521, #455).
 -keep class androidx.car.app.** { *; }
 -dontwarn androidx.car.app.**
+
+# The neural voice (sherpa-onnx): native code calls into these classes and reads the config objects' fields.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn com.k2fsa.sherpa.onnx.**
+-dontwarn org.apache.commons.compress.**
