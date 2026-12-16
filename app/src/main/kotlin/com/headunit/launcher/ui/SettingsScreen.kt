@@ -1780,10 +1780,10 @@ private fun driverTabFor(title: String): String? = when (title) {
     else -> null
 }
 
-/** One element's width and height sliders, apart from each other: width is how wide it
- *  may grow (its writing wraps inside that), height how tall its writing is. The element
- *  still wraps its content at any setting - nothing stretched empty, nothing cut off.
- *  Both read as the element's old one size until first moved, so nothing jumps. */
+/** One element's width and height sliders, apart from each other: width stretches it
+ *  sideways, height stretches the whole element up and down. The element still wraps
+ *  its content at any setting - nothing stretched empty, nothing cut off. Both read
+ *  as the element's old one size until first moved, so nothing jumps. */
 @Composable
 private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
                      wKey: String, hKey: String, wh: Pair<Int, Int>) {
@@ -1791,7 +1791,7 @@ private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
         sub = L.t("Scales it sideways; it still wraps its content"),
         steps = 29, reset = 100f, live = true) { prefs.put(wKey, it) }
     SSlider(L.t(titleH), wh.second.toFloat(), 50f..200f, "%",
-        sub = L.t("How tall its writing is"),
+        sub = L.t("Scales it up and down; it still wraps its content"),
         steps = 29, reset = 100f, live = true) { prefs.put(hKey, it) }
 }
 
@@ -3061,8 +3061,12 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                     .graphicsLayer {
                         translationX = prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) * nudgeK
                         translationY = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) * nudgeK
-                        // width % stretches the card sideways, as on the display
-                        scaleX = (cardWScale / cardScale.coerceAtLeast(0.01f)).coerceIn(0.5f, 2f)
+                        // each percent stretches the whole card on its own axis, as
+                        // on the display (height was the writing's size alone there,
+                        // compensated sideways, and read as no change)
+                        scaleX = cardWScale.coerceIn(0.5f, 2f)
+                        scaleY = cardScale.coerceIn(0.5f, 2f)
+                        transformOrigin = TransformOrigin(0.5f, 0f)
                     }
                     .clip(RoundedCornerShape(((if (hudFill != null) 18 else 14) * k).dp))
                     .background((hudFill ?: Color(0xFF0C1119)).copy(alpha = cardAlpha))
@@ -3071,24 +3075,24 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             ) {
                 Row(Modifier.background((hudFill ?: Color(0xFF0E5F54))
                         .copy(alpha = (cardAlpha + 0.05f).coerceAtMost(1f)))
-                    .padding(horizontal = (12 * k * cardScale).dp, vertical = (7 * k * cardScale).dp),
+                    .padding(horizontal = (12 * k).dp, vertical = (7 * k).dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.TurnRight, null, tint = Color.White,
-                        modifier = Modifier.size((26 * k * cardScale).dp))
+                        modifier = Modifier.size((26 * k).dp))
                     Column(Modifier.padding(start = (8 * k).dp)) {
                         Text("300 m", color = Color.White, fontWeight = FontWeight.Bold,
-                            fontSize = (17 * k * cardScale * textK).sp, maxLines = 1)
+                            fontSize = (17 * k * textK).sp, maxLines = 1)
                         Text(L.t("Example turn"), color = Color.White.copy(alpha = 0.9f),
-                            fontSize = (13 * k * cardScale * textK).sp, maxLines = 1,
+                            fontSize = (13 * k * textK).sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Text(if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true))
                     "12 min · 8,4 km · 16:32\n🏁 " + L.t("Example address")
                     else "12 min · 8,4 km · 16:32", color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = (13 * k * cardScale * textK).sp, maxLines = 3,
-                    modifier = Modifier.padding(horizontal = (12 * k * cardScale).dp,
-                        vertical = (4 * k * cardScale).dp))
+                    fontSize = (13 * k * textK).sp, maxLines = 3,
+                    modifier = Modifier.padding(horizontal = (12 * k).dp,
+                        vertical = (4 * k).dp))
             }
             // the route timeline and mini map: the real views, with the example route in them
             if (prefs.clusterShowsTimeline()) {
@@ -3230,16 +3234,16 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((18 * k).dp))
                 .widthIn(max = (900 * k).dp)
                 .graphicsLayer {
-                    scaleX = (prefs.clusterAlertWH().first.toFloat() /
-                        prefs.clusterAlertWH().second.coerceAtLeast(1)).coerceIn(0.5f, 2f)
+                    // whole pill on each axis, as on the display
+                    scaleX = (prefs.clusterAlertWH().first / 100f).coerceIn(0.5f, 2f)
+                    scaleY = (prefs.clusterAlertWH().second / 100f).coerceIn(0.5f, 2f)
+                    transformOrigin = TransformOrigin(0.5f, 0f)
                 }
-                .padding(horizontal = (14 * k * prefs.clusterAlertWH().first / 100f).dp,
-                    vertical = (7 * k * prefs.clusterAlertWH().second / 100f).dp),
+                .padding(horizontal = (14 * k).dp, vertical = (7 * k).dp),
                 contentAlignment = Alignment.Center) {
                 Text(L.t("Speed camera ahead"), color = Color.White, fontWeight = FontWeight.Bold,
                     fontSize = (when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
-                        -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * k *
-                        prefs.clusterAlertWH().second / 100f).sp, maxLines = 2)
+                        -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * k).sp, maxLines = 2)
             }
         }
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
