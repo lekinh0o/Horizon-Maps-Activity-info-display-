@@ -352,9 +352,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val m = map ?: return
         CarDiag.cluster = "${width}x$height, visible ${visibleArea.left},${visibleArea.top},${visibleArea.right},${visibleArea.bottom}"
         if (visibleArea.width() <= width * 0.3 || visibleArea.height() <= height * 0.3) return
-        m.viewInset = Rect(visibleArea.left.coerceAtLeast(0), visibleArea.top.coerceAtLeast(0),
-            (width - visibleArea.right).coerceAtLeast(0), (height - visibleArea.bottom).coerceAtLeast(0))
         visible = Rect(visibleArea)
+        applyMapInset(m)
         placeCard(); placeTimeline(); placeMini(); placeLimitSign()
     }
     private var cardView: android.widget.LinearLayout? = null
@@ -420,6 +419,25 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var barAt = 0L
     /** The part of the display the car shows (null: all of it), and the card's place set in the car's settings (0 top to 100 bottom). */
     private var visible: Rect? = null
+    private var dimsSet = ""
+    /** The area elements lay out in: the car's visible area, or the size in px the driver
+     *  picked (centred in it) when set. The stream resolution itself is the car's, not ours. */
+    private fun effectiveVisible(): Rect {
+        val base = visible ?: Rect(0, 0, width, height)
+        val w = prefs.clusterMapW(); val h = prefs.clusterMapH()
+        if (w == 0 && h == 0) return base
+        val ew = (if (w == 0) base.width() else w).coerceIn(1, width.coerceAtLeast(1))
+        val eh = (if (h == 0) base.height() else h).coerceIn(1, height.coerceAtLeast(1))
+        val cx = (base.left + base.right) / 2; val cy = (base.top + base.bottom) / 2
+        val left = (cx - ew / 2).coerceIn(0, (width - ew).coerceAtLeast(0))
+        val top = (cy - eh / 2).coerceIn(0, (height - eh).coerceAtLeast(0))
+        return Rect(left, top, left + ew, top + eh)
+    }
+    private fun applyMapInset(m: com.headunit.launcher.MapBinding) {
+        val a = effectiveVisible()
+        m.viewInset = Rect(a.left.coerceAtLeast(0), a.top.coerceAtLeast(0),
+            (width - a.right).coerceAtLeast(0), (height - a.bottom).coerceAtLeast(0))
+    }
     private var cardPos = -1
 
     /** An anchor ("tl", "bl", "ct", "cb", "tr", "br") as (horizontal, vertical): -1 left/top, 0 centre, 1 right/bottom. */
@@ -433,7 +451,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  map, moved by the menus' arrow buttons). Either way it is clamped inside the visible area. */
     private fun placeAnchored(v: android.view.View, anchor: Pair<Int, Int>, pos: Int, dx: Int = 0, dy: Int = 0,
                               px: Int = 0, py: Int = 0) {
-        val area = visible ?: Rect(0, 0, width, height)
+        val area = effectiveVisible()
         val left = area.left.coerceAtLeast(0); val right = area.right.coerceAtMost(width).coerceAtLeast(left + 1)
         val top = area.top.coerceAtLeast(0); val bottom = area.bottom.coerceAtMost(height).coerceAtLeast(top + 1)
         val gap = (8 * barDens).toInt()
@@ -461,7 +479,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private fun placeCard() {
         val v = cardView ?: return
         try {
-            val area = visible ?: Rect(0, 0, width, height)
+            val area = effectiveVisible()
             val gap = (8 * barDens).toInt()
             // (never wider than the part that shows: a long road name ends in "…")
             val maxW = (area.width() - 2 * gap).coerceAtLeast((120 * barDens).toInt())
@@ -501,7 +519,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private fun placeTimeline() {
         val v = timelineView ?: return
         try {
-            val area = visible ?: Rect(0, 0, width, height)
+            val area = effectiveVisible()
             val gap = (8 * barDens).toInt()
             val anchor = anchorOf(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
             val want = ((area.width() - 2 * gap) * if (anchor.first == 0) 0.8f else 0.55f).toInt()
@@ -601,7 +619,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val a = alertView ?: return
         if (a.visibility != android.view.View.VISIBLE) return
         try {
-            val area = visible ?: Rect(0, 0, width, height)
+            val area = effectiveVisible()
             val gap = (8 * barDens).toInt()
             val card = cardView?.takeIf { it.visibility == android.view.View.VISIBLE }
             val lp = a.layoutParams as FrameLayout.LayoutParams
@@ -680,6 +698,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
 
     private fun follow() {
         val m = map ?: return
+        // map size in px picked in the menus: reframe and replace everything, live
+        val dims = "${prefs.clusterMapW()}x${prefs.clusterMapH()}"
+        if (dims != dimsSet) { dimsSet = dims; applyMapInset(m); placeCard(); placeTimeline(); placeMini(); placeLimitSign() }
         val e = ClusterLink.engine
         // day or night the same as the main car screen (it used to ask the driver's display alone, which could stay on night all day),
         // with Mapbox's driving map in the matching colours
@@ -1093,7 +1114,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 com.headunit.launcher.ui.roundaboutTurn(turn.rbIn, turn.rbOut) else Float.NaN,
             sides = if (rb && turn != null)
                 com.headunit.launcher.ui.roundaboutArms(turn.rbIn, turn.rbOut, turn.rbExits) else turn?.sides,
-            area = visible,
+            area = effectiveVisible(),
             arrowSize = prefs.clusterArrowHudSize(),
             arrowTilt = prefs.clusterArrowHudTilt(),
             arrowPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0).coerceIn(-2000, 2000),

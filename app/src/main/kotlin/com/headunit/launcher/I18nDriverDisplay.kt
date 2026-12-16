@@ -199,7 +199,12 @@ internal object I18nDriverDisplay {
         "Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest",
         "Alert colour",
         "Move the alert with the arrows on the driver's display",
-        "Alert colour on the driver's display"
+        "Alert colour on the driver's display",
+        "Map width",
+        "Map height",
+        "Automatic until moved; reset returns to automatic",
+        "Driver map width in pixels",
+        "Driver map height in pixels"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -396,7 +401,12 @@ internal object I18nDriverDisplay {
         "Vermelho para radares e limites, verde-azulado para zonas, azul para planos e chuva, âmbar para o resto",
         "Cor do alerta",
         "Mover o alerta com as setas no ecrã do condutor",
-        "Cor do alerta no ecrã do condutor"
+        "Cor do alerta no ecrã do condutor",
+        "Largura do mapa",
+        "Altura do mapa",
+        "Automático até mover; redefinir volta ao automático",
+        "Largura do mapa do condutor em píxeis",
+        "Altura do mapa do condutor em píxeis"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -591,7 +601,12 @@ internal object I18nDriverDisplay {
         "Vermelho para radar e limite, verde-azulado para zonas, azul para planos e chuva, âmbar para o resto",
         "Cor do alerta",
         "Mover o alerta com as setas na tela do motorista",
-        "Cor do alerta na tela do motorista"
+        "Cor do alerta na tela do motorista",
+        "Largura do mapa",
+        "Altura do mapa",
+        "Automático até mover; redefinir volta ao automático",
+        "Largura do mapa do motorista em pixels",
+        "Altura do mapa do motorista em pixels"
     ),
     )
 

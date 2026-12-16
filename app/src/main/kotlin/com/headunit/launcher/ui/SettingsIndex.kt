@@ -383,6 +383,8 @@ private val allSettingsIndex = listOf(
     SettingRef("Mini map transparency", "How see-through the route mini map background is on the driver's display", "Route", 19),
     SettingRef("Show alerts", "Speed, camera and hazard warnings on the driver's display", "Alerts", 19),
     SettingRef("Alert position", "Move the alert with the arrows on the driver's display", "Alerts", 19),
+    SettingRef("Map width", "Driver map width in pixels", "Map", 19),
+    SettingRef("Map height", "Driver map height in pixels", "Map", 19),
     SettingRef("Alert colour by kind", "Alert colour by kind on the driver's display", "Alerts", 19),
     SettingRef("Alert colour", "Alert colour on the driver's display", "Alerts", 19),
     SettingRef("Speed limit sign", "Speed limit sign on the driver's display", "Alerts", 19),

@@ -455,6 +455,8 @@ internal object PreferenceKeys {
      *  area, where it has always sat (0,0 to start with, so nothing jumps), clamped inside
      *  the visible area. Shared by all three visual styles, as the sign itself is. */
     const val CLUSTER_LIMIT_PX = "clusterlimitpx"
+    const val CLUSTER_MAP_W = "clustermapw"
+    const val CLUSTER_MAP_H = "clustermaph"
     const val CLUSTER_LIMIT_PY = "clusterlimitpy"
     /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
      *  CLUSTER_CARD_Y is the one up/down adjustment from that edge. */
@@ -940,6 +942,9 @@ class Prefs(ctx: Context) {
     fun clusterHudZoomFine(): Int = i(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, 140).coerceIn(-290, 320)
     fun clusterHudPitch(): Int = i(PreferenceKeys.CLUSTER_HUD_PITCH, 68).coerceIn(0, 75)
     fun clusterHudAlpha(): Int = i(PreferenceKeys.CLUSTER_HUD_ALPHA, 35).coerceIn(0, 70)
+    /** Driver map size in px; 0/absent = automatic (the visible area the car reports). */
+    fun clusterMapW(): Int = i(PreferenceKeys.CLUSTER_MAP_W, 0).let { if (it == 0) 0 else it.coerceIn(400, 1440) }
+    fun clusterMapH(): Int = i(PreferenceKeys.CLUSTER_MAP_H, 0).let { if (it == 0) 0 else it.coerceIn(200, 540) }
     fun clusterHudPlaces(): Boolean = b(PreferenceKeys.CLUSTER_HUD_PLACES, false)
     fun clusterHudLamps(): Boolean = b(PreferenceKeys.CLUSTER_HUD_LAMPS, true)
 

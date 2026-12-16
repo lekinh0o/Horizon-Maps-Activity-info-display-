@@ -328,6 +328,14 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 val v = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
                                 SetStepper("st-cludpitch", L.t("Tilt"), "$v°", { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v - 5).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v + 5).coerceAtMost(75)) })
                             }
+                            if (cluster) item {
+                                val v = if (prefs.clusterMapW() == 0) 1010 else prefs.clusterMapW()
+                                SetStepper("st-clumapw", L.t("Map width"), "$v px", { prefs.put(PreferenceKeys.CLUSTER_MAP_W, (v - 10).coerceAtLeast(400)) }, { prefs.put(PreferenceKeys.CLUSTER_MAP_W, (v + 10).coerceAtMost(1440)) })
+                            }
+                            if (cluster) item {
+                                val v = if (prefs.clusterMapH() == 0) 376 else prefs.clusterMapH()
+                                SetStepper("st-clumaph", L.t("Map height"), "$v px", { prefs.put(PreferenceKeys.CLUSTER_MAP_H, (v - 10).coerceAtLeast(200)) }, { prefs.put(PreferenceKeys.CLUSTER_MAP_H, (v + 10).coerceAtMost(540)) })
+                            }
                             // places from OpenStreetMap as generic icons on this display's map, each kind
                             // its own switch; petrol starts off (the map draws its own petrol icons)
                         }
