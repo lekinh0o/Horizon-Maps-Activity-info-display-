@@ -873,7 +873,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 }
             }
         } catch (e: Exception) { }
-        if (prefs.b(PreferenceKeys.VOICE_PIPER, false) && L.lang == "ptbr") PiperVoice.warm(ctx)
+        if (prefs.b(PreferenceKeys.VOICE_PIPER, false) && PiperVoice.voice(prefs.piperVoiceId()).lang == L.lang) PiperVoice.warm(ctx, prefs.piperVoiceId())
         tts = TextToSpeech(ctx) { status ->
             if (status != TextToSpeech.SUCCESS) {
                 // no working text-to-speech on this unit: the beeps still sound, but nothing can be said (this used to fail silently)
@@ -1861,8 +1861,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun testVoice() { if (soundMode != 2) speak(L.t("You have arrived"), true) }
 
     /** The neural voice's download/removal, for the car screen's Settings (which has no Context of its own). */
-    fun piperDownload() = PiperVoice.download(ctx)
-    fun piperRemove() = PiperVoice.remove(ctx)
+    fun piperDownload() = PiperVoice.download(ctx, prefs.piperVoiceId())
+    fun piperRemove() = PiperVoice.remove(ctx, prefs.piperVoiceId())
     fun piperRefresh() = PiperVoice.refresh(ctx)
 
     // one tone generator, kept and reused: making a new one for every beep leaked audio resources and caused hiccups over time
@@ -9434,7 +9434,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // it was still being made when the timeout below gave up on it — alerts and the test line, being
             // short, got through, so only the next step went unheard)
             Thread({
-                val ok = PiperVoice.synth(ctx, text, item.file) { item.cancelled }
+                val ok = PiperVoice.synth(ctx, prefs.piperVoiceId(), prefs.piperSpeedPct(), text, item.file) { item.cancelled }
                 voiceFileReady(item.id, ok)
             }, "piper-synth").apply { isDaemon = true; start() }
         } else {
@@ -9537,7 +9537,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (alert && walk != null && !isCar) return
         val m = soundMode
         // (the neural voice speaks even with no system voice installed; without it, no system voice means silence)
-        val piper = prefs.b(PreferenceKeys.VOICE_PIPER, false) && L.lang == "ptbr" && PiperVoice.installed(ctx)
+        val piper = prefs.b(PreferenceKeys.VOICE_PIPER, false) && PiperVoice.voice(prefs.piperVoiceId()).lang == L.lang && PiperVoice.installed(ctx, prefs.piperVoiceId())
         if (m == 2 || (m == 1 && !alert) || (!ttsReady && !piper)) return
         // the same words twice within 6 s are one prompt said once (a prompt asked for again and again used to loop)
         val nowMs = System.currentTimeMillis()

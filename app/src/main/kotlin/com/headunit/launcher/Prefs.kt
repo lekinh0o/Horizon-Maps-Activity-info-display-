@@ -539,6 +539,10 @@ internal object PreferenceKeys {
     const val CLUSTER_POI_BAKERY = "clusterpoibakery"
     const val CLUSTER_POI_CONVENIENCE = "clusterpoiconvenience"
     const val CLUSTER_POI_MALL = "clusterpoimall"
+    /** Brand logos on the driver's display places (the chain's own icon, fetched once and
+     *  cached, as search results wear): on to start with, as a place with no known chain or
+     *  no logo keeps its generic kind icon, so nothing is lost where there is no logo. */
+    const val CLUSTER_POI_LOGOS = "clusterpoilogos"
     /** Light & 3D on the driver's display, its own switches (the main screen has its own in
      *  Settings > Light & 3D): the sun in its real place, flattening to 2D at turns, tilt with
      *  speed, circling the car when stopped and the traffic overview when stopped. All off to
@@ -558,6 +562,15 @@ internal object PreferenceKeys {
      *  the transparency sliders) is read or written. Back to classic, everything is exactly as it
      *  was left, because nothing of it was ever overwritten to make the HUD look right. */
     const val CLUSTER_VISUAL_STYLE = "clustervisualstyle"
+    /** The visual style by context instead of by hand: off to start with (the style picked
+     *  above is the style, as always). On, the driver's display wears the day style by day
+     *  and the night style by night - day and night as the main car screen has them (its
+     *  Day / Night / phone / sun setting) - swapping live at the change, each profile
+     *  exactly as it was left, because the swap only picks which profile shows and writes
+     *  nothing of either. Arrow by day and Immersive by night to start with. */
+    const val CLUSTER_AUTO_STYLE = "clusterautostyle"
+    const val CLUSTER_DAY_STYLE = "clusterdaystyle"
+    const val CLUSTER_NIGHT_STYLE = "clusternightstyle"
     /** The Immersive HUD accent colour ("#RRGGBB", amber to start with): the route line and its
      *  glow, the arrow, the turn card's edge and distance, the timeline and the mini map. */
     const val CLUSTER_HUD_COLOUR = "clusterhudcolour"
@@ -806,6 +819,17 @@ internal object PreferenceKeys {
     const val VOICE_VIA_APP = "voiceviaapp"
     /** The neural voice (Piper, Brazilian Portuguese) instead of the system text-to-speech. Off unless switched on, and only once its voice is downloaded. */
     const val VOICE_PIPER = "voicepiper"
+    /** Which Piper voice speaks: one of the Brazilian Portuguese four ("faber", the first
+     *  and the default, "cadu", "edresson", "jeff") or "tugao" for European Portuguese.
+     *  Each is downloaded on its own, once, and kept beside the others; picking another
+     *  never deletes the one before, and a voice that isn't downloaded yet leaves the
+     *  system voice to speak, as before. It only speaks in its own language: a Brazilian
+     *  voice in a European Portuguese app (or the other way round) stays silent and the
+     *  system voice carries on. */
+    const val VOICE_PIPER_VOICE = "voicepipervoice"
+    /** How fast the neural voice speaks, in percent of its natural pace (70 to 130, 100
+     *  to start with, so nothing changes until it is moved). */
+    const val VOICE_PIPER_SPEED = "voicepiperspeed"
     /** How much louder the voice the app plays itself is made, in dB (0 to 18; Mirrrik #362). */
     const val VOICE_GAIN = "voicegain"
     /** Where the voice and chimes come out: "auto" (wherever Android sends them) or "phone" (the phone's own speaker; benkkwok #314). */
@@ -969,6 +993,33 @@ class Prefs(ctx: Context) {
      *  display is never a waiting arrow. It shares the Immersive HUD accent colour below,
      *  so the colour picked once is the colour in both. */
     fun clusterArrowHud(): Boolean = clusterVisualStyle() == "arrow"
+
+    /** The style by context is on: day and night each wear their own picked style. */
+    fun clusterAutoStyle(): Boolean = b(PreferenceKeys.CLUSTER_AUTO_STYLE, false)
+    fun clusterDayStyle(): String =
+        s(PreferenceKeys.CLUSTER_DAY_STYLE, "arrow").takeIf { it == "hud" || it == "arrow" || it == "classic" } ?: "arrow"
+    fun clusterNightStyle(): String =
+        s(PreferenceKeys.CLUSTER_NIGHT_STYLE, "hud").takeIf { it == "hud" || it == "arrow" || it == "classic" } ?: "hud"
+
+    /** The style the driver's display actually wears now: by context when that is on and
+     *  day-or-night is known ([night] as the main car screen has it), the style picked by
+     *  hand otherwise - so with the context switch off, or before the light is known,
+     *  nothing changes from how it has always behaved. */
+    fun clusterEffectiveStyle(night: Boolean?): String =
+        if (clusterAutoStyle() && night != null) (if (night) clusterNightStyle() else clusterDayStyle())
+        else clusterVisualStyle()
+
+    /** Every style the menus must offer controls for: the one picked by hand, plus both
+     *  context styles while the context switch is on, so each profile can be set up
+     *  without waiting for its half of the day. */
+    fun clusterStylesInUse(): Set<String> =
+        if (clusterAutoStyle()) setOf(clusterVisualStyle(), clusterDayStyle(), clusterNightStyle())
+        else setOf(clusterVisualStyle())
+
+    /** The Piper voice picked (faber until another is) and its pace in percent. */
+    fun piperVoiceId(): String =
+        s(PreferenceKeys.VOICE_PIPER_VOICE, "faber").takeIf { it in setOf("faber", "cadu", "edresson", "jeff", "tugao") } ?: "faber"
+    fun piperSpeedPct(): Int = i(PreferenceKeys.VOICE_PIPER_SPEED, 100).coerceIn(70, 130)
 
     /** Where Arrow HUD's trip figures sit (centre bottom until another place is picked). */
     fun clusterArrowTotalPos(): String =

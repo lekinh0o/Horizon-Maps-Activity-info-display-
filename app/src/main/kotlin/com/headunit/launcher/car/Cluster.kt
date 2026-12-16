@@ -101,8 +101,20 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  Immersive map shows; guiding, Arrow HUD takes over, and ending the route hands back).
      *  Guiding is the engine's own word for it (a route, not previewing, with a destination),
      *  so a route preview or an ended route never flips the display. */
+    /** Day or night as last worked out in follow() (the main car screen's word for it);
+     *  null until the first tick, while the style picked by hand shows, as it always did. */
+    @Volatile private var nightKnown: Boolean? = null
+
+    /** The style this display wears now: by context when that switch is on (the day style
+     *  by day, the night style by night, swapping live in follow() as the light changes),
+     *  the style picked by hand otherwise. Picking which profile shows writes nothing of
+     *  either, so each is exactly as it was left when its half of the day comes round. */
+    private fun effStyle(): String = prefs.clusterEffectiveStyle(nightKnown)
+    private fun effHud(): Boolean = effStyle() == "hud"
+    private fun effArrow(): Boolean = effStyle() == "arrow"
+
     private fun hudShowing(): Boolean =
-        prefs.clusterHud() || (prefs.clusterArrowHud() && ClusterLink.engine?.driving() != true)
+        effHud() || (effArrow() && ClusterLink.engine?.driving() != true)
 
     override fun onSurfaceAvailable(surfaceContainer: SurfaceContainer) {
         // switched off in the car's settings: nothing is drawn (Android Auto shows its own plain screen)
@@ -376,7 +388,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     /** The glass alpha for one element: the HUD profile's own transparency while it is on (one
      *  value for card, alert, timeline and mini map), classic's slider for that element otherwise. */
     private fun glassAlpha(key: String): Int =
-        if (hudShowing() || prefs.clusterArrowHud()) (100 - prefs.clusterHudAlpha()) * 255 / 100 else sliderAlpha(key)
+        if (hudShowing() || effArrow()) (100 - prefs.clusterHudAlpha()) * 255 / 100 else sliderAlpha(key)
 
     /** [c] at alpha [a] (0-255), its colour unchanged. */
     private fun withAlpha(c: Int, a: Int): Int = (a shl 24) or (c and 0x00FFFFFF)
@@ -675,7 +687,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  black there. Shared by all three visual styles, as the sign itself is. */
     private fun placeLimitSign() {
         val v = limitSignView ?: return
-        val (limW, limH) = if (hudShowing() || prefs.clusterArrowHud()) prefs.clusterHudLimitWH() else prefs.clusterLimitWH()
+        val (limW, limH) = if (hudShowing() || effArrow()) prefs.clusterHudLimitWH() else prefs.clusterLimitWH()
         val lp = v.layoutParams as FrameLayout.LayoutParams
         val wantW = (56 * barDens * limW / 100).toInt().coerceAtLeast((6 * barDens).toInt())
         val wantH = (56 * barDens * limH / 100).toInt().coerceAtLeast((6 * barDens).toInt())
@@ -745,13 +757,16 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             "night", "dusk" -> true
             else -> try { carContext.isDarkMode } catch (x: Exception) { true }
         }
+        // the light the context style follows: recorded before anything reads the style,
+        // so the tick that sees day turn to night already wears the night profile
+        nightKnown = night
         // Arrow HUD while guiding: black and mapless, so none of the map work below runs at
         // all - no style, camera, route or places to keep up, only the next turn and the
         // alerts. The map and its overlays are hidden, not torn down, so the route ending
         // (or switching style) brings the Immersive map straight back exactly as it was
         // left, with no style reload while nothing else changed. Arrow HUD picked with no
         // route guiding falls through to the Immersive profile below (hudShowing)
-        if (prefs.clusterArrowHud() && e?.driving() == true) {
+        if (effArrow() && e?.driving() == true) {
             updateArrowHud(e, night)
             updateAlert(e)
             updateLimitSign(e)
@@ -1203,9 +1218,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             if (prefs.b(PreferenceKeys.CLUSTER_POI_BAKERY, true)) "bakery" else null,
             if (prefs.b(PreferenceKeys.CLUSTER_POI_CONVENIENCE, true)) "convenience" else null,
             if (prefs.b(PreferenceKeys.CLUSTER_POI_MALL, true)) "mall" else null)
-        val key = kinds.joinToString(",")
+        val logos = prefs.b(PreferenceKeys.CLUSTER_POI_LOGOS, true)
+        val key = kinds.joinToString(",") + if (logos) "|logos" else ""
         if (kinds.isEmpty()) {
-            if (poiShown) { poiShown = false; m.setClusterPois(emptyList()) }
+            if (poiShown) { poiShown = false; m.setClusterPois(emptyList(), logos) }
             poiKey = key
             return
         }
@@ -1213,7 +1229,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // long gone from where these were fetched and nothing newer since (no network for a
         // while): let them go rather than show another town's places
         if (poiShown && moved > 10_000.0 && now - poiFetchAt > 600_000L) {
-            poiShown = false; m.setClusterPois(emptyList())
+            poiShown = false; m.setClusterPois(emptyList(), logos)
         }
         val due = key != poiKey || moved >= 2_000.0 || (now - poiFetchAt >= 300_000L && moved >= 500.0)
         if (!due || poiBusy) return
@@ -1228,12 +1244,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         Thread({
             try {
                 val found = Overpass.clusterPois(kinds, line, pos, radius)
-                    .distinctBy { it.second + "|" + Math.round(it.first.lat * 1e4) + "|" + Math.round(it.first.lon * 1e4) }
-                    .sortedBy { Geo.dist(pos, it.first) }
+                    .distinctBy { it.kind + "|" + Math.round(it.pos.lat * 1e4) + "|" + Math.round(it.pos.lon * 1e4) }
+                    .sortedBy { Geo.dist(pos, it.pos) }
                     .take(40)
                 main.post {
                     poiCentre = pos; poiFetchAt = android.os.SystemClock.uptimeMillis(); poiShown = true
-                    m.setClusterPois(found)
+                    m.setClusterPois(found, logos)
                 }
             } catch (e: Exception) {
                 // silent: the map carries on with what it has (or nothing), next try in two minutes
@@ -1254,7 +1270,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  cap is the visible room divided by the sideways stretch, so on the glass
      *  it never passes the area. At 100x100 this is exactly the old pill. */
     private fun sizeAlert(a: android.widget.TextView) {
-        val (alW, alH) = if (hudShowing() || prefs.clusterArrowHud()) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()
+        val (alW, alH) = if (hudShowing() || effArrow()) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()
         val area = effectiveVisible()
         a.maxWidth = ((area.width() - (16 * barDens).toInt()) * 100 / alW.coerceIn(10, 200))
             .coerceAtLeast((60 * barDens).toInt())

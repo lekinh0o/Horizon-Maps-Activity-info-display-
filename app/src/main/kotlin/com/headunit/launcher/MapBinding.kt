@@ -2189,28 +2189,93 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     // ---- places on the driver's display (its own OpenStreetMap layer, generic icons by kind) ----
     // Only the cluster asks for these (setClusterPois), so the layer is only made there; the main
     // screen's map never gets it. The places are kept here so a style reload (day to night, a
-    // colours change) puts them back without asking the network again.
-    @Volatile private var clusterPois: List<Triple<LL, String, String>> = emptyList()
+    // colours change) puts them back without asking the network again. With brand logos on, a
+    // place of a known chain (or with a website mapped) wears the chain's own icon instead of
+    // the generic kind icon: the same cached favicon search results wear (Logos), fetched off
+    // the main thread once per chain and kept on the unit, so the map never waits for it - a
+    // place shows its generic icon until its logo lands, and keeps it where there is no logo.
+    @Volatile private var clusterPois: List<Overpass.ClusterPoi> = emptyList()
     @Volatile private var clusterPoisWanted = false
+    @Volatile private var clusterPoiLogos = true
+    /** Logo pictures already put into the current style, by image id (a style reload clears it). */
+    private val clusterLogoImgs = HashSet<String>()
 
-    /** The driver's display places now: position, kind and name each (empty clears them). */
-    fun setClusterPois(list: List<Triple<LL, String, String>>) {
+    /** The driver's display places now (empty clears them), and whether brand logos may show. */
+    fun setClusterPois(list: List<Overpass.ClusterPoi>, logos: Boolean = true) {
         clusterPoisWanted = true
         main0.post {
-            if (list == clusterPois) return@post
-            clusterPois = list
+            if (list == clusterPois && logos == clusterPoiLogos) return@post
+            clusterPois = list; clusterPoiLogos = logos
             val st = style
             if (st != null && !st.styleLayerExists("dl-cpoi-l")) installClusterPois(st)
+            else if (st != null) addClusterLogoImgs(st)
             pushClusterPois()
+            fetchClusterLogos(list)
         }
+    }
+
+    /** The logo domain for a place, or null: its own website as mapped, else a known chain by name. */
+    private fun clusterPoiDomain(p: Overpass.ClusterPoi): String? =
+        if (!clusterPoiLogos) null else Logos.domainFor(Place(p.name, "", p.pos, p.web))
+
+    private fun clusterLogoId(domain: String) = "dl-cpoi-logo-" + domain.replace(Regex("[^a-z0-9.-]"), "_")
+
+    /** Fetches the logos these places need that aren't loaded yet, then puts them on the map. */
+    private fun fetchClusterLogos(list: List<Overpass.ClusterPoi>) {
+        if (!clusterPoiLogos) return
+        val domains = list.mapNotNull { clusterPoiDomain(it) }.distinct()
+            .filter { Logos.cached(it) == null }
+        if (domains.isEmpty()) return
+        Thread({
+            var got = false
+            for (d in domains) if (Logos.load(ctx, d) != null) got = true
+            if (got) main0.post {
+                val st = style
+                if (st != null && st.styleLayerExists("dl-cpoi-l")) { addClusterLogoImgs(st); pushClusterPois() }
+            }
+        }, "cluster-poi-logos").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+    }
+
+    /** Puts every loaded logo these places wear into the style (generic icons are already there). */
+    private fun addClusterLogoImgs(st: Style) {
+        if (!clusterPoiLogos) return
+        for (p in clusterPois) {
+            val domain = clusterPoiDomain(p) ?: continue
+            val id = clusterLogoId(domain)
+            if (id in clusterLogoImgs) continue
+            val bmp = Logos.cached(domain) ?: continue
+            addImg(st, id, clusterLogoBitmap(bmp))
+            clusterLogoImgs += id
+        }
+    }
+
+    /** A brand logo as a map icon: the chain's picture on a white rounded square with a soft
+     *  edge, the same 72 px the generic kind icons are drawn at, so the two sit together. */
+    private fun clusterLogoBitmap(logo: Bitmap): Bitmap {
+        val n = 72
+        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawRoundRect(RectF(5f, 6f, 67f, 68f), 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000 })
+        c.drawRoundRect(RectF(5f, 5f, 67f, 67f), 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
+        val inset = 11f
+        val side = n - inset * 2
+        val scale = minOf(side / logo.width, side / logo.height)
+        val w = logo.width * scale; val h = logo.height * scale
+        c.drawBitmap(logo, null, RectF((n - w) / 2f, (n - h) / 2f, (n + w) / 2f, (n + h) / 2f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return bmp
     }
 
     private fun pushClusterPois() {
         val s = src("dl-cpoi") ?: return
         try {
-            s.featureCollection(FeatureCollection.fromFeatures(clusterPois.map { (p, kind, name) ->
-                Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).also {
-                    it.addStringProperty("kind", kind); it.addStringProperty("name", name)
+            s.featureCollection(FeatureCollection.fromFeatures(clusterPois.map { p ->
+                val domain = clusterPoiDomain(p)
+                val icon = if (domain != null && clusterLogoId(domain) in clusterLogoImgs) clusterLogoId(domain)
+                    else "dl-cpoi-" + p.kind
+                Feature.fromGeometry(Point.fromLngLat(p.pos.lon, p.pos.lat)).also {
+                    it.addStringProperty("kind", p.kind); it.addStringProperty("name", p.name)
+                    it.addStringProperty("icon", icon)
                 }
             }))
         } catch (e: Throwable) { }
@@ -2218,13 +2283,16 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     private fun installClusterPois(st: Style) {
         try {
+            clusterLogoImgs.clear()
             addImg(st, "dl-cpoi-fuel", poiBitmap(0xFFE0582B.toInt(), 0))
             addImg(st, "dl-cpoi-fastfood", poiBitmap(0xFFC62F3B.toInt(), 3))
             addImg(st, "dl-cpoi-bakery", poiBitmap(0xFFB7791F.toInt(), 4))
             addImg(st, "dl-cpoi-convenience", poiBitmap(0xFF0E7C86.toInt(), 5))
             addImg(st, "dl-cpoi-mall", poiBitmap(0xFF7A4FA3.toInt(), 6))
+            addClusterLogoImgs(st)
             addS(st, GeoJsonSource.Builder("dl-cpoi").featureCollection(empty()).build())
-            val icon = Expression.fromRaw("[\"match\",[\"get\",\"kind\"],\"fuel\",\"dl-cpoi-fuel\",\"fastfood\",\"dl-cpoi-fastfood\",\"bakery\",\"dl-cpoi-bakery\",\"convenience\",\"dl-cpoi-convenience\",\"dl-cpoi-mall\"]")
+            // the place's own icon: its brand logo where one is loaded, its kind's generic icon otherwise
+            val icon = Expression.fromRaw("[\"get\",\"icon\"]")
             // the name only close in, as the map's own place icons do; icons keep clear of each other,
             // and nothing shows further out than the cluster's usual zoom, so a town view stays clean
             val text = Expression.fromRaw("[\"step\",[\"zoom\"],\"\",15.5,[\"get\",\"name\"]]")

@@ -648,14 +648,19 @@ object Overpass {
      * unmapped). Blocking, like [nearbyAlong]; throws when every server fails, so the caller can
      * keep what it already shows and try again much later.
      */
-    fun clusterPois(kinds: List<String>, line: List<LL>, centre: LL, radius: Int): List<Triple<LL, String, String>> {
+    /** One place for the driver's display layer: where it is, its kind, its name and its
+     *  website as mapped (empty when unmapped) - the website is where its brand logo comes
+     *  from, when logos are on. */
+    data class ClusterPoi(val pos: LL, val kind: String, val name: String, val web: String)
+
+    fun clusterPois(kinds: List<String>, line: List<LL>, centre: LL, radius: Int): List<ClusterPoi> {
         if (kinds.isEmpty()) return emptyList()
         val around = if (line.size >= 2)
             "around:$radius," + line.joinToString(",") { String.format(java.util.Locale.US, "%.5f,%.5f", it.lat, it.lon) }
         else "around:$radius,${centre.lat},${centre.lon}"
         val parts = kinds.joinToString("") { kind -> "node($around)${oneFilter(kind)};way($around)${oneFilter(kind)};" }
         val els = run("[out:json][timeout:25];($parts);out center tags 200;", 6000, 15000, 2)
-        val out = ArrayList<Triple<LL, String, String>>()
+        val out = ArrayList<ClusterPoi>()
         for (i in 0 until els.length()) {
             val e = els.getJSONObject(i)
             val tags = e.optJSONObject("tags") ?: continue
@@ -671,7 +676,9 @@ object Overpass {
             val pos = if (e.has("lat")) LL(e.getDouble("lat"), e.getDouble("lon"))
             else e.optJSONObject("center")?.let { LL(it.getDouble("lat"), it.getDouble("lon")) } ?: continue
             val name = tags.optString("name").ifBlank { tags.optString("brand") }.ifBlank { tags.optString("operator") }
-            out += Triple(pos, kind, name)
+            val web = tags.optString("website").ifBlank { tags.optString("contact:website") }
+                .ifBlank { tags.optString("brand:website") }
+            out += ClusterPoi(pos, kind, name, web)
         }
         return out
     }

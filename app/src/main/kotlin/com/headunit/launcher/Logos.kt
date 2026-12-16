@@ -50,10 +50,22 @@ object Logos {
         "welcome break" to "welcomebreak.co.uk", "roadchef" to "roadchef.com", "extra" to "extraservices.co.uk",
         // other
         "post office" to "postoffice.co.uk", "royal mail" to "royalmail.com", "kwik fit" to "kwik-fit.com", "national tyres" to "national.co.uk",
+        // Brazil (the driver's display places wear these where OpenStreetMap maps the chain)
+        "ipiranga" to "ipiranga.com.br", "posto ipiranga" to "ipiranga.com.br", "petrobras" to "petrobras.com.br",
+        "br mania" to "brmania.com.br", "raizen" to "raizen.com.br", "ale" to "ale.com.br", "vibra" to "vibraenergia.com.br",
+        "habibs" to "habibs.com.br", "giraffas" to "giraffas.com.br", "outback" to "outback.com.br", "spoleto" to "spoleto.com.br",
+        "china in box" to "chinainbox.com.br", "bobs" to "bobs.com.br", "madero" to "madero.com.br", "jeronimo" to "jeronimo.com.br",
+        "pao de acucar" to "paodeacucar.com", "assai" to "assai.com.br", "atacadao" to "atacadao.com.br",
+        "supermercados bh" to "supermercadosbh.com.br", "epa" to "epa.com.br", "verdemar" to "verdemar.com.br",
+        "droga raia" to "drogaraia.com.br", "raia" to "drogaraia.com.br", "drogasil" to "drogasil.com.br",
+        "pacheco" to "drogariaspacheco.com.br", "panvel" to "panvel.com", "araujo" to "araujo.com.br",
+        "americanas" to "americanas.com.br", "renner" to "lojasrenner.com.br", "c a" to "cea.com.br",
+        "riachuelo" to "riachuelo.com.br", "marisa" to "marisa.com.br", "casas bahia" to "casasbahia.com.br",
+        "magazine luiza" to "magazineluiza.com.br", "magalu" to "magazineluiza.com.br",
     )
 
     // everyday words too: these only count when they're the whole name ("Next", not "Next Door Cafe")
-    private val exactOnly = setOf("next", "extra", "target", "jet", "mer", "dia", "leon", "total", "penny", "moto", "spar", "eni", "mer", "boots", "iceland", "gulf", "subway", "costa", "netto", "jumbo")
+    private val exactOnly = setOf("next", "extra", "target", "jet", "mer", "dia", "leon", "total", "penny", "moto", "spar", "eni", "mer", "boots", "iceland", "gulf", "subway", "costa", "netto", "jumbo", "ale", "epa", "raia")
 
     /** "Sainsbury's Local" -> "sainsburys local": letters and numbers only, for matching names to each other. */
     fun norm(s: String): String =
