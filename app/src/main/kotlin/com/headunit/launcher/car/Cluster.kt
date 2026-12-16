@@ -424,6 +424,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  picked (centred in it) when set. The stream resolution itself is the car's, not ours. */
     private fun effectiveVisible(): Rect {
         val base = visible ?: Rect(0, 0, width, height)
+        // custom dimensions off in the header: automatic, whatever size is stored
+        if (!prefs.clusterMapDimsOn()) return base
         val w = prefs.clusterMapW(); val h = prefs.clusterMapH()
         if (w == 0 && h == 0) return base
         val ew = (if (w == 0) base.width() else w).coerceIn(1, width.coerceAtLeast(1))
@@ -699,7 +701,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private fun follow() {
         val m = map ?: return
         // map size in px picked in the menus: reframe and replace everything, live
-        val dims = "${prefs.clusterMapW()}x${prefs.clusterMapH()}"
+        val dims = "${prefs.clusterMapDimsOn()}x${prefs.clusterMapW()}x${prefs.clusterMapH()}"
         if (dims != dimsSet) { dimsSet = dims; applyMapInset(m); placeCard(); placeTimeline(); placeMini(); placeLimitSign() }
         val e = ClusterLink.engine
         // day or night the same as the main car screen (it used to ask the driver's display alone, which could stay on night all day),

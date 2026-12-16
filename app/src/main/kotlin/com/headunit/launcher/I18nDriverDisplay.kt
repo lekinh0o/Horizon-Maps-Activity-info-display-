@@ -202,9 +202,12 @@ internal object I18nDriverDisplay {
         "Alert colour on the driver's display",
         "Map width",
         "Map height",
-        "Automatic until moved; reset returns to automatic",
+        "Centred in the area the car shows",
         "Driver map width in pixels",
-        "Driver map height in pixels"
+        "Driver map height in pixels",
+        "Custom dimensions",
+        "Set the driver map size in pixels; off is automatic",
+        "Custom driver map dimensions in pixels"
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -404,9 +407,12 @@ internal object I18nDriverDisplay {
         "Cor do alerta no ecrã do condutor",
         "Largura do mapa",
         "Altura do mapa",
-        "Automático até mover; redefinir volta ao automático",
+        "Centrado na área que o carro mostra",
         "Largura do mapa do condutor em píxeis",
-        "Altura do mapa do condutor em píxeis"
+        "Altura do mapa do condutor em píxeis",
+        "Dimensões personalizadas",
+        "Definir o tamanho do mapa do condutor em píxeis; desligado é automático",
+        "Dimensões personalizadas do mapa do condutor em píxeis"
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -604,9 +610,12 @@ internal object I18nDriverDisplay {
         "Cor do alerta na tela do motorista",
         "Largura do mapa",
         "Altura do mapa",
-        "Automático até mover; redefinir volta ao automático",
+        "Centralizado na área que o carro mostra",
         "Largura do mapa do motorista em pixels",
-        "Altura do mapa do motorista em pixels"
+        "Altura do mapa do motorista em pixels",
+        "Dimensões personalizadas",
+        "Definir o tamanho do mapa do motorista em pixels; desligado é automático",
+        "Dimensões personalizadas do mapa do motorista em pixels"
     ),
     )
 

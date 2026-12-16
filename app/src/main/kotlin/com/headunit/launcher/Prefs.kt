@@ -457,6 +457,11 @@ internal object PreferenceKeys {
     const val CLUSTER_LIMIT_PX = "clusterlimitpx"
     const val CLUSTER_MAP_W = "clustermapw"
     const val CLUSTER_MAP_H = "clustermaph"
+    /** Custom driver map dimensions on/off, in the header beside Show map and the visual
+     *  style. Absent until first picked: born on when a width/height is already stored
+     *  (picked before this switch existed), off - automatic - otherwise. Off keeps the
+     *  stored size for when it comes back on. */
+    const val CLUSTER_MAP_DIMS = "clustermapdims"
     const val CLUSTER_LIMIT_PY = "clusterlimitpy"
     /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
      *  CLUSTER_CARD_Y is the one up/down adjustment from that edge. */
@@ -945,6 +950,11 @@ class Prefs(ctx: Context) {
     /** Driver map size in px; 0/absent = automatic (the visible area the car reports). */
     fun clusterMapW(): Int = i(PreferenceKeys.CLUSTER_MAP_W, 0).let { if (it == 0) 0 else it.coerceIn(400, 1440) }
     fun clusterMapH(): Int = i(PreferenceKeys.CLUSTER_MAP_H, 0).let { if (it == 0) 0 else it.coerceIn(200, 540) }
+    /** Custom dimensions picked in the header: the switch itself once touched, and before
+     *  that a stored width/height (from when the sliders lived on the Map tab) means on. */
+    fun clusterMapDimsOn(): Boolean =
+        if (has(PreferenceKeys.CLUSTER_MAP_DIMS)) b(PreferenceKeys.CLUSTER_MAP_DIMS, false)
+        else clusterMapW() != 0 || clusterMapH() != 0
     fun clusterHudPlaces(): Boolean = b(PreferenceKeys.CLUSTER_HUD_PLACES, false)
     fun clusterHudLamps(): Boolean = b(PreferenceKeys.CLUSTER_HUD_LAMPS, true)
 

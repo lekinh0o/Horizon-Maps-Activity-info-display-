@@ -1747,10 +1747,11 @@ private fun SNudgeArrows(title: String, x: Int, y: Int, move: (Int, Int) -> Unit
  *  from the settings search opens the tab that holds it instead of a page where it is hidden. */
 private fun driverTabFor(title: String): String? = when (title) {
     "Show map", "Visual style", "HUD colour", "Text size",
+    "Custom dimensions", "Map width", "Map height",
     "Immersive HUD zoom", "Immersive HUD tilt", "Immersive HUD transparency",
     "Places in Immersive HUD", "Street lamps in Immersive HUD",
     "Colours", "Font", "Map source", "Map detail", "3D detail", "Buildings", "Trees",
-    "Street lamps", "Map details", "Zoom", "Tilt", "Map width", "Map height" -> "map"
+    "Street lamps", "Map details", "Zoom", "Tilt" -> "map"
     "Arrow HUD arrow size", "Arrow HUD arrow position", "Arrow HUD arrow tilt",
     "Arrow HUD distance size", "Arrow HUD distance position",
     "Arrow HUD trip place", "Arrow HUD trip position" -> "arrow"
@@ -1835,6 +1836,43 @@ private fun DriverDisplaySection(prefs: Prefs) {
             }
             SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString(), L.t("Turn card and alerts")) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
+            // custom map dimensions in px, up here with Show map and the visual style
+            // rather than buried on the Map tab: off is automatic (the visible area the
+            // car reports, about 1010x376 here); on centres that window in it. A size
+            // stored before this switch existed is born on, kept as it was; turning off
+            // keeps the stored size for when it comes back on. A jump from the settings
+            // search to the width/height shows the sliders even while off, and moving
+            // one turns the switch on with it
+            val dimsOn = prefs.clusterMapDimsOn()
+            SItem(L.t("Custom dimensions"),
+                L.t("Set the driver map size in pixels; off is automatic"),
+                onClick = {
+                    if (!dimsOn) {
+                        if (prefs.clusterMapW() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_W, 1010)
+                        if (prefs.clusterMapH() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_H, 376)
+                    }
+                    prefs.put(PreferenceKeys.CLUSTER_MAP_DIMS, !dimsOn)
+                }) {
+                Switch(dimsOn, {
+                    if (it) {
+                        if (prefs.clusterMapW() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_W, 1010)
+                        if (prefs.clusterMapH() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_H, 376)
+                    }
+                    prefs.put(PreferenceKeys.CLUSTER_MAP_DIMS, it)
+                })
+            }
+            if (dimsOn || highlight == "Map width" || highlight == "Map height") {
+                SSlider(L.t("Map width"), (if (prefs.clusterMapW() == 0) 1010 else prefs.clusterMapW()).toFloat(), 400f..1440f, " px",
+                    sub = L.t("Centred in the area the car shows"), steps = 103, reset = 1010f, live = true) {
+                    prefs.put(PreferenceKeys.CLUSTER_MAP_DIMS, true)
+                    prefs.put(PreferenceKeys.CLUSTER_MAP_W, it)
+                }
+                SSlider(L.t("Map height"), (if (prefs.clusterMapH() == 0) 376 else prefs.clusterMapH()).toFloat(), 200f..540f, " px",
+                    sub = L.t("Centred in the area the car shows"), steps = 67, reset = 376f, live = true) {
+                    prefs.put(PreferenceKeys.CLUSTER_MAP_DIMS, true)
+                    prefs.put(PreferenceKeys.CLUSTER_MAP_H, it)
+                }
+            }
         }
     }
     if (!cluster) return
@@ -1919,16 +1957,6 @@ private fun DriverDisplaySection(prefs: Prefs) {
             }
             if (!hud && !arrowHud) SSlider(L.t("Tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
                 sub = L.t("0° is flat, 40° is the usual view and 75° is the most tilted"), steps = 14, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
-            // driver map size in px: absent = automatic (the visible area the car reports,
-            // about 1010x376 here); picking a value centres that window in it, reset returns
-            SSlider(L.t("Map width"), (if (prefs.clusterMapW() == 0) 1010 else prefs.clusterMapW()).toFloat(), 400f..1440f, " px",
-                sub = L.t("Automatic until moved; reset returns to automatic"), steps = 103, reset = 1010f, live = true) {
-                prefs.put(PreferenceKeys.CLUSTER_MAP_W, if (it == 1010) 0 else it)
-            }
-            SSlider(L.t("Map height"), (if (prefs.clusterMapH() == 0) 376 else prefs.clusterMapH()).toFloat(), 200f..540f, " px",
-                sub = L.t("Automatic until moved; reset returns to automatic"), steps = 67, reset = 376f, live = true) {
-                prefs.put(PreferenceKeys.CLUSTER_MAP_H, if (it == 376) 0 else it)
-            }
         }
         "arrow" -> SGroup("Arrow HUD") {
             // the big arrow and the distance block, sized and placed as the turn card is:
@@ -2859,7 +2887,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
     var alertH by remember { mutableIntStateOf(0) }
     val dens = LocalDensity.current.density
     val k = if (boxW > 0 && boxH > 0)
-        minOf(boxW / dens / (if (prefs.clusterMapW() == 0) 1010f else prefs.clusterMapW().toFloat()), boxH / dens / (if (prefs.clusterMapH() == 0) 376f else prefs.clusterMapH().toFloat())) else 0.3f
+        minOf(boxW / dens / (if (!prefs.clusterMapDimsOn() || prefs.clusterMapW() == 0) 1010f else prefs.clusterMapW().toFloat()), boxH / dens / (if (!prefs.clusterMapDimsOn() || prefs.clusterMapH() == 0) 376f else prefs.clusterMapH().toFloat())) else 0.3f
     val nudgeK = k * dens
     fun anchorXY(anchor: String): Pair<Float, Float> = when (anchor) {
         "tl" -> 0f to 0f; "bl" -> 0f to 1f; "tr" -> 1f to 0f; "br" -> 1f to 1f

@@ -211,6 +211,27 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
                                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
                         }
+                        // custom map dimensions in px, up here with Show map and the visual
+                        // style rather than buried on the Map tab: off is automatic; a size
+                        // stored before this switch existed is born on, kept as it was;
+                        // turning off keeps the stored size for when it comes back on
+                        if (cluster) item { SetSwitch("st-clumapdims", L.t("Custom dimensions"),
+                            L.t("Set the driver map size in pixels; off is automatic"),
+                            prefs.clusterMapDimsOn()) {
+                            if (it) {
+                                if (prefs.clusterMapW() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_W, 1010)
+                                if (prefs.clusterMapH() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_H, 376)
+                            }
+                            prefs.put(PreferenceKeys.CLUSTER_MAP_DIMS, it)
+                        } }
+                        if (cluster && prefs.clusterMapDimsOn()) item {
+                            val v = if (prefs.clusterMapW() == 0) 1010 else prefs.clusterMapW()
+                            SetStepper("st-clumapw", L.t("Map width"), "$v px", { prefs.put(PreferenceKeys.CLUSTER_MAP_W, (v - 10).coerceAtLeast(400)) }, { prefs.put(PreferenceKeys.CLUSTER_MAP_W, (v + 10).coerceAtMost(1440)) })
+                        }
+                        if (cluster && prefs.clusterMapDimsOn()) item {
+                            val v = if (prefs.clusterMapH() == 0) 376 else prefs.clusterMapH()
+                            SetStepper("st-clumaph", L.t("Map height"), "$v px", { prefs.put(PreferenceKeys.CLUSTER_MAP_H, (v - 10).coerceAtLeast(200)) }, { prefs.put(PreferenceKeys.CLUSTER_MAP_H, (v + 10).coerceAtMost(540)) })
+                        }
                         // the driver's display groups are tabs, as on the phone: only the
                         // tabs that hold something in the style picked, one showing at a time
                         val driverTabs = buildList {
@@ -327,14 +348,6 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             if (cluster && !hud && !arrowHud) item {
                                 val v = prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
                                 SetStepper("st-cludpitch", L.t("Tilt"), "$v°", { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v - 5).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_PITCH, (v + 5).coerceAtMost(75)) })
-                            }
-                            if (cluster) item {
-                                val v = if (prefs.clusterMapW() == 0) 1010 else prefs.clusterMapW()
-                                SetStepper("st-clumapw", L.t("Map width"), "$v px", { prefs.put(PreferenceKeys.CLUSTER_MAP_W, (v - 10).coerceAtLeast(400)) }, { prefs.put(PreferenceKeys.CLUSTER_MAP_W, (v + 10).coerceAtMost(1440)) })
-                            }
-                            if (cluster) item {
-                                val v = if (prefs.clusterMapH() == 0) 376 else prefs.clusterMapH()
-                                SetStepper("st-clumaph", L.t("Map height"), "$v px", { prefs.put(PreferenceKeys.CLUSTER_MAP_H, (v - 10).coerceAtLeast(200)) }, { prefs.put(PreferenceKeys.CLUSTER_MAP_H, (v + 10).coerceAtMost(540)) })
                             }
                             // places from OpenStreetMap as generic icons on this display's map, each kind
                             // its own switch; petrol starts off (the map draws its own petrol icons)
