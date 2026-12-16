@@ -104,6 +104,7 @@ object PiperVoice {
                 installedCache = null
                 if (!installed(app)) throw java.io.IOException("voice incomplete after unpacking")
                 state = "ready"; progress = 100
+                warm(app)
             } catch (e: Throwable) {
                 state = "error"
             } finally {
@@ -156,43 +157,70 @@ object PiperVoice {
         tts = null
     }
 
+    /** Loads the model ahead of the first direction, so its first synthesis isn't also the model load. */
+    fun warm(ctx: Context) {
+        if (!installed(ctx)) return
+        Thread({
+            try { synchronized(lock) { engine(ctx) } } catch (e: Throwable) { synchronized(lock) { releaseLocked() } }
+        }, "piper-warm").apply { isDaemon = true; start() }
+    }
+
+    private fun engine(ctx: Context): OfflineTts = tts ?: OfflineTts(
+        config = OfflineTtsConfig(
+            model = OfflineTtsModelConfig(
+                vits = OfflineTtsVitsModelConfig(
+                    model = File(dir(ctx), MODEL).absolutePath,
+                    tokens = File(dir(ctx), "tokens.txt").absolutePath,
+                    dataDir = File(dir(ctx), "espeak-ng-data").absolutePath
+                ),
+                numThreads = 2,
+                debug = false,
+                provider = "cpu"
+            ),
+            // (sentences processed per batch, not a limit on the line: a direction with a lane call after it
+            // is two or three sentences and all of them are said)
+            maxNumSentences = 4
+        )
+    ).also { tts = it }
+
     /**
      * Says [text] into [out] as a WAV file, true when the file is ready to play. Repeated phrases come from a
      * small on-disk cache (directions repeat a lot), so they're instant the second time. Any failure at all —
      * no voice, a native error, an empty result — is false, and the caller falls back to the system voice.
+     *
+     * [cancelled] is asked before the (slow) synthesis starts and again before the result is handed over: a
+     * direction cuts off whatever was queued before it, and those cut-off lines must not hold the one synthesis
+     * lock ahead of it — that queueing, on a minimum-priority thread, is what pushed long direction lines past
+     * the caller's timeout while short alerts and the test line got through. A line cut off after it was made
+     * still lands in the cache, so the next time it's instant.
      */
-    fun synth(ctx: Context, text: String, out: File): Boolean {
-        if (!installed(ctx) || text.isBlank()) return false
+    fun synth(ctx: Context, text: String, out: File, cancelled: () -> Boolean = { false }): Boolean {
+        // (the "·" in "destination · on the left" and the like is a pause to a reader, not a word)
+        val clean = text.replace('·', ',').replace(Regex("\\s+"), " ").trim()
+        if (!installed(ctx) || clean.isBlank()) return false
         return try {
             synchronized(lock) {
-                val key = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+                val key = MessageDigest.getInstance("SHA-256").digest(clean.toByteArray(Charsets.UTF_8))
                     .joinToString("") { "%02x".format(it) }
                 val cached = File(cacheDir(ctx), "$key.wav")
                 if (cached.length() > 100) {
                     cached.setLastModified(System.currentTimeMillis())
+                    if (cancelled()) return@synchronized false
                     cached.copyTo(out, overwrite = true)
                     return@synchronized out.length() > 100
                 }
-                val engine = tts ?: OfflineTts(
-                    config = OfflineTtsConfig(
-                        model = OfflineTtsModelConfig(
-                            vits = OfflineTtsVitsModelConfig(
-                                model = File(dir(ctx), MODEL).absolutePath,
-                                tokens = File(dir(ctx), "tokens.txt").absolutePath,
-                                dataDir = File(dir(ctx), "espeak-ng-data").absolutePath
-                            ),
-                            numThreads = 2,
-                            debug = false,
-                            provider = "cpu"
-                        ),
-                        maxNumSentences = 1
-                    )
-                ).also { tts = it }
-                val audio = engine.generate(text)
+                if (cancelled()) return@synchronized false
+                val audio = engine(ctx).generate(clean)
                 if (audio.samples.isEmpty() || audio.sampleRate <= 0) return@synchronized false
-                if (!audio.save(out.absolutePath) || out.length() <= 100) return@synchronized false
-                try { out.copyTo(cached, overwrite = true); trimCache(ctx) } catch (e: Exception) { }
-                true
+                // (into the cache first, then copied out: the caller may give up on a slow line and delete
+                // [out] while this is still writing, and that mustn't lose the made phrase)
+                val tmp = File(cacheDir(ctx), "$key.tmp.wav")
+                if (!audio.save(tmp.absolutePath) || tmp.length() <= 100) { tmp.delete(); return@synchronized false }
+                try { tmp.copyTo(cached, overwrite = true); trimCache(ctx) } catch (e: Exception) { }
+                tmp.delete()
+                if (cancelled()) return@synchronized false
+                cached.copyTo(out, overwrite = true)
+                out.length() > 100
             }
         } catch (e: Throwable) {
             // (a native failure mustn't take the directions with it: drop the engine and let the system voice speak)

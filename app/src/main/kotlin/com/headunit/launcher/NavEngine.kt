@@ -873,6 +873,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 }
             }
         } catch (e: Exception) { }
+        if (prefs.b(PreferenceKeys.VOICE_PIPER, false) && L.lang == "ptbr") PiperVoice.warm(ctx)
         tts = TextToSpeech(ctx) { status ->
             if (status != TextToSpeech.SUCCESS) {
                 // no working text-to-speech on this unit: the beeps still sound, but nothing can be said (this used to fail silently)
@@ -9400,7 +9401,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     // The speech engine plays the voice from its own process, and some head units only lower the music for sound the navigation
     // app plays itself (the chimes were lowered for, the voice wasn't). With this on, the voice is made into a short sound file and
     // played here, on the voice channel, like a chime. A direction still cuts off what's being said; an alert waits its turn.
-    private class ViaItem(val id: String, val file: java.io.File, var ready: Boolean = false, var failed: Boolean = false, val text: String)
+    private class ViaItem(val id: String, val file: java.io.File, var ready: Boolean = false, var failed: Boolean = false, val text: String, val alert: Boolean = true, val piper: Boolean = false) {
+        /** Cut off by a direction (or given up on): its synthesis must not hold the neural voice up. */
+        @Volatile var cancelled = false
+    }
     private val viaQueue = java.util.ArrayDeque<ViaItem>()
     private var viaPlayer: android.media.MediaPlayer? = null
     private var viaGain: android.media.audiofx.LoudnessEnhancer? = null
@@ -9417,28 +9421,39 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val item = synchronized(viaQueue) {
             // (nothing waiting or playing: any lines left from before, cut off part way, are cleared out)
             if (viaQueue.isEmpty() && !viaBusy) try { dir.listFiles()?.forEach { it.delete() } } catch (e: Exception) { }
-            if (!alert) { for (q in viaQueue) try { q.file.delete() } catch (e: Exception) { }; viaQueue.clear(); viaMain.post { stopViaPlayer() } }
+            if (!alert) { for (q in viaQueue) { q.cancelled = true; try { q.file.delete() } catch (e: Exception) { } }; viaQueue.clear(); viaMain.post { stopViaPlayer() } }
             // (never more than a few waiting: a backlog would be out of date by the time it's heard)
-            while (viaQueue.size >= 4) viaQueue.pollFirst()?.let { try { it.file.delete() } catch (e: Exception) { } }
+            while (viaQueue.size >= 4) viaQueue.pollFirst()?.let { it.cancelled = true; try { it.file.delete() } catch (e: Exception) { } }
             val id = "file${++viaSeq}"
-            ViaItem(id, java.io.File(dir, "$id.wav"), text = text).also { viaQueue.addLast(it); viaBusy = true }
+            ViaItem(id, java.io.File(dir, "$id.wav"), text = text, alert = alert, piper = piper).also { viaQueue.addLast(it); viaBusy = true }
         }
         if (piper) {
             // (the neural voice makes the file on its own thread; a failure is said the usual way, like a file the
             // speech engine couldn't make — see playNextVia)
+            // (normal priority, not minimum: a direction line is long, and at minimum priority under the map
+            // it was still being made when the timeout below gave up on it — alerts and the test line, being
+            // short, got through, so only the next step went unheard)
             Thread({
-                val ok = PiperVoice.synth(ctx, text, item.file)
+                val ok = PiperVoice.synth(ctx, text, item.file) { item.cancelled }
                 voiceFileReady(item.id, ok)
-            }, "piper-synth").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+            }, "piper-synth").apply { isDaemon = true; start() }
         } else {
             val r = try { t!!.synthesizeToFile(text, null, item.file, item.id) } catch (e: Exception) { TextToSpeech.ERROR }
             if (r != TextToSpeech.SUCCESS) { synchronized(viaQueue) { viaQueue.remove(item); viaBusy = viaQueue.isNotEmpty() || viaPlayer != null }; return false }
         }
-        // (a speech engine that never says the file is made mustn't hold up everything after it: after 6 s it's said the usual way)
+        // (a speech engine that never says the file is made mustn't hold up everything after it: after 6 s it's
+        // said the usual way. The neural voice gets longer — making a long direction line is real work, and
+        // giving up on it at 6 s handed it to a system voice that may not even be installed, so it was lost.
+        // A direction also flushes the system voice's queue, as it does when spoken directly, instead of
+        // waiting behind alerts)
         viaMain.postDelayed({
-            val stuck = synchronized(viaQueue) { if (!item.ready && viaQueue.remove(item)) true else false }
-            if (stuck) { try { item.file.delete() } catch (e: Exception) { }; try { tts?.speak(item.text, TextToSpeech.QUEUE_ADD, null, "nav") } catch (e: Exception) { }; playNextVia() }
-        }, 6_000L)
+            val stuck = synchronized(viaQueue) { if (!item.ready && viaQueue.remove(item)) { item.cancelled = true; true } else false }
+            if (stuck) {
+                if (!item.piper) try { item.file.delete() } catch (e: Exception) { }
+                try { tts?.speak(item.text, if (item.alert) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, "nav") } catch (e: Exception) { }
+                playNextVia()
+            }
+        }, if (piper) 20_000L else 6_000L)
         return true
     }
 
@@ -9457,7 +9472,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (item.failed || !item.file.exists() || item.file.length() < 100) {
             // (the file couldn't be made: said the usual way instead)
             try { item.file.delete() } catch (e: Exception) { }
-            try { tts?.speak(item.text, TextToSpeech.QUEUE_ADD, null, "nav") } catch (e: Exception) { }
+            try { tts?.speak(item.text, if (item.alert) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, "nav") } catch (e: Exception) { }
             playNextVia(); return
         }
         try {
@@ -9505,7 +9520,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** Drops what's waiting and stops what's playing (the route ended, or the app is closing). */
     private fun clearVia() {
-        synchronized(viaQueue) { for (q in viaQueue) try { q.file.delete() } catch (e: Exception) { }; viaQueue.clear(); viaBusy = false }
+        synchronized(viaQueue) { for (q in viaQueue) { q.cancelled = true; try { q.file.delete() } catch (e: Exception) { } }; viaQueue.clear(); viaBusy = false }
         viaMain.post { stopViaPlayer() }
     }
 
