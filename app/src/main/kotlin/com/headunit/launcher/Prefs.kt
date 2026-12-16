@@ -635,6 +635,20 @@ internal object PreferenceKeys {
     const val CLUSTER_LIMIT_H = "clusterlimith"
     const val CLUSTER_ALERT_W = "clusteralertw"
     const val CLUSTER_ALERT_H = "clusteralerth"
+    /** The shared elements' width/height in the Immersive HUD profile, apart from
+     *  Classic's above: each style sizes the card, route line, mini map, speed sign
+     *  and alert for itself, so switching styles never unsets the other. Absent until
+     *  first moved in the HUD, they read as Classic's current values, so nothing jumps. */
+    const val CLUSTER_HUD_CARD_W = "clusterhudcardw"
+    const val CLUSTER_HUD_CARD_H = "clusterhudcardh"
+    const val CLUSTER_HUD_MINI_W = "clusterhudminiw"
+    const val CLUSTER_HUD_MINI_H = "clusterhudminih"
+    const val CLUSTER_HUD_TIMELINE_W = "clusterhudtimelinew"
+    const val CLUSTER_HUD_TIMELINE_H = "clusterhudtimelineh"
+    const val CLUSTER_HUD_LIMIT_W = "clusterhudlimitw"
+    const val CLUSTER_HUD_LIMIT_H = "clusterhudlimith"
+    const val CLUSTER_HUD_ALERT_W = "clusterhudalertw"
+    const val CLUSTER_HUD_ALERT_H = "clusterhudalerth"
     /** Arrow HUD's arrival address card: its place as 20 px nudges from the top centre
      *  (0,0 to start with, clear of the arrow, the distance block and the trip pill) and
      *  its width/height percents, as the other elements'. Only read while Arrow HUD is on. */
@@ -961,33 +975,56 @@ class Prefs(ctx: Context) {
     /** Arrow HUD's big arrow and its distance block, each at the size picked for it (the
      *  size they have always had until then); their places are read as the 20 px nudges
      *  themselves, as the card's are. */
-    fun clusterArrowHudSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, 100).coerceIn(50, 200)
+    fun clusterArrowHudSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_HUD_SIZE, 100).coerceIn(10, 200)
     /** The big arrow's perspective tilt in degrees (flat until another angle is picked). */
     fun clusterArrowHudTilt(): Int = i(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, 0).coerceIn(0, 60)
-    fun clusterArrowDistSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, 100).coerceIn(50, 200)
+    fun clusterArrowDistSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_DIST_SIZE, 100).coerceIn(10, 200)
     /** One element's width/height percents: each absent one reads as [legacy] (the old one
      *  size, or 100 where there never was one), so splitting the size jumps nothing. */
     fun clusterCompWH(wKey: String, hKey: String, legacy: Int, lo: Int, hi: Int): Pair<Int, Int> =
         i(wKey, legacy).coerceIn(lo, hi) to i(hKey, legacy).coerceIn(lo, hi)
     fun clusterCardWH(): Pair<Int, Int> =
         clusterCompWH(PreferenceKeys.CLUSTER_CARD_W, PreferenceKeys.CLUSTER_CARD_H,
-            i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(50, 150), 50, 200)
+            i(PreferenceKeys.CLUSTER_CARD_SIZE, 100).coerceIn(10, 150), 10, 200)
     fun clusterArrowHudWH(): Pair<Int, Int> =
-        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_HUD_W, PreferenceKeys.CLUSTER_ARROW_HUD_H, clusterArrowHudSize(), 50, 200)
+        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_HUD_W, PreferenceKeys.CLUSTER_ARROW_HUD_H, clusterArrowHudSize(), 10, 200)
     fun clusterArrowDistWH(): Pair<Int, Int> =
-        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_DIST_W, PreferenceKeys.CLUSTER_ARROW_DIST_H, clusterArrowDistSize(), 50, 200)
+        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_DIST_W, PreferenceKeys.CLUSTER_ARROW_DIST_H, clusterArrowDistSize(), 10, 200)
     fun clusterArrowTotalWH(): Pair<Int, Int> =
-        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_TOTAL_W, PreferenceKeys.CLUSTER_ARROW_TOTAL_H, 100, 50, 200)
+        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_TOTAL_W, PreferenceKeys.CLUSTER_ARROW_TOTAL_H, 100, 10, 200)
     fun clusterMiniWH(): Pair<Int, Int> =
-        clusterCompWH(PreferenceKeys.CLUSTER_MINI_W, PreferenceKeys.CLUSTER_MINI_H, 100, 50, 200)
+        clusterCompWH(PreferenceKeys.CLUSTER_MINI_W, PreferenceKeys.CLUSTER_MINI_H, 100, 10, 200)
     fun clusterTimelineWH(): Pair<Int, Int> =
-        clusterCompWH(PreferenceKeys.CLUSTER_TIMELINE_W, PreferenceKeys.CLUSTER_TIMELINE_H, 100, 50, 200)
+        clusterCompWH(PreferenceKeys.CLUSTER_TIMELINE_W, PreferenceKeys.CLUSTER_TIMELINE_H, 100, 10, 200)
     fun clusterLimitWH(): Pair<Int, Int> =
-        clusterCompWH(PreferenceKeys.CLUSTER_LIMIT_W, PreferenceKeys.CLUSTER_LIMIT_H, 100, 50, 200)
+        clusterCompWH(PreferenceKeys.CLUSTER_LIMIT_W, PreferenceKeys.CLUSTER_LIMIT_H, 100, 10, 200)
     fun clusterAlertWH(): Pair<Int, Int> =
-        clusterCompWH(PreferenceKeys.CLUSTER_ALERT_W, PreferenceKeys.CLUSTER_ALERT_H, 100, 50, 200)
+        clusterCompWH(PreferenceKeys.CLUSTER_ALERT_W, PreferenceKeys.CLUSTER_ALERT_H, 100, 10, 200)
     fun clusterArrowAddrWH(): Pair<Int, Int> =
-        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H, 100, 50, 200)
+        clusterCompWH(PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H, 100, 10, 200)
+    /** The Immersive HUD profile's own width/height for the shared elements: until first
+     *  moved there, each reads as Classic's current value, so opening the HUD jumps
+     *  nothing; moving one writes only the HUD key, leaving Classic exactly as it was. */
+    fun clusterHudCardWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_HUD_CARD_W, PreferenceKeys.CLUSTER_HUD_CARD_H, clusterCardWH().first, 10, 200)
+            .let { (if (has(PreferenceKeys.CLUSTER_HUD_CARD_W)) it.first else clusterCardWH().first) to
+                   (if (has(PreferenceKeys.CLUSTER_HUD_CARD_H)) it.second else clusterCardWH().second) }
+    fun clusterHudMiniWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_HUD_MINI_W, PreferenceKeys.CLUSTER_HUD_MINI_H, clusterMiniWH().first, 10, 200)
+            .let { (if (has(PreferenceKeys.CLUSTER_HUD_MINI_W)) it.first else clusterMiniWH().first) to
+                   (if (has(PreferenceKeys.CLUSTER_HUD_MINI_H)) it.second else clusterMiniWH().second) }
+    fun clusterHudTimelineWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_HUD_TIMELINE_W, PreferenceKeys.CLUSTER_HUD_TIMELINE_H, clusterTimelineWH().first, 10, 200)
+            .let { (if (has(PreferenceKeys.CLUSTER_HUD_TIMELINE_W)) it.first else clusterTimelineWH().first) to
+                   (if (has(PreferenceKeys.CLUSTER_HUD_TIMELINE_H)) it.second else clusterTimelineWH().second) }
+    fun clusterHudLimitWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_HUD_LIMIT_W, PreferenceKeys.CLUSTER_HUD_LIMIT_H, clusterLimitWH().first, 10, 200)
+            .let { (if (has(PreferenceKeys.CLUSTER_HUD_LIMIT_W)) it.first else clusterLimitWH().first) to
+                   (if (has(PreferenceKeys.CLUSTER_HUD_LIMIT_H)) it.second else clusterLimitWH().second) }
+    fun clusterHudAlertWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_HUD_ALERT_W, PreferenceKeys.CLUSTER_HUD_ALERT_H, clusterAlertWH().first, 10, 200)
+            .let { (if (has(PreferenceKeys.CLUSTER_HUD_ALERT_W)) it.first else clusterAlertWH().first) to
+                   (if (has(PreferenceKeys.CLUSTER_HUD_ALERT_H)) it.second else clusterAlertWH().second) }
 
     /** The Immersive HUD accent colour, amber until another is picked; a malformed saved value
      *  (an edited backup) falls back to the amber rather than breaking the route's colour. */

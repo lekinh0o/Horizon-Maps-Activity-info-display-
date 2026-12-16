@@ -526,10 +526,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val area = effectiveVisible()
             val gap = (8 * barDens).toInt()
             val anchor = anchorOf(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb")
-            val (tlW, tlH) = prefs.clusterTimelineWH()
+            val (tlW, tlH) = if (hudShowing()) prefs.clusterHudTimelineWH() else prefs.clusterTimelineWH()
             val want = (((area.width() - 2 * gap) * if (anchor.first == 0) 0.8f else 0.55f) * tlW / 100).toInt()
-                .coerceIn((140 * barDens).toInt(), (area.width() - 2 * gap).coerceAtLeast((140 * barDens).toInt()))
-            val wantH = (44 * barDens * tlH / 100).toInt().coerceAtLeast((22 * barDens).toInt())
+                .coerceIn((14 * barDens).toInt(), (area.width() - 2 * gap).coerceAtLeast((14 * barDens).toInt()))
+            val wantH = (44 * barDens * tlH / 100).toInt().coerceAtLeast((5 * barDens).toInt())
             val lp = v.layoutParams as FrameLayout.LayoutParams
             if (lp.width != want || lp.height != wantH) { lp.width = want; lp.height = wantH; v.layoutParams = lp }
             // Pixels now, not percent, like the card and the mini map: fold the legacy nudges
@@ -558,10 +558,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val anchor = when (prefs.s(PreferenceKeys.CLUSTER_MINIMAP_ANCHOR, "tr")) {
                 "tl" -> -1 to -1; "bl" -> -1 to 1; "br" -> 1 to 1; else -> 1 to -1
             }
-            val (miniW, miniH) = prefs.clusterMiniWH()
+            val (miniW, miniH) = if (hudShowing()) prefs.clusterHudMiniWH() else prefs.clusterMiniWH()
             val lp = v.layoutParams as FrameLayout.LayoutParams
-            val wantW = (132 * barDens * miniW / 100).toInt().coerceAtLeast((48 * barDens).toInt())
-            val wantH = (132 * barDens * miniH / 100).toInt().coerceAtLeast((48 * barDens).toInt())
+            val wantW = (132 * barDens * miniW / 100).toInt().coerceAtLeast((14 * barDens).toInt())
+            val wantH = (132 * barDens * miniH / 100).toInt().coerceAtLeast((14 * barDens).toInt())
             if (lp.width != wantW || lp.height != wantH) { lp.width = wantW; lp.height = wantH; v.layoutParams = lp }
             placeAnchored(v, anchor, 0, px = prefs.i(PreferenceKeys.CLUSTER_MINI_PX, 0),
                 py = prefs.i(PreferenceKeys.CLUSTER_MINI_PY, 0))
@@ -662,10 +662,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  black there. Shared by all three visual styles, as the sign itself is. */
     private fun placeLimitSign() {
         val v = limitSignView ?: return
-        val (limW, limH) = prefs.clusterLimitWH()
+        val (limW, limH) = if (hudShowing() || prefs.clusterArrowHud()) prefs.clusterHudLimitWH() else prefs.clusterLimitWH()
         val lp = v.layoutParams as FrameLayout.LayoutParams
-        val wantW = (56 * barDens * limW / 100).toInt().coerceAtLeast((28 * barDens).toInt())
-        val wantH = (56 * barDens * limH / 100).toInt().coerceAtLeast((28 * barDens).toInt())
+        val wantW = (56 * barDens * limW / 100).toInt().coerceAtLeast((6 * barDens).toInt())
+        val wantH = (56 * barDens * limH / 100).toInt().coerceAtLeast((6 * barDens).toInt())
         if (lp.width != wantW || lp.height != wantH) { lp.width = wantW; lp.height = wantH; v.layoutParams = lp }
         val px = prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0).coerceIn(-2000, 2000)
         val py = prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0).coerceIn(-2000, 2000)
@@ -1238,11 +1238,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  stretch divided by it to compensate - the pill barely grew. Now each percent
      *  moves its own axis whole, and the pill still wraps its words. */
     private fun sizeAlert(a: android.widget.TextView) {
-        val (alW, alH) = prefs.clusterAlertWH()
+        val (alW, alH) = if (hudShowing() || prefs.clusterArrowHud()) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()
         val area = effectiveVisible()
         a.maxWidth = (area.width() - (16 * barDens).toInt()).coerceAtLeast((120 * barDens).toInt())
         a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
-        a.textScaleX = (alW / 100f).coerceIn(0.5f, 2f)
+        a.textScaleX = (alW / 100f).coerceIn(0.1f, 2f)
         val ph = (14 * barDens * alW / 100).toInt(); val pv = (7 * barDens).toInt()
         if (a.paddingLeft != ph || a.paddingTop != pv) a.setPadding(ph, pv, ph, pv)
         a.pivotY = 0f
@@ -1355,7 +1355,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // textScaleX = W/H - taller writing, narrower letters, the card itself barely
         // taller. Now the writing is laid out at its base size and each percent moves
         // its own axis whole; the card still wraps its words inside that
-        val (cardW, cardH) = prefs.clusterCardWH()
+        val (cardW, cardH) = if (hudShowing()) prefs.clusterHudCardWH() else prefs.clusterCardWH()
         val size = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
         val sizeKey = size * 100000f + cardW * 1000f + cardH
         if (sizeKey != barSize) {
@@ -1363,7 +1363,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val dip = android.util.TypedValue.COMPLEX_UNIT_DIP
             cardDist?.setTextSize(dip, size * 1.1f)
             cardStreet?.setTextSize(dip, size * 0.8f); cardTrip?.setTextSize(dip, size * 0.85f)
-            val sx = (cardW / 100f).coerceIn(0.5f, 2f)
+            val sx = (cardW / 100f).coerceIn(0.1f, 2f)
             cardDist?.textScaleX = sx; cardStreet?.textScaleX = sx; cardTrip?.textScaleX = sx
             (cardTurn as? android.widget.LinearLayout)?.setPadding(
                 (6 * barDens * cardW / 100).toInt(), (6 * barDens).toInt(),
@@ -1697,8 +1697,8 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         // the window and only the glow and the box's empty corners run past the edges
         // width and height apart: the glyph's box is as wide and as tall as picked
         // (both read as the old one size until moved, so nothing jumps)
-        val box = 262f * u * arrowSize.coerceIn(50, 200) / 100f
-        val boxW = 262f * u * arrowW.coerceIn(50, 200) / 100f
+        val box = 262f * u * arrowSize.coerceIn(10, 200) / 100f
+        val boxW = 262f * u * arrowW.coerceIn(10, 200) / 100f
         val sx = boxW / 48f; val sy = box / 48f
         val s = minOf(sx, sy)
         val insetX = minOf(boxW * 0.34f, aw / 2f); val insetY = minOf(box * 0.34f, ah / 2f)
@@ -1954,7 +1954,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                         android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                     paint.textAlign = android.graphics.Paint.Align.CENTER
                     paint.textSize = (if (exit >= 10) 8f else 10f) * sy
-                    paint.textScaleX = (sx / sy).coerceIn(0.5f, 2f)
+                    paint.textScaleX = (sx / sy).coerceIn(0.1f, 2f)
                     val b = android.graphics.Rect()
                     paint.getTextBounds(exit.toString(), 0, exit.toString().length, b)
                     canvas.drawText(exit.toString(), px(cx), py(cy) - (b.top + b.bottom) / 2f, paint)
@@ -2049,7 +2049,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         // scaleY below); the layout itself is at the base size, width % stretching
         // the writing sideways. Height as the font size alone, compensated by
         // textScaleX = W/H, read as no change at all
-        val distHScale = distSize.coerceIn(50, 200) / 100f
+        val distHScale = distSize.coerceIn(10, 200) / 100f
         var ds = 1f
         var roadLines: List<String> = emptyList()
         var roadShrink = 1f
@@ -2063,7 +2063,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             paint.typeface = android.graphics.Typeface.create(
                 android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             paint.textSize = 66f * u * textScale * ds
-            paint.textScaleX = (distW.coerceIn(50, 200) / 100f).coerceIn(0.5f, 2f)
+            paint.textScaleX = (distW.coerceIn(10, 200) / 100f).coerceIn(0.1f, 2f)
             val distMeasW = paint.measureText(distText)
             // width % stretches the writing sideways: the wrap room follows it too,
             // so a wider pick always shows and a short road still makes a narrower
@@ -2127,11 +2127,11 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             // height % stretches the whole pill on the vertical at draw time, as
             // the distance block above; laid out at the base size here
-            val totalHScale = totalH.coerceIn(50, 200) / 100f
+            val totalHScale = totalH.coerceIn(10, 200) / 100f
             paint.textSize = 27f * u * textScale
-            paint.textScaleX = (totalW.coerceIn(50, 200) / 100f).coerceIn(0.5f, 2f)
+            paint.textScaleX = (totalW.coerceIn(10, 200) / 100f).coerceIn(0.1f, 2f)
             val tw = paint.measureText(totalText)
-            val padX = 18f * u * totalW.coerceIn(50, 200) / 100f
+            val padX = 18f * u * totalW.coerceIn(10, 200) / 100f
             val padY = 10f * u
             val pw = tw + padX * 2; val ph = (paint.textSize + padY * 2) * totalHScale
             val gap = 14f * u
@@ -2177,11 +2177,11 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         if (addrText.isNotBlank() && !waiting) {
             // height % stretches the whole card on the vertical at draw time, as
             // the trip pill above; laid out at the base size here
-            val ahScale = addrH.coerceIn(50, 200) / 100f
+            val ahScale = addrH.coerceIn(10, 200) / 100f
             paint.typeface = android.graphics.Typeface.create(
                 android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             paint.textSize = 27f * u * textScale
-            paint.textScaleX = (addrW.coerceIn(50, 200) / 100f).coerceIn(0.5f, 2f)
+            paint.textScaleX = (addrW.coerceIn(10, 200) / 100f).coerceIn(0.1f, 2f)
             paint.textAlign = android.graphics.Paint.Align.LEFT
             val maxTextW = minOf(aw - 64f * u, 560f * u * textScale * paint.textScaleX)
             val lines = ArrayList<String>()
@@ -2195,7 +2195,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             val shown = if (lines.size <= 2) lines else listOf(lines[0],
                 lines.drop(1).joinToString(" "))
             val textW = shown.maxOfOrNull { paint.measureText(it) } ?: 0f
-            val padX = 18f * u * addrW.coerceIn(50, 200) / 100f
+            val padX = 18f * u * addrW.coerceIn(10, 200) / 100f
             val padY = 10f * u
             val pw = minOf(textW + padX * 2, aw - 16f * u)
             val phBase = paint.textSize * shown.size + (shown.size - 1) * 6f * u + padY * 2
