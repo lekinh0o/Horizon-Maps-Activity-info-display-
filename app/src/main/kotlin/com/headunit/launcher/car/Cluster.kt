@@ -1117,7 +1117,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             else -> "ARRIVE"
         }
         val distText = when {
-            waiting -> com.headunit.launcher.L.t("No route")
+            waiting -> ""
             turn != null -> Geo.fmtDist(turn.dist, imp)
             else -> Geo.fmtDist(eta!!.dist, imp)
         }
@@ -1778,8 +1778,8 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         val u = minOf(aw / 1010f, ah / 376f)
         if (waiting) {
             // no route: the Polo breathing on the black, in the car colour
-            // picked, at the size and place picked in the menus, with "No route" under
-            // it. The frames are rendered from the Polo's 3D model (Ddiaz Design,
+            // picked, at the size and place picked in the menus, with no writing
+            // under it. The frames are rendered from the Polo's 3D model (Ddiaz Design,
             // CC BY-NC-SA): the paint sheet is grey shading, tinted here by the car
             // colour, and the parts sheet (glass, wheels, black roof) goes over it.
             // Redrawn every 72 ms, asked for only while this view is on screen, so
@@ -1862,12 +1862,6 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 if (poloDrl) light(sheets[3], 0xFFD8E8FF.toInt(), 0.45f)
                 if (poloTaillight) light(sheets[4], 0xFFFF2028.toInt(), 0.8f)
                 paint.isFilterBitmap = false
-                paint.typeface = android.graphics.Typeface.create(
-                    android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-                paint.textAlign = android.graphics.Paint.Align.CENTER
-                paint.textSize = 30f * u * textScale
-                paint.color = alpha(lighten(accent, 0.25f), 235)
-                canvas.drawText(distText, cx, (cy + dstSize * 0.30f).coerceAtMost(bottom - 12f * u), paint)
                 if (isShown) postInvalidateDelayed(72L)
                 return
             }

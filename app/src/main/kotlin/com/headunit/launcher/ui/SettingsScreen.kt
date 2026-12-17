@@ -1791,7 +1791,7 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Arrow HUD trip width", "Arrow HUD trip height",
     "Arrow HUD address position", "Arrow HUD address width",
     "Arrow HUD address height",
-    "Polo size", "Polo breathing size", "Polo view angle", "Polo camera height",
+    "Polo colour", "Polo size", "Polo breathing size", "Polo view angle", "Polo camera height",
     "Polo headlight", "Polo DRL", "Polo taillight", "Polo position" -> "arrow"
     "Places in Immersive HUD",
     "Show places", "Fuel stations", "Fast food", "Bakeries",
@@ -2113,8 +2113,16 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H,
                     prefs.clusterArrowAddrWH())
             }
-            // the breathing Polo while no route guides: size, place, view and lights
-            // as the other elements', in the car colour picked (Your arrow > Car colour)
+            // the breathing Polo while no route guides: colour, size, place, view and
+            // lights as the other elements'. The colour is the car colour itself, picked
+            // right here where the Polo is (it used to live only under Your arrow / the
+            // classic Car tab, so in Arrow HUD there was nowhere to choose it); white
+            // keeps the model's own yellow, as everywhere the Polo is painted
+            SColours(L.t("Polo colour"), listOf(
+            "#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
+            "#2F6BDF" to L.t("Blue"), "#5FB3E8" to L.t("Sky blue"), "#1FA39A" to L.t("Teal"), "#2E8B57" to L.t("Green"), "#6E8B3D" to L.t("Olive"), "#F2C230" to L.t("Yellow"),
+            "#F07C28" to L.t("Orange"), "#D7263D" to L.t("Red"), "#8E1B2E" to L.t("Burgundy"), "#7B4FC9" to L.t("Purple"), "#E86FA8" to L.t("Pink"), "#C9A27A" to L.t("Champagne"), "#6B4A35" to L.t("Brown"),
+        ), prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) { prefs.put(PreferenceKeys.CAR_COLOUR, it) }
             SSlider(L.t("Polo size"), prefs.clusterArrowPoloSize().toFloat(), 50f..200f, "%",
                 sub = L.t("The Polo breathing on the driver's display while no route guides"),
                 steps = 29, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, it) }
@@ -3128,7 +3136,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 update = { v ->
                     v.setData(
                         maneuver = "TURN_RIGHT",
-                        distText = if (poloPreview) L.t("No route") else "300 m",
+                        distText = if (poloPreview) "" else "300 m",
                         roadText = L.t("Example turn"),
                         totalText = "12 min · 8,4 km · 16:32",
                         totalPos = prefs.clusterArrowTotalPos(),
