@@ -1,0 +1,193 @@
+{
+  "vehicle": {
+    "title": "2024 Volkswagen Virtus TSI",
+    "source": "https://sketchfab.com/3d-models/2024-volkswagen-virtus-tsi-2678bb3bfbe1482cb6faa084674e100b",
+    "author": "Ddiaz Design (https://sketchfab.com/ddiaz-design)",
+    "license": "CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)"
+  },
+  "target": {
+    "format": "GLB 2.0",
+    "runtime": "Android / Filament 1.75.1 / gltfio",
+    "compatibility": "Structural glTF 2.0; not runtime-tested in Filament"
+  },
+  "sourceFile": {
+    "name": "2024_volkswagen_virtus_tsi.glb",
+    "bytes": 14986552,
+    "sha256": "1baac1498de1a3fed68145eda3ed8bdf1b1c42ffdbeba13d7cd2773da6e2954e"
+  },
+  "scene": {
+    "nodes": 352,
+    "meshes": 156,
+    "materials": 38,
+    "textures": 33,
+    "images": 33,
+    "animations": 0,
+    "skins": 0
+  },
+  "components": [
+    {
+      "semantic": "headlights_left",
+      "status": "manual_mapping_required",
+      "reason": "The source exposes a shared Ext Headlight assembly; left/right separation is not explicit in node names."
+    },
+    {
+      "semantic": "headlights_right",
+      "status": "manual_mapping_required",
+      "reason": "The source exposes a shared Ext Headlight assembly; left/right separation is not explicit in node names."
+    },
+    {
+      "semantic": "drl_left",
+      "status": "candidate_shared_assembly",
+      "nodeIndex": 55,
+      "nodeName": "Ext Headlight#Glow DRL",
+      "meshIndex": 21,
+      "meshName": "Ext Headlight#Glow DRL_Glow_W_0",
+      "materialIndex": 8,
+      "materialName": "Glow_W",
+      "side": "unresolved"
+    },
+    {
+      "semantic": "drl_right",
+      "status": "candidate_shared_assembly",
+      "nodeIndex": 55,
+      "nodeName": "Ext Headlight#Glow DRL",
+      "meshIndex": 21,
+      "meshName": "Ext Headlight#Glow DRL_Glow_W_0",
+      "materialIndex": 8,
+      "materialName": "Glow_W",
+      "side": "unresolved"
+    },
+    {
+      "semantic": "taillights_left",
+      "status": "manual_mapping_required",
+      "reason": "The Ext Taillight assembly is present but left/right are not explicitly distinguished."
+    },
+    {
+      "semantic": "taillights_right",
+      "status": "manual_mapping_required",
+      "reason": "The Ext Taillight assembly is present but left/right are not explicitly distinguished."
+    },
+    {
+      "semantic": "brake_lights",
+      "status": "candidate_shared_red_emitter",
+      "nodeIndex": 76,
+      "nodeName": "Ext Taillight#Glow Red",
+      "meshIndex": 31,
+      "meshName": "Ext Taillight#Glow Red_Glow_R_0",
+      "materialIndex": 11,
+      "materialName": "Glow_R",
+      "side": "unresolved",
+      "note": "Likely rear red emitter; brake/position function cannot be distinguished from geometry/name alone."
+    },
+    {
+      "semantic": "reverse_lights",
+      "status": "manual_mapping_required",
+      "reason": "No confidently named dedicated reverse-light emitter found."
+    },
+    {
+      "semantic": "turn_signals_left",
+      "status": "manual_mapping_required",
+      "reason": "No confidently separable amber turn-signal emitter found."
+    },
+    {
+      "semantic": "turn_signals_right",
+      "status": "manual_mapping_required",
+      "reason": "No confidently separable amber turn-signal emitter found."
+    },
+    {
+      "semantic": "fog_lights_left",
+      "status": "manual_mapping_required",
+      "reason": "No confidently named dedicated fog-light emitter found."
+    },
+    {
+      "semantic": "fog_lights_right",
+      "status": "manual_mapping_required",
+      "reason": "No confidently named dedicated fog-light emitter found."
+    },
+    {
+      "semantic": "third_brake_light",
+      "status": "unconfirmed_candidate",
+      "nodeIndex": 167,
+      "nodeName": "Ext Trunk Lid#Glow Red",
+      "meshIndex": 72,
+      "meshName": "Ext Trunk Lid#Glow Red_Glow_R_0",
+      "materialIndex": 11,
+      "materialName": "Glow_R",
+      "note": "Candidate only; visual confirmation required."
+    }
+  ],
+  "materialControls": {
+    "existingEmissiveMaterials": [
+      {
+        "index": 8,
+        "name": "Glow_W",
+        "emissiveFactor": [
+          0.9406652057935939,
+          0.9406652057935939,
+          0.9406652057935939
+        ],
+        "suggestedUse": "white DRL/headlamp candidate"
+      },
+      {
+        "index": 11,
+        "name": "Glow_R",
+        "emissiveFactor": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "suggestedUse": "red rear emitter candidate"
+      }
+    ],
+    "runtime": "Adjust emissive intensity/color through Filament MaterialInstance. Actual control requires application-side material-instance lookup/binding.",
+    "breathing": {
+      "enabled": false,
+      "suggestedCycleSeconds": 3,
+      "suggestedMinimumIntensity": 0.25,
+      "suggestedMaximumIntensity": 1.0,
+      "implementation": "Application-side animation; no GLB animation was authored."
+    },
+    "signals": {
+      "amberBlinkSuggestedHz": 1.5,
+      "note": "No amber emitter confidently identified; do not apply until manually mapped."
+    }
+  },
+  "optimizations": {
+    "performed": [
+      "Added semantic extras to existing optical nodes and emissive materials.",
+      "Preserved original binary geometry, texture payloads, PBR factors, UVs, hierarchy and primitive assignments."
+    ],
+    "notPerformed": [
+      "No texture downscaling or geometry decimation; source is already below 20 MB.",
+      "No geometry separation, since optical left/right boundaries are not established safely."
+    ]
+  },
+  "manualMappingRequired": [
+    "headlights_left",
+    "headlights_right",
+    "taillights_left",
+    "taillights_right",
+    "brake_lights function confirmation",
+    "reverse_lights",
+    "turn_signals_left",
+    "turn_signals_right",
+    "fog_lights_left",
+    "fog_lights_right",
+    "third_brake_light confirmation"
+  ],
+  "suggestedIntensities": {
+    "drl": 1.0,
+    "lowBeam": 1.0,
+    "highBeam": 1.0,
+    "tail": 0.5,
+    "brake": 1.0,
+    "reverse": 1.0,
+    "turnSignal": 1.0,
+    "fog": 1.0
+  },
+  "output": {
+    "glb": "vehicle_ready_filament.glb",
+    "profile": "vehicle_lighting_profile.json",
+    "report": "vehicle_processing_report.md"
+  }
+}

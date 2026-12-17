@@ -1,0 +1,1 @@
+{"confidence":{"drl":"low","taillight":"low"},"effects":{"breathing":{"duration":3.0,"max":1.0,"min":0.25,"sets":["drl","taillight"]}},"lights":{"drl":[8],"taillight":[11]},"manual":["drl","taillight"],"model":"virtus_tsi_2024_exemplo"}

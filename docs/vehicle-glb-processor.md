@@ -1,0 +1,320 @@
+# Processador universal de GLB automotivo — guia de importação
+
+Este documento explica, passo a passo, como preparar o modelo 3D de um carro
+para a iluminação dinâmica do app (Filament 1.75.1 + gltfio, módulo
+`UniversalVehicleLighting`) e traz o prompt completo para passar o GLB numa
+IA antes de importar.
+
+> **Estado atual, sem maquiagem:** o módulo de iluminação já aceita qualquer
+> GLB + perfil sem código novo, e o editor manual já existe no celular
+> (Tela do motorista). O que ainda **não** existe é o seletor de arquivo
+> (picker) para o usuário importar um GLB próprio pela interface — isso é a
+> fase seguinte. Hoje, trocar o veículo embarcado é troca de asset no
+> repositório. O passo 3 abaixo descreve o fluxo-alvo; até o picker entrar,
+> ele vale para quem prepara o asset no repo.
+
+## Passo a passo para o usuário
+
+### 1. Pegar o GLB do carro
+
+- Baixe o modelo em formato **GLB 2.0** (arquivo único, texturas
+  incorporadas). Sites como o Sketchfab oferecem download em glTF/GLB em
+  muitos modelos gratuitos.
+- Confira a **licença** do modelo antes de usar ou redistribuir (autor,
+  uso comercial ou não, share-alike). Guarde autor, fonte e licença — eles
+  vão no perfil e no relatório.
+- Prefira modelos com os conjuntos ópticos nomeados ou separados
+  (farol, DRL, lanterna, neblina, setas). Quanto mais separado, melhor a
+  detecção automática.
+- Tamanho importa: o modelo embarcado atual tem ~6 MB. Um GLB de 15 MB
+  funciona estruturalmente, mas pesa no APK (em base64 vira ~20 MB) e no
+  aparelho. Se passar de ~8 MB, peça otimização no passo 2.
+
+### 2. Passar o GLB numa IA com o prompt do processador
+
+1. Abra uma IA que aceite anexar arquivo e gerar arquivo de volta.
+2. Anexe o GLB original.
+3. Cole o prompt completo da seção
+   [Prompt para copiar](#prompt-para-copiar--universal-glb-automotive-processor)
+   abaixo, sem resumir.
+4. Exija os **3 entregáveis** com estes nomes exatos:
+   - `vehicle_ready_filament.glb` — modelo processado;
+   - `vehicle_lighting_profile.json` — mapeamento dos conjuntos ópticos;
+   - `vehicle_processing_report.md` — relatório do que foi feito e do que
+     ficou pendente.
+5. Se a IA devolver só texto/recomendações, cobre os arquivos: o prompt
+   pede processamento de verdade, não conselho.
+6. Leia o relatório: o que foi identificado, o que ficou como
+   "mapeamento manual" e as limitações. Desconfie de relatório que afirma
+   teste no Filament sem ter executado — o correto é declarar
+   "compatibilidade estrutural glTF 2.0, sem teste de runtime".
+
+### 3. Importar no app
+
+Formato esperado:
+
+- `vehicle_ready_filament.glb` (GLB 2.0, texturas incorporadas);
+- o perfil JSON **junto**, no formato que o app lê (ver
+  [Dois formatos de perfil](#dois-formatos-de-perfil-não-confundir)).
+
+Fluxo-alvo (quando o picker entrar): Tela do motorista → importar veículo
+→ selecionar o `.glb` (e o perfil, se tiver) → o app analisa, detecta os
+conjuntos e mostra o preview. Até lá, o caminho é o asset no repositório:
+GLB em base64 dividido em partes de até ~1,6 MB em
+`app/src/main/assets/models/` (push tem limite de ~2 MB por arquivo), como
+foi feito com o Polo.
+
+### 4. Conferir a detecção e corrigir no editor manual
+
+1. Abra o preview na Tela do motorista e veja o status da detecção de cada
+   conjunto (farol, DRL, lanterna, freio, ré, neblina, setas).
+2. Teste cada conjunto acendendo um por um. Confira se acende a peça certa
+   — e só ela. Se acender peça errada ou duas funções juntas, o material
+   está compartilhado no modelo; isso é limitação do GLB, não do app.
+3. No editor manual, atribua a função certa a cada material candidato
+   (o destaque no preview mostra qual peça é). O mapeamento manual sempre
+   vence a detecção automática.
+4. Ajuste modo (desligado/automático/ligado/respiração), intensidades,
+   DRL independente e neblina. De dia o automático mantém só o DRL; à
+   noite, tudo.
+
+### 5. Salvar o perfil
+
+- Salve o perfil do veículo no editor. Ele fica guardado por modelo, sem
+  alterar o GLB original.
+- Guarde junto os 3 entregáveis do passo 2 (GLB processado, perfil,
+  relatório) — são a fonte para reimportar ou auditar depois.
+- Se trocar de modelo, repita do passo 1: cada veículo tem o seu perfil,
+  nenhum código novo é necessário.
+
+## Dois formatos de perfil (não confundir)
+
+O perfil que a IA do processador gera é **descritivo** (componentes,
+status, pendências). O perfil que o **app** lê é enxuto: função → índices
+de material do GLB. Exemplo do formato do app:
+
+```json
+{"model":"polo_mk6","lights":{"headlight":[8],"drl":[20],"taillight":[23]},
+ "confidence":{"headlight":"high","drl":"high","taillight":"high"},
+ "manual":[],
+ "effects":{"breathing":{"duration":3.0,"min":0.25,"max":1.0,
+                          "sets":["headlight","taillight"]}}}
+```
+
+Funções reconhecidas: `headlight`, `drl`, `taillight`, `brake`, `reverse`,
+`fog`, `indicator_left`, `indicator_right`, `paint`.
+
+Regra prática: um material compartilhado entre duas funções (ex.: o mesmo
+material vermelho para lanterna e freio) só pode ser controlado como uma
+função por vez. Para controle independente de verdade, o GLB precisa de
+materiais emissivos separados por conjunto — é isso que o passo 2 deve
+tentar preparar, e o relatório deve dizer quando não foi possível.
+
+## Exemplo real
+
+Em [`exemplo-veiculo/`](exemplo-veiculo/) estão o relatório e o perfil de
+um processamento real (Volkswagen Virtus TSI 2024, Ddiaz Design,
+CC-BY-NC-SA-4.0), com a nossa validação em
+[`exemplo-veiculo/VALIDACAO.md`](exemplo-veiculo/VALIDACAO.md). Resumo do
+que ele ensina: o GLB estava íntegro e o relatório coerente, mas com
+15 MB, ~293 mil triângulos e só dois materiais emissivos ópticos
+compartilhados (`Glow_W`/`Glow_R`), sem separação esquerda/direita nem de
+funções — serve como exemplo de processo, não como asset do app sem
+otimização e separação dos conjuntos.
+
+## Prompt para copiar — UNIVERSAL GLB AUTOMOTIVE PROCESSOR
+
+Copie tudo entre as linhas, anexe o GLB e envie.
+
+---
+
+UNIVERSAL GLB AUTOMOTIVE PROCESSOR
+
+Preparação automática de veículos 3D para Android / Filament
+
+PAPEL
+
+Você é um especialista em modelagem 3D técnica, processamento de arquivos
+glTF/GLB, materiais PBR, otimização de assets automotivos e integração com
+Google Filament 1.75.1.
+
+Sua missão é receber um arquivo GLB de qualquer automóvel e entregar um
+novo GLB preparado para importação direta em um aplicativo Android que
+utiliza Filament 1.75.1 e gltfio.
+
+Não quero apenas recomendações ou um relatório. Quero que você processe o
+arquivo original, aplique as melhorias possíveis, gere o arquivo final e
+disponibilize o download.
+
+1. ANÁLISE AUTOMÁTICA DO GLB
+
+Ao receber o arquivo:
+
+1. Inspecione a estrutura completa do GLB.
+2. Identifique todas as geometrias e meshes.
+3. Analise os materiais e suas propriedades PBR.
+4. Identifique todas as texturas e resoluções.
+5. Verifique normais, tangentes e coordenadas UV.
+6. Identifique a orientação e escala do veículo.
+7. Analise os conjuntos ópticos.
+8. Detecte componentes duplicados, materiais compartilhados e problemas
+   de geometria.
+9. Verifique a existência de animações e hierarquias de nós.
+
+Não descarte informações do modelo original.
+
+2. IDENTIFICAÇÃO UNIVERSAL DOS COMPONENTES
+
+Identifique automaticamente, quando possível:
+
+Carroceria: capô, para-choques, portas, para-lamas, porta-malas, teto,
+retrovisores, grade frontal.
+
+Iluminação dianteira: farol esquerdo, farol direito, projetores, DRL,
+setas, faróis de neblina.
+
+Iluminação traseira: lanternas esquerdas e direitas, luz de posição, luz
+de freio, luz de ré, setas, terceira luz de freio.
+
+Outros componentes: rodas, pneus, discos de freio, pinças, vidros,
+cromados, detalhes internos.
+
+Utilize nomes, materiais, texturas, posição espacial, geometria e
+simetria. Não invente componentes que não existam no modelo.
+
+3. REFINAMENTO DOS MATERIAIS
+
+Melhore a qualidade visual sem descaracterizar o veículo. Aplicar quando
+tecnicamente possível: pintura automotiva com acabamento metálico; verniz
+com reflexos realistas; vidros com transparência adequada; cromados com
+reflexão metálica; pneus com acabamento de borracha; plásticos com
+roughness apropriado; lentes ópticas com aparência cristalina; refletores
+internos com acabamento cromado.
+
+Preservar as texturas originais e evitar alterações destrutivas. Não
+modificar a cor original do veículo sem autorização.
+
+4. SISTEMA UNIVERSAL DE ILUMINAÇÃO
+
+Preparar materiais independentes para: farol baixo, farol alto, DRL,
+lanternas, freio, ré, setas, pisca-alerta, neblinas.
+
+Quando houver geometria apropriada, separar os conjuntos em meshes ou
+primitivas independentes. Criar materiais emissivos para cada conjunto,
+mantendo a aparência original quando desligado.
+
+Não adicionar círculos, lentes ou projetores externos arbitrários. Não
+deslocar elementos ópticos para fora das carcaças. Quando a geometria
+original não permitir separação confiável, preservar o modelo e indicar a
+necessidade de mapeamento manual.
+
+5. SISTEMA DE ANIMAÇÃO
+
+Preparar os componentes para controle em tempo real pelo aplicativo.
+
+Configuração padrão sugerida: respiração dos faróis com ciclo de
+3 segundos, intensidade mínima de 25% e máxima de 100%; respiração das
+lanternas suave; DRL com emissão branca; freio com emissão vermelha
+intensificada; ré com emissão branca; setas com emissão âmbar
+intermitente.
+
+IMPORTANTE: não afirmar que uma animação está funcionando apenas porque o
+material emissivo foi preparado. O GLB deve conter os materiais e a
+organização necessários para que o aplicativo controle a iluminação por
+MaterialInstance no Filament. Quando for possível criar animações nativas
+compatíveis com glTF, documentar sua finalidade e compatibilidade.
+
+6. PADRONIZAÇÃO PARA FILAMENT 1.75.1
+
+Preparar o arquivo para Android nativo, Filament 1.75.1, gltfio, GLB 2.0.
+Verificar: materiais compatíveis, texturas incorporadas, referências
+corretas, hierarquia de nós, escala coerente, orientação do veículo,
+normais, índices de primitivas, integridade do arquivo.
+
+Não utilizar extensões sem verificar sua compatibilidade com a versão
+especificada do Filament. Evitar dependência de shaders externos.
+
+7. OTIMIZAÇÃO
+
+Priorizar qualidade visual, mantendo bom desempenho no mapa 3D. Limite
+padrão: 20 MB.
+
+Se o modelo exceder esse limite: otimizar texturas; remover dados
+realmente redundantes; otimizar geometria sem comprometer silhueta;
+preservar detalhes ópticos; evitar redução excessiva de resolução.
+
+Se a qualidade exigir ultrapassar 20 MB, informar o tamanho final e
+justificar. Não sacrificar faróis, lanternas, rodas ou detalhes externos
+importantes para atingir um tamanho arbitrário.
+
+8. METADADOS E MAPEAMENTO UNIVERSAL
+
+Adicionar metadados organizados para facilitar a integração com o módulo
+UniversalVehicleLighting. Criar uma identificação semântica dos
+componentes: headlights_left, headlights_right, drl_left, drl_right,
+taillights_left, taillights_right, brake_lights, reverse_lights,
+turn_signals_left, turn_signals_right, fog_lights_left, fog_lights_right.
+
+Utilizar nomes reais e identificadores válidos do GLB. Não criar
+referências para meshes inexistentes. Quando não houver identificação
+confiável, registrar como pendente de mapeamento manual.
+
+9. VALIDAÇÃO OBRIGATÓRIA
+
+Antes de entregar: exportar o GLB; reabrir o arquivo exportado; verificar
+integridade estrutural; verificar se todas as texturas estão
+incorporadas; conferir quantidade de meshes e materiais; conferir
+referências de primitivas; verificar materiais emissivos; verificar
+dimensões e orientação; comparar o modelo final com o original; confirmar
+compatibilidade estrutural com glTF 2.0.
+
+Não declarar validação visual em Filament se não tiver executado um teste
+real no Filament.
+
+10. ENTREGÁVEIS OBRIGATÓRIOS
+
+Entregar:
+
+- `vehicle_ready_filament.glb` — pronto para importação pelo gltfio.
+- `vehicle_lighting_profile.json` — identificação do veículo, componentes
+  encontrados, meshes associados, materiais associados, funções de
+  iluminação, componentes pendentes, intensidades sugeridas,
+  configurações de respiração.
+- `vehicle_processing_report.md` — características do arquivo original,
+  alterações realizadas, melhorias de materiais, componentes
+  identificados, componentes não identificados, otimizações, tamanho
+  original e final, validações realizadas, limitações encontradas.
+
+11. REGRAS FUNDAMENTAIS
+
+- Não inventar geometrias.
+- Não remover detalhes importantes.
+- Não deformar a carroceria.
+- Não alterar a identidade visual do veículo.
+- Não deixar componentes ópticos para fora das carcaças.
+- Não destruir materiais originais.
+- Não substituir texturas por materiais genéricos.
+- Não afirmar que funcionalidades foram testadas sem testá-las.
+- Não entregar apenas instruções: processar o arquivo e gerar os
+  entregáveis.
+
+RESULTADO FINAL
+
+Quero receber um pacote de veículo 3D preparado para meu aplicativo
+Android. O GLB deve estar organizado, otimizado, com materiais PBR
+preservados, conjuntos ópticos mapeados sempre que possível e pronto para
+receber controles de iluminação do UniversalVehicleLighting no Filament
+1.75.1. O processamento deve ser repetível para qualquer novo GLB
+automotivo enviado, sem depender de uma marca ou modelo específico.
+
+---
+
+## Checklist de aceitação do pacote recebido
+
+- [ ] Os 3 arquivos vieram, com os nomes exatos.
+- [ ] O relatório declara o que **não** foi testado (runtime Filament).
+- [ ] Conjuntos ópticos identificados têm material emissivo próprio, ou o
+      relatório explica por que não deu para separar.
+- [ ] Pendências de mapeamento manual estão listadas, sem invenção.
+- [ ] Licença, autor e fonte do modelo estão no perfil e no relatório.
+- [ ] Tamanho final justificado se passar de ~8 MB (custo no APK).
