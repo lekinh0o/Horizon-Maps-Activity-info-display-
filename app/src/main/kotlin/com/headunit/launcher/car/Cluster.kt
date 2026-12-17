@@ -1198,9 +1198,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             poloSize = prefs.clusterArrowPoloSize(),
             poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0).coerceIn(-2000, 2000),
             poloPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0).coerceIn(-2000, 2000),
+            // the colour picked, white included: white used to be swapped for the
+            // model's own yellow here, so picking Branco showed a brown-gold car
             poloColour = android.graphics.Color.parseColor(
-                prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7").let {
-                    if (it.equals("#F4F5F7", true)) "#C9A800" else it }),
+                prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")),
             poloAngle = prefs.clusterArrowPoloAngle(),
             poloCam = prefs.clusterArrowPoloCam(),
             poloBreath = prefs.clusterArrowPoloBreath(),
@@ -1661,7 +1662,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     private var poloSize = 100
     private var poloPx = 0
     private var poloPy = 0
-    private var poloColour = 0xFFC9A800.toInt()
+    private var poloColour = 0xFFF4F5F7.toInt()
     // the breathing Polo's view (angle, camera height, effect size) and which of
     // its lights are lit, resolved by the caller from the menus' automatic/on/off
     private var poloAngle = 40
@@ -1691,7 +1692,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 addrW: Int = 100, addrH: Int = 100,
                 lanes: List<Pair<List<Pair<String, Boolean>>, Boolean>> = emptyList(),
                 poloSize: Int = 100, poloPx: Int = 0, poloPy: Int = 0,
-                poloColour: Int = 0xFFC9A800.toInt(),
+                poloColour: Int = 0xFFF4F5F7.toInt(),
                 poloAngle: Int = 40, poloCam: Int = 1, poloBreath: Int = 100,
                 poloHeadlight: Boolean = true, poloDrl: Boolean = true,
                 poloTaillight: Boolean = true) {
@@ -1749,6 +1750,24 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         return loaded
     }
     private val poloSweepPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    /** The paint sheet's grey shading worn in the colour picked. A plain multiply
+     *  (LightingColorFilter(colour, 0)) darkens every colour by the shading's own
+     *  level - its lit panels sit near 180 of 255, so white came out light grey and
+     *  silver a mid grey. Lifting as well as multiplying (out = colour x 1.05 x
+     *  shading + colour x 0.18) puts the lit panels on the colour picked, the
+     *  highlights a little over it and the shadows under it, hue untouched: white
+     *  reads white, silver silver, black stays black. */
+    private fun poloTint(c: Int): android.graphics.LightingColorFilter {
+        fun mul(v: Int) = minOf(255, Math.round(v * 1.05f))
+        fun add(v: Int) = Math.round(v * 0.18f)
+        val r = android.graphics.Color.red(c)
+        val g = android.graphics.Color.green(c)
+        val b = android.graphics.Color.blue(c)
+        return android.graphics.LightingColorFilter(
+            android.graphics.Color.rgb(mul(r), mul(g), mul(b)),
+            android.graphics.Color.rgb(add(r), add(g), add(b)))
+    }
 
     /** [c] at alpha [a], its colour unchanged. */
     private fun alpha(c: Int, a: Int): Int = (a.coerceIn(0, 255) shl 24) or (c and 0x00FFFFFF)
@@ -1835,7 +1854,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 paint.maskFilter = null
                 paint.isFilterBitmap = true
                 paint.isDither = true
-                paint.colorFilter = android.graphics.LightingColorFilter(poloColour, 0)
+                paint.colorFilter = poloTint(poloColour)
                 canvas.drawBitmap(paintSheet, src, dst, paint)
                 // the shine sweeping the paint once a breath: the paint sheet again,
                 // white and faint, in a feathered band crossing the car

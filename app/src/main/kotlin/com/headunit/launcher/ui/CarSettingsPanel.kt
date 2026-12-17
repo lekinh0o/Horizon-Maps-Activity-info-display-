@@ -530,14 +530,14 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             // place as the other elements'. The colour is the car colour
                             // itself, picked right here where the Polo is (it used to live
                             // only in the classic Car tab, so in Arrow HUD there was
-                            // nowhere to choose it); white keeps the model's own yellow
+                            // nowhere to choose it)
                             if (cluster && arrowHud) item {
                                 SetChoice("st-cluarrowpolocolour", L.t("Polo colour"),
                                     listOf("#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
                                         "#2F6BDF" to L.t("Blue"), "#5FB3E8" to L.t("Sky blue"), "#1FA39A" to L.t("Teal"), "#2E8B57" to L.t("Green"), "#6E8B3D" to L.t("Olive"), "#F2C230" to L.t("Yellow"),
                                         "#F07C28" to L.t("Orange"), "#D7263D" to L.t("Red"), "#8E1B2E" to L.t("Burgundy"), "#7B4FC9" to L.t("Purple"), "#E86FA8" to L.t("Pink"), "#C9A27A" to L.t("Champagne"), "#6B4A35" to L.t("Brown")),
                                     prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7"),
-                                    L.t("Polo model by Ddiaz Design (CC BY-NC-SA). White keeps its own yellow; pick a colour to paint it"))
+                                    L.t("Polo model by Ddiaz Design (CC BY-NC-SA)"))
                                 { prefs.put(PreferenceKeys.CAR_COLOUR, it) }
                             }
                             if (cluster && arrowHud) item {
@@ -670,7 +670,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     listOf("saloon" to L.t("Saloon"), "hatch" to L.t("Hatchback"), "estate" to L.t("Estate"), "suv" to L.t("SUV"), "pickup" to L.t("Pickup"), "van" to L.t("Van"), "sports" to L.t("Sports"), "polo" to "Polo"),
                                     prefs.s(PreferenceKeys.CAR_MODEL, "saloon"),
                                     if (prefs.s(PreferenceKeys.CAR_MODEL, "saloon") == "polo")
-                                        L.t("Polo model by Ddiaz Design (CC BY-NC-SA). White keeps its own yellow; pick a colour to paint it") else "")
+                                        L.t("Polo model by Ddiaz Design (CC BY-NC-SA)") else "")
                                 { prefs.put(PreferenceKeys.CAR_MODEL, it) }
                             }
                             if (cluster && classicInUse && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) item {

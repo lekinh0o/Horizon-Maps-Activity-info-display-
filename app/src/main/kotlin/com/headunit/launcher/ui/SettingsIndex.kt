@@ -352,7 +352,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Arrow HUD address position", "Move the arrival address card with the arrows on the driver's display", "Arrow", 19),
     SettingRef("Arrow HUD address width", "Scales it sideways; it still wraps its content", "Arrow", 19),
     SettingRef("Arrow HUD address height", "Scales it up and down; it still wraps its content", "Arrow", 19),
-    SettingRef("Polo colour", "White keeps its own yellow; pick a colour to paint it", "Arrow", 19),
+    SettingRef("Polo colour", "The colour the breathing Polo wears", "Arrow", 19),
     SettingRef("Polo size", "The Polo breathing on the driver's display while no route guides", "Arrow", 19),
     SettingRef("Polo breathing size", "How much the Polo rises, falls and shines while it waits; 0 is still", "Arrow", 19),
     SettingRef("Polo view angle", "40° is the front three-quarter, 0° the side, 220° the rear three-quarter", "Arrow", 19),

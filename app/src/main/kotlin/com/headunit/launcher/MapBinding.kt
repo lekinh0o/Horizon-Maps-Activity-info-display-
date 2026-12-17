@@ -5740,10 +5740,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 .modelCastShadows(false).modelReceiveShadows(false).modelEmissiveStrength(if (car) (if (modelGlow) 0.85 else 0.6) else 1.0)
                 .visibility(vis(p != null && !own)))
             // the arrow / car in your colour. In the default white it keeps the model's own shading (a white top over a grey-blue
-            // edge, matched to the picture locator); a chosen colour tints it all. Mostly self-lit, so night doesn't grey it out
+            // edge, matched to the picture locator) - except the Polo, whose own paint is yellow, so white there is
+            // painted on like any other colour; a chosen colour tints it all. Mostly self-lit, so night doesn't grey it out
             addL(st, ModelLayer("dl-me-model-a", "dl-me-ma").modelType(ModelType.LOCATION_INDICATOR).modelScaleMode(ModelScaleMode.VIEWPORT).modelScale(scale)
                 // (your own model keeps its own colours)
-                .modelColor(modelColour).modelColorMixIntensity(if (own || modelColour.equals(if (car) "#F4F5F7" else "#F2F2F6", true)) 0.0 else 1.0)
+                .modelColor(modelColour).modelColorMixIntensity(if (own || (!(car && carModel == "polo") && modelColour.equals(if (car) "#F4F5F7" else "#F2F2F6", true))) 0.0 else 1.0)
                 .modelCastShadows(false).modelReceiveShadows(false).modelEmissiveStrength(if (modelGlow) 1.0 else if (car) 0.75 else 0.9)
                 .visibility(vis(p != null)))
             modelOn = st.styleLayerExists("dl-me-model-a")
@@ -5826,8 +5827,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     /** Which car the "Car" locator is: saloon, hatch, estate, suv, pickup, van, sports or
      *  polo (Settings > Your arrow). The Polo is a real model (Ddiaz Design, CC BY-NC-SA,
      *  see assets/models/POLO-LICENSE.txt): its paint is the tinted body file and everything
-     *  else the untinted parts, as the built-in cars are split, so Car colour paints it and
-     *  the default white keeps its own yellow. */
+     *  else the untinted parts, as the built-in cars are split, so Car colour paints it,
+     *  white included. */
     @Volatile var carModel = "saloon"
         private set
     fun setCarModel(m: String) {
@@ -5852,9 +5853,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     fun carPreview(model: String, col: String): Bitmap = renderSprite(carParts(col, model), 300.0 / 5.4, 0.0, 0.0, true)
 
     private fun carParts(col: String, model: String = carModel): List<Prism> {
-        // the Polo's picture wears its own yellow at the default white, as the real model
-        // does (white there means "the model's own colour", not a white car)
-        val col = if (model == "polo" && col.equals("#F4F5F7", true)) "#C9A800" else col
         val body = shade(col, 1f); val lower = shade(col, 0.9f); val roof = shade(col, 1.05f)
         val glass = 0xFF2C4F8C.toInt(); val dark = 0xFF1B1E26.toInt(); val red = 0xFFE3262F.toInt()
         val l = ArrayList<Prism>()

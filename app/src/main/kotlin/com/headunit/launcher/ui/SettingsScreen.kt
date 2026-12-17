@@ -679,7 +679,7 @@ private fun ArrowSection(prefs: Prefs, engine: NavEngine) {
                     }
                 }
             }
-            if (cur == "polo") SItem("Polo", L.t("Polo model by Ddiaz Design (CC BY-NC-SA). White keeps its own yellow; pick a colour to paint it"))
+            if (cur == "polo") SItem("Polo", L.t("Polo model by Ddiaz Design (CC BY-NC-SA)"))
         }
         if (shapeCar) SColours(L.t("Car colour"), listOf(
             "#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
@@ -2116,8 +2116,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // the breathing Polo while no route guides: colour, size, place, view and
             // lights as the other elements'. The colour is the car colour itself, picked
             // right here where the Polo is (it used to live only under Your arrow / the
-            // classic Car tab, so in Arrow HUD there was nowhere to choose it); white
-            // keeps the model's own yellow, as everywhere the Polo is painted
+            // classic Car tab, so in Arrow HUD there was nowhere to choose it)
             SColours(L.t("Polo colour"), listOf(
             "#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
             "#2F6BDF" to L.t("Blue"), "#5FB3E8" to L.t("Sky blue"), "#1FA39A" to L.t("Teal"), "#2E8B57" to L.t("Green"), "#6E8B3D" to L.t("Olive"), "#F2C230" to L.t("Yellow"),
@@ -2227,7 +2226,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 SChoice(L.t("Car type"), listOf("saloon" to L.t("Saloon"), "hatch" to L.t("Hatchback"), "estate" to L.t("Estate"), "suv" to L.t("SUV"), "pickup" to L.t("Pickup"), "van" to L.t("Van"), "sports" to L.t("Sports"), "polo" to "Polo"),
                     prefs.s(PreferenceKeys.CAR_MODEL, "saloon"),
                     if (prefs.s(PreferenceKeys.CAR_MODEL, "saloon") == "polo")
-                        L.t("Polo model by Ddiaz Design (CC BY-NC-SA). White keeps its own yellow; pick a colour to paint it") else null,
+                        L.t("Polo model by Ddiaz Design (CC BY-NC-SA)") else null,
                     wrap = true) { prefs.put(PreferenceKeys.CAR_MODEL, it) }
                 SChoice(L.t("Car colour"), listOf(
             "#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
@@ -3163,9 +3162,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         poloSize = prefs.clusterArrowPoloSize(),
                         poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0),
                         poloPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
+                        // the colour picked, white included (it used to be swapped
+                        // for the model's own yellow, here and on the display)
                         poloColour = android.graphics.Color.parseColor(
-                            prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7").let {
-                                if (it.equals("#F4F5F7", true)) "#C9A800" else it }),
+                            prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")),
                         poloAngle = prefs.clusterArrowPoloAngle(),
                         poloCam = prefs.clusterArrowPoloCam(),
                         poloBreath = prefs.clusterArrowPoloBreath(),
