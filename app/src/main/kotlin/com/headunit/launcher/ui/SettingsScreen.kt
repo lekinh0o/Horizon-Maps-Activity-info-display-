@@ -2939,17 +2939,40 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
  * timeline and mini map laid over it at their places, sizes and transparency - so the arrows and sliders
  * below can be seen working without connecting the car. The card, timeline and mini map show an example
  * turn and route (the real route when one is running), labelled as a preview like the other pages'.
- * Day / Night / Now show it in that light for a moment, as on the map pages. It lives only while this
- * page is open and never touches the real driver's display, which keeps following the same settings.
+ * It follows the drive live, on the cluster's own 66 ms tick: the glided position and heading the
+ * engine already works out for the real display, its zoom and tilt easing, the real turn, lanes,
+ * alert and limit sign - Arrow HUD included, whose waiting face is the breathing Polo and whose
+ * guiding face is the real next turn, not a fixed example. The example turn and route only stand
+ * in while nothing is guiding, so the sizes and places can still be adjusted parked. Day / Night /
+ * Now show it in that light for a moment, as on the map pages. It lives only while this page is
+ * open (the tick is this page's alone) and never touches the real driver's display, which keeps
+ * following the same settings.
  */
 @Composable
 private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int) {
     val c = LocalVw.current
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf("now") }
-    // Arrow HUD's waiting face in the preview: off, the example turn; on, the Polo
-    // breathing as it does with no route, so its size and place can be seen working
+    // the cluster's own follow tick, while this page is open and no longer: each beat
+    // recomposes this preview alone, so the map glides with the drive, the breathing
+    // Polo breathes and the turn, distance and alert stay the real ones - it used to
+    // sit frozen between settings changes while the other pages' previews flowed
+    var tick by remember { mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(66L); tick++ }
+    }
+    val tickNow = tick
+    // guiding the real route, as the cluster reads it (its waiting face is eta == null)
+    val eta = engine.eta
+    val turn = engine.turn
+    val guiding = eta != null
+    // Arrow HUD's face in the preview follows the real state by default - guiding,
+    // the real next turn; no route, the breathing Polo - and the Polo chip swaps to
+    // the other face for adjusting (the Polo while guiding, the example turn parked).
+    // A route starting or ending hands the face back to the real one
     var poloPreview by remember { mutableStateOf(false) }
+    val poloFace = remember { arrayOf<Boolean?>(null) }
+    if (poloFace[0] != guiding) { poloFace[0] = guiding; poloPreview = !guiding }
     // its own map, made once for this page and let go on leaving, set up as the cluster's is
     val map = remember {
         val dens = ctx.resources.displayMetrics.density
@@ -2965,18 +2988,24 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         try { map.mapView.onStart() } catch (e: Throwable) { }
         onDispose { try { map.destroy() } catch (e: Throwable) { } }
     }
-    // where the example sits: where you are, else where the map last was, else a city centre to look at
+    // where you are, glided by the engine as the real display has it (clusterState:
+    // dead-reckoned between fixes, so the preview flows instead of jumping once a
+    // second); else the last fix, where the map last was, or a city centre to look at
     val fix = engine.fix
-    val pos = fix?.pos ?: engine.map.center() ?: run {
+    val st = engine.clusterState()
+    val pos = st?.first ?: fix?.pos ?: engine.map.center() ?: run {
         val q = prefs.s(PreferenceKeys.STARTPOS, "").split(",")
         val la = q.getOrNull(0)?.toDoubleOrNull(); val lo = q.getOrNull(1)?.toDoubleOrNull()
         if (la != null && lo != null) LL(la, lo) else LL(-19.9167, -43.9345)
     }
-    val bearing = fix?.heading?.takeIf { it >= 0.0 } ?: 0.0
-    // the example route: the real one while navigating, else a short made-up stretch ahead of the car
-    // (only drawn here, in the preview: nothing is routed or announced from it)
-    val realRoute = engine.route?.pts?.takeIf { it.size > 1 }
-    val routePts = realRoute ?: run {
+    val bearing = st?.second ?: fix?.heading?.takeIf { it >= 0.0 } ?: 0.0
+    // the route drawn: the real one while guiding, else a short made-up stretch ahead
+    // of the car (only drawn here, in the preview: nothing is routed or announced
+    // from it). The example is made once per place, not once per tick, so the map
+    // is not handed a new route fifteen times a second while parked
+    val realRouteObj = if (guiding) engine.route?.takeIf { it.pts.size > 1 } else null
+    val exampleKey = "${Math.round(pos.lat * 1000)}|${Math.round(pos.lon * 1000)}|${Math.round(bearing / 15.0)}"
+    val exampleRoute = remember(exampleKey) {
         val rad = Math.toRadians(bearing)
         val dLat = Math.cos(rad) / 111320.0; val dLon = Math.sin(rad) / (111320.0 * Math.cos(Math.toRadians(pos.lat)))
         (0..8).map { i ->
@@ -2984,13 +3013,23 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             LL(pos.lat + ahead * dLat - side * dLon, pos.lon + ahead * dLon + side * dLat)
         }
     }
+    val routePts = realRouteObj?.pts ?: exampleRoute
+    val imp = engine.imperial
+    // the destination's address for the last stretch, as the cluster shows it
+    val arrivalAddr = if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true) &&
+        (eta == null || eta.dist <= 500.0)) {
+        val place = engine.arrival?.place ?: engine.dest
+        val name = place?.name?.trim().orEmpty()
+        val sub = place?.sub?.trim().orEmpty()
+        if (name.isBlank()) "" else if (sub.isBlank() || name.contains(sub, ignoreCase = true)) name
+        else "$name · $sub"
+    } else ""
     // this display's style, read from the settings as the cluster reads it, applied on change only
     // the active profile, as the cluster reads it: Immersive HUD's own lite near-black map,
     // or classic's choices - switching the style above swaps the whole profile here too
-    // Arrow HUD's preview is its example turn whenever it is picked, guiding or not:
-    // its arrow and distance are sized and placed from these very settings, and the
-    // miniature has to move as they are picked, parked with no route included; the
-    // Polo chip swaps in its waiting face, the breathing Polo of no route
+    // Arrow HUD's preview is the real state whenever it is picked: guiding, the real
+    // next turn with its lanes and distance; no route, the breathing Polo. The Polo
+    // chip swaps to the other face for adjusting (see poloPreview above)
     val previewNight = when (mode) {
         "day" -> false; "night" -> true
         else -> engine.map.lightNow == "night" || engine.map.lightNow == "dusk"
@@ -3059,10 +3098,53 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 else -> map.setStyleUrl(if (night) "mapbox://styles/mapbox/navigation-night-v1"
                     else "mapbox://styles/mapbox/navigation-day-v1")
             }
-            map.setRoute(routePts, emptyList())
-            map.setDest(routePts.lastOrNull())
         } catch (e: Throwable) { }
     }
+    // the route, destination flag, turn arrow and lane guidance, mirrored from the
+    // engine as the cluster mirrors them, each applied only when it really changed
+    // (identity, as there) - so a route starting, ending or rerouting shows here on
+    // the next tick, and nothing is resent to the map while it stands. Arrow HUD
+    // draws no map, so none of this runs while it is up; switching back catches up
+    val routeApplied = remember { arrayOf<Any?>(null) }
+    val destApplied = remember { arrayOf<Any?>(null) }
+    val turnArrowApplied = remember { arrayOf<Any?>(null) }
+    val laneMarksApplied = remember { arrayOf<Any?>(null) }
+    val laneSignApplied = remember { arrayOf<Any?>(null) }
+    val routeShiftApplied = remember { arrayOf<Any?>(null) }
+    if (!arrowHud) try {
+        if (routePts !== routeApplied[0]) {
+            routeApplied[0] = routePts
+            map.setRoute(routePts, emptyList())
+        }
+        val destPt = if (guiding) engine.dest?.pos else routePts.lastOrNull()
+        if (destPt != destApplied[0]) {
+            destApplied[0] = destPt
+            map.setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
+            map.setDest(destPt)
+        }
+        val turnArrow = if (guiding) engine.clusterTurnArrow else emptyList()
+        if (turnArrow !== turnArrowApplied[0]) {
+            turnArrowApplied[0] = turnArrow
+            map.setTurnArrow(turnArrow)
+        }
+        val laneMarks = if (guiding) engine.clusterLaneMarks else emptyList()
+        if (laneMarks !== laneMarksApplied[0]) {
+            laneMarksApplied[0] = laneMarks
+            map.setLaneBands(if (guiding) engine.clusterLaneBands else emptyList(),
+                if (guiding) engine.clusterLaneDivs else emptyList())
+            map.setLanes(laneMarks)
+        }
+        val laneSign = if (guiding) engine.clusterLaneSign else null
+        if (laneSign !== laneSignApplied[0]) {
+            laneSignApplied[0] = laneSign
+            map.setLaneSign(laneSign?.first, laneSign?.second ?: emptyList())
+        }
+        val routeShift = if (guiding) engine.clusterRouteShift else emptyList()
+        if (routeShift !== routeShiftApplied[0]) {
+            routeShiftApplied[0] = routeShift
+            map.setRouteShift(routeShift)
+        }
+    } catch (e: Throwable) { }
     // the locator (car model and its colour, or the arrow and its colour) applied on
     // its own key, read here in composition: inside the style block above it only
     // moved when the style itself changed, so picking a car colour below left the
@@ -3082,33 +3164,47 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             } else map.setLocator("arrow", if (hud) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
         } catch (e: Throwable) { }
     }
-    // camera at this display's zoom and tilt, the car where its X/Y place puts it (the same framing
-    // sums as the cluster: 15.1 with a route, the tilt's progressive pad, Y=-2 today's place)
+    // camera at this display's zoom and tilt, the car where its X/Y place puts it, moved
+    // every tick on the glided position as the cluster moves it (the same sums: 15.1 with
+    // a route, 14.7 without, easing out at speed and in at a turn, the tilt's progressive
+    // pad, Y=-2 today's place; zoom and tilt eased at the cluster's own rates, so a
+    // slider below glides the miniature the way it glides the display). Arrow HUD draws
+    // no map, so the camera rests while it is up and catches up on switching back
     val userZoom = (if (hud) prefs.clusterHudZoomFine()
         else prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)) / 100.0
-    val zoom = (15.1 + userZoom).coerceAtMost(18.7)
-    val pitch = (if (hud) prefs.clusterHudPitch()
+    val kmh = (fix?.speed ?: 0.0) * 3.6
+    val speedOut = ((kmh - 50.0) / 70.0).coerceIn(0.0, 1.0) * 0.8
+    val turnIn = turn?.takeIf { guiding }?.let { ((300.0 - it.dist) / 300.0).coerceIn(0.0, 1.0) * 0.7 } ?: 0.0
+    val zoomTarget = ((if (guiding) 15.1 else 14.7) - speedOut + userZoom + turnIn).coerceAtMost(18.7)
+    val pitchTarget = (if (hud) prefs.clusterHudPitch()
         else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)).toDouble()
-    val basePad = 0.35 + ((pitch - 40.0) / 35.0).coerceIn(0.0, 1.0) * 0.2
-    val pad = (basePad + (prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10) + 2) * 0.04).coerceIn(0.05, 0.75)
-    val sidePad = (prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20) * 0.02).coerceIn(-0.4, 0.4)
-    val camKey = "$pos|$bearing|$zoom|$pitch|$pad|$sidePad"
-    val camApplied = remember { arrayOf("") }
-    if (camApplied[0] != camKey) {
-        camApplied[0] = camKey
-        try {
-            map.setMe(pos, bearing, 0)
-            map.cameraSet(pos, bearing, pitch, zoom, pad, sidePad)
-            val band = when {
-                zoom <= 14.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70)
-                zoom <= 15.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85)
-                zoom <= 16.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100)
-                else -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115)
-            }.coerceIn(30, 200)
-            map.setArrowScale(if (hud) 0.85f
-                else 1.2f * prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f * band / 100f)
-        } catch (e: Throwable) { }
-    }
+    val camEase = remember { doubleArrayOf(-1.0, -1.0) }
+    val arrowScaleApplied = remember { floatArrayOf(-1f) }
+    if (!arrowHud) try {
+        camEase[0] = if (camEase[0] < 0) zoomTarget else camEase[0] + (zoomTarget - camEase[0]) * 0.05
+        camEase[1] = if (camEase[1] < 0) pitchTarget else camEase[1] + (pitchTarget - camEase[1]) * 0.08
+        if (kotlin.math.abs(pitchTarget - camEase[1]) < 0.05) camEase[1] = pitchTarget
+        val zoom = camEase[0]
+        val pitch = camEase[1]
+        val basePad = 0.35 + ((pitch - 40.0) / 35.0).coerceIn(0.0, 1.0) * 0.2
+        val pad = (basePad + (prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10) + 2) * 0.04).coerceIn(0.05, 0.75)
+        val sidePad = (prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20) * 0.02).coerceIn(-0.4, 0.4)
+        map.setMe(pos, bearing, 0)
+        map.cameraSet(pos, bearing, pitch, zoom, pad, sidePad)
+        val band = when {
+            zoom <= 13.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55)
+            zoom <= 14.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70)
+            zoom <= 15.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85)
+            zoom <= 16.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100)
+            else -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115)
+        }.coerceIn(30, 200)
+        val arrowScale = if (hud) 0.85f
+            else 1.2f * prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f * band / 100f
+        if (kotlin.math.abs(arrowScale - arrowScaleApplied[0]) > 0.005f) {
+            arrowScaleApplied[0] = arrowScale
+            map.setArrowScale(arrowScale)
+        }
+    } catch (e: Throwable) { }
     // overlays in the cluster window's own units (about 1010x376 visible), shrunk by one factor to
     // fit this preview, so card, timeline and mini map keep the size they have on the real display,
     // in miniature: the smaller of the width and height factors, so nothing is stretched. (Sizes
@@ -3132,7 +3228,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         .background(Color(0xFF10151D))
         .onSizeChanged { boxW = it.width; boxH = it.height }) {
         if (prefs.b(PreferenceKeys.CLUSTER_MAP, true) && arrowHud) {
-            // Arrow HUD: the real view, black with the example turn, in miniature; Day/Night
+            // Arrow HUD: the real view in miniature, wearing the real state - guiding,
+            // the real next turn; no route, the breathing Polo; the example turn only
+            // while the Polo chip has swapped the faces for adjusting parked. Day/Night
             // above still holds the glow back by day, as on the display
             // read here, in the composition, so picking a size or tapping a 20 px arrow
             // below recomposes and the miniature moves straight away
@@ -3170,35 +3268,95 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 PreferenceKeys.CLUSTER_ARROW_POLO_DRL, night, drl = true)
             val poloTaillight = prefs.clusterArrowPoloLightOn(
                 PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, night, drl = false)
+            // the real next turn, read as the cluster reads it (updateArrowHud): the
+            // manoeuvre, its distance and road, every lane while lane data is active,
+            // the trip figures and the arrival address in the last stretch
+            val realLanes = if (guiding && !poloPreview) turn?.lanes?.takeIf { it.lanes.size >= 2 }?.let { sec ->
+                val anyFollow = sec.lanes.any { it.follow != null }
+                fun hit(dir: String): Boolean {
+                    val m = turn.maneuver.uppercase()
+                    return when {
+                        m.contains("U_TURN") -> dir.endsWith("U_TURN")
+                        m.contains("LEFT") -> dir.contains("LEFT")
+                        m.contains("RIGHT") -> dir.contains("RIGHT")
+                        else -> dir == "STRAIGHT"
+                    }
+                }
+                sec.lanes.map { lane ->
+                    val active = if (anyFollow) lane.follow != null else lane.dirs.any { hit(it) }
+                    lane.dirs.map { dir -> dir to (active && (if (anyFollow) dir == lane.follow else hit(dir))) } to active
+                }
+            } else null
+            val rb = turn?.maneuver?.uppercase()?.startsWith("ROUNDABOUT") == true
             androidx.compose.ui.viewinterop.AndroidView(
                 factory = { vctx -> ClusterArrowHudView(vctx) },
                 update = { v ->
                     v.setData(
-                        maneuver = "TURN_RIGHT",
-                        distText = if (poloPreview) "" else "300 m",
-                        roadText = L.t("Example turn"),
-                        totalText = "12 min · 8,4 km · 16:32",
+                        maneuver = when {
+                            poloPreview -> "STRAIGHT"
+                            guiding && turn != null -> turn.maneuver
+                            guiding -> "ARRIVE"
+                            else -> "TURN_RIGHT"
+                        },
+                        distText = when {
+                            poloPreview -> ""
+                            guiding && turn != null -> Geo.fmtDist(turn.dist, imp)
+                            guiding && eta != null -> Geo.fmtDist(eta.dist, imp)
+                            else -> "300 m"
+                        },
+                        roadText = when {
+                            poloPreview -> ""
+                            guiding && turn != null -> listOf(
+                                if (rb && turn.exit > 0) L.t("Take exit {0}", turn.exit) else "",
+                                turn.street.ifBlank { turn.sign },
+                                turn.laneAdvice.orEmpty(),
+                            ).filter { it.isNotBlank() }.joinToString(" · ")
+                            guiding -> ""
+                            else -> L.t("Example turn")
+                        },
+                        totalText = when {
+                            poloPreview -> ""
+                            guiding && eta != null -> try {
+                                listOf(Geo.fmtDur(eta.secs), Geo.fmtDist(eta.dist, imp), eta.arrive)
+                                    .joinToString(" · ")
+                            } catch (e: Throwable) { "" }
+                            else -> "12 min · 8,4 km · 16:32"
+                        },
                         totalPos = prefs.clusterArrowTotalPos(),
                         accent = android.graphics.Color.parseColor(prefs.clusterHudColour()),
                         night = night,
                         waiting = poloPreview,
                         textScale = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
                             -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f },
-                        exit = 0, clockwise = false, exitAngle = Float.NaN, sides = null, area = null,
+                        exit = if (guiding && !poloPreview && rb) turn?.exit ?: 0 else 0,
+                        clockwise = engine.roundaboutClockwise,
+                        exitAngle = if (guiding && !poloPreview && rb && turn != null)
+                            roundaboutTurn(turn.rbIn, turn.rbOut) else Float.NaN,
+                        sides = if (guiding && !poloPreview && rb && turn != null)
+                            roundaboutArms(turn.rbIn, turn.rbOut, turn.rbExits)
+                            else if (guiding && !poloPreview) turn?.sides else null,
+                        area = null,
                         arrowSize = arrowHudSize, arrowPx = arrowHudPx, arrowPy = arrowHudPy,
                         arrowTilt = arrowHudTilt,
                         distSize = arrowDistSize, distPx = arrowDistPx, distPy = arrowDistPy,
                         arrowW = arrowHudW, distW = arrowDistW,
                         totalW = arrowTotalW, totalH = arrowTotalH,
                         totalPx = arrowTotalPx, totalPy = arrowTotalPy,
-                        addrText = if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true))
-                            "🏁 " + L.t("Example address") else "",
+                        addrText = when {
+                            poloPreview -> ""
+                            guiding -> if (arrivalAddr.isBlank()) "" else "🏁 $arrivalAddr"
+                            prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true) ->
+                                "🏁 " + L.t("Example address")
+                            else -> ""
+                        },
                         addrPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PX, 0),
                         addrPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PY, 0),
                         addrW = prefs.clusterArrowAddrWH().first,
                         addrH = prefs.clusterArrowAddrWH().second,
-                        // an example four-lane junction, in the big arrow's place as
-                        // on the display, so its size, place and tilt show while adjusting
+                        // guiding, the real lanes in the big arrow's place as on the
+                        // display (none while no lane data is active); parked with the
+                        // faces swapped, an example four-lane junction, so the lanes'
+                        // size, place and tilt show while adjusting
                         poloSize = poloSize,
                         poloPx = poloPx,
                         poloPy = poloPy,
@@ -3209,7 +3367,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         poloHeadlight = poloHeadlight,
                         poloDrl = poloDrl,
                         poloTaillight = poloTaillight,
-                        lanes = listOf(
+                        lanes = realLanes ?: if (guiding || poloPreview) emptyList() else listOf(
                             listOf("STRAIGHT" to false) to false,
                             listOf("STRAIGHT" to false) to false,
                             listOf("STRAIGHT" to false, "RIGHT" to true) to true,
@@ -3226,7 +3384,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             // (touches stop here: the preview only shows, as on the map pages)
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
-            // the example turn card, at its place, size and transparency (the arrows below move it here)
+            // the turn card at its place, size and transparency (the arrows below move
+            // it here): guiding, the real next turn and trip figures, as the cluster's
+            // card has them; parked, the example turn, so it can still be adjusted
             val (cax, cay) = anchorXY(prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"))
             val cardWH = if (hud) prefs.clusterHudCardWH() else prefs.clusterCardWH()
             val cardScale = cardWH.second / 100f
@@ -3272,28 +3432,51 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                     .border(1.dp, Color.White.copy(alpha = 0.22f),
                         RoundedCornerShape(((if (hudFill != null) 18 else 14) * k).dp)),
             ) {
-                Row(Modifier.background((hudFill ?: Color(0xFF0E5F54))
+                if (!guiding || turn != null) Row(Modifier.background((hudFill ?: Color(0xFF0E5F54))
                         .copy(alpha = (cardAlpha + 0.05f).coerceAtMost(1f)))
                     .padding(horizontal = (12 * k).dp, vertical = (7 * k).dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.TurnRight, null, tint = Color.White,
+                    if (guiding && turn != null) ManeuverArrow(turn.maneuver,
+                        Geo.maneuverAngle(turn.maneuver), Modifier.size((26 * k).dp),
+                        roundaboutExit = turn.exit,
+                        roundaboutClockwise = engine.roundaboutClockwise,
+                        exitAngle = roundaboutTurn(turn.rbIn, turn.rbOut),
+                        sides = if (turn.maneuver.startsWith("ROUNDABOUT", true))
+                            roundaboutArms(turn.rbIn, turn.rbOut, turn.rbExits) else turn.sides)
+                    else Icon(Icons.Rounded.TurnRight, null, tint = Color.White,
                         modifier = Modifier.size((26 * k).dp))
                     Column(Modifier.padding(start = (8 * k).dp)) {
-                        Text("300 m", color = Color.White, fontWeight = FontWeight.Bold,
+                        Text(if (guiding && turn != null) Geo.fmtDist(turn.dist, imp) else "300 m",
+                            color = Color.White, fontWeight = FontWeight.Bold,
                             fontSize = (17 * k * textK).sp, maxLines = 1)
-                        Text(L.t("Example turn"), color = Color.White.copy(alpha = 0.9f),
+                        val cardRoad = if (guiding && turn != null) listOf(
+                            if (turn.maneuver.uppercase().startsWith("ROUNDABOUT") && turn.exit > 0)
+                                L.t("Take exit {0}", turn.exit) else "",
+                            turn.street.take(32),
+                        ).filter { it.isNotBlank() }.joinToString(" · ")
+                        else L.t("Example turn")
+                        if (cardRoad.isNotBlank()) Text(cardRoad,
+                            color = Color.White.copy(alpha = 0.9f),
                             fontSize = (13 * k * textK).sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Text(if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true))
+                Text(if (guiding && eta != null) {
+                    val base = try {
+                        listOf(Geo.fmtDur(eta.secs), Geo.fmtDist(eta.dist, imp), eta.arrive)
+                            .joinToString(" · ")
+                    } catch (e: Throwable) { "" }
+                    if (arrivalAddr.isBlank()) base else "$base\n🏁 $arrivalAddr"
+                } else if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true))
                     "12 min · 8,4 km · 16:32\n🏁 " + L.t("Example address")
                     else "12 min · 8,4 km · 16:32", color = Color.White, fontWeight = FontWeight.Bold,
                     fontSize = (13 * k * textK).sp, maxLines = 3,
                     modifier = Modifier.padding(horizontal = (12 * k).dp,
                         vertical = (4 * k).dp))
             }
-            // the route timeline and mini map: the real views, with the example route in them
+            // the route timeline and mini map: the real views, with the real route in
+            // them while guiding (traffic, events and progress as the cluster's have
+            // them), the example route while parked
             if (prefs.clusterShowsTimeline()) {
                 val (tax, tay) = anchorXY(prefs.s(PreferenceKeys.CLUSTER_TIMELINE_ANCHOR, "cb"))
                 // the real view at its real size, shrunk whole by k: its insides are drawn in dp,
@@ -3318,12 +3501,38 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                     }
                     .size((320 * k * (if (hud) prefs.clusterHudTimelineWH() else prefs.clusterTimelineWH()).first / 100f).dp,
                         (44 * k * (if (hud) prefs.clusterHudTimelineWH() else prefs.clusterTimelineWH()).second / 100f).dp)) {
+                // traffic per stretch, binned once per route as the cluster bins it
+                val tlLevels = remember(realRouteObj) {
+                    val r = realRouteObj
+                    if (r == null) null else {
+                        val len = maxOf(1.0, r.len)
+                        val bins = 120
+                        val levels = IntArray(bins)
+                        for (i in r.sev.indices) {
+                            if (i + 1 >= r.cum.size) break
+                            val b0 = ((r.cum[i] / len) * bins).toInt().coerceIn(0, bins - 1)
+                            val b1 = ((r.cum[i + 1] / len) * bins).toInt().coerceIn(b0, bins - 1)
+                            for (b in b0..b1) if (r.sev[i] > levels[b]) levels[b] = r.sev[i]
+                        }
+                        levels
+                    }
+                }
                 androidx.compose.ui.viewinterop.AndroidView(
                     factory = { vctx -> ClusterTimelineView(vctx) },
                     update = { v ->
-                        v.levels = intArrayOf(0, 0, 1, 0, 2, 0, 0, 1, 0, 0)
-                        v.events = listOf(0.45f to "camera", 0.72f to "hazard")
-                        v.frac = 0.32f; v.night = night
+                        val r = realRouteObj
+                        if (r != null && tlLevels != null) {
+                            val len = maxOf(1.0, r.len)
+                            v.levels = tlLevels
+                            v.events = engine.barEvents.map {
+                                ((it.off / len).coerceIn(0.0, 1.0).toFloat()) to it.kind }
+                            v.frac = (engine.barProgress / len).coerceIn(0.0, 1.0).toFloat()
+                        } else {
+                            v.levels = intArrayOf(0, 0, 1, 0, 2, 0, 0, 1, 0, 0)
+                            v.events = listOf(0.45f to "camera", 0.72f to "hazard")
+                            v.frac = 0.32f
+                        }
+                        v.night = night
                         v.accent = if (hud)
                             android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
                         v.bgAlpha = if (hud) (100 - prefs.clusterHudAlpha()) * 255 / 100
@@ -3354,14 +3563,53 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                     }
                     .size((132 * k * (if (hud) prefs.clusterHudMiniWH() else prefs.clusterMiniWH()).first / 100f).dp,
                         (132 * k * (if (hud) prefs.clusterHudMiniWH() else prefs.clusterMiniWH()).second / 100f).dp)) {
+                // the real route sampled once per route, as the cluster samples it
+                // (at most ~240 points, worst traffic in each sampled stretch)
+                val miniSample = remember(realRouteObj) {
+                    val r = realRouteObj
+                    if (r == null) null else {
+                        val len = maxOf(1.0, r.len)
+                        val step = maxOf(1, r.pts.size / 240)
+                        val pts = ArrayList<LL>(); val cum = ArrayList<Float>()
+                        val sev = ArrayList<Int>()
+                        var i = 0
+                        while (i < r.pts.size) {
+                            pts.add(r.pts[i])
+                            cum.add(((r.cum.getOrElse(i) { len }) / len)
+                                .coerceIn(0.0, 1.0).toFloat())
+                            i += step
+                        }
+                        if (pts.last() !== r.pts.last()) { pts.add(r.pts.last()); cum.add(1f) }
+                        var from = 0
+                        for (k2 in 1 until pts.size) {
+                            val to = minOf(r.pts.size - 1, from + step)
+                            var worst = 0
+                            for (j in from until to) if (j < r.sev.size && r.sev[j] > worst)
+                                worst = r.sev[j]
+                            sev.add(worst); from = to
+                        }
+                        Triple(pts as List<LL>, cum.toFloatArray(), sev.toIntArray())
+                    }
+                }
                 androidx.compose.ui.viewinterop.AndroidView(
                     factory = { vctx -> ClusterMiniMapView(vctx) },
                     update = { v ->
-                        v.pts = routePts
-                        v.cumFrac = FloatArray(routePts.size) { i ->
-                            if (routePts.size > 1) i.toFloat() / (routePts.size - 1) else 0f }
-                        v.sev = IntArray(maxOf(0, routePts.size - 1)) { if (it == 3) 1 else 0 }
-                        v.frac = 0.32f; v.heading = bearing; v.night = night
+                        val r = realRouteObj
+                        if (r != null && miniSample != null) {
+                            v.pts = miniSample.first
+                            v.cumFrac = miniSample.second
+                            v.sev = miniSample.third
+                            v.frac = (engine.barProgress / maxOf(1.0, r.len))
+                                .coerceIn(0.0, 1.0).toFloat()
+                            v.heading = fix?.heading ?: -999.0
+                        } else {
+                            v.pts = routePts
+                            v.cumFrac = FloatArray(routePts.size) { i ->
+                                if (routePts.size > 1) i.toFloat() / (routePts.size - 1) else 0f }
+                            v.sev = IntArray(maxOf(0, routePts.size - 1)) { if (it == 3) 1 else 0 }
+                            v.frac = 0.32f; v.heading = bearing
+                        }
+                        v.night = night
                         v.accent = if (hud)
                             android.graphics.Color.parseColor(prefs.clusterHudColour()) else 0
                         v.bgAlpha = if (hud) (100 - prefs.clusterHudAlpha()) * 255 / 100
@@ -3378,9 +3626,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 }
             }
         }
-        // the example speed limit sign, bottom left as on the display and nudged from
-        // there by the same 20 px arrows (held inside the preview, as the display holds
-        // it inside the visible area), in every style
+        // the speed limit sign, bottom left as on the display and nudged from there
+        // by the same 20 px arrows (held inside the preview, as the display holds it
+        // inside the visible area), in every style: the real limit when one is known
+        // (pulsing over it, dimmed while estimated, as on the display), else the
+        // example 50, so its place and size can still be adjusted parked
         if (prefs.b(PreferenceKeys.CLUSTER_MAP, true) && prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) Box(
             Modifier.align(Alignment.BottomStart).padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
                 .graphicsLayer {
@@ -3393,21 +3643,40 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 }
                 .size((56 * k * (if (hud) prefs.clusterHudLimitWH() else prefs.clusterLimitWH()).first / 100f).dp,
                     (56 * k * (if (hud) prefs.clusterHudLimitWH() else prefs.clusterLimitWH()).second / 100f).dp)
+                .graphicsLayer {
+                    // over the limit it pulses, on the tick, as on the display;
+                    // an estimated limit sits dimmed
+                    val over = engine.speedLimit != null && engine.overLimit
+                    val pulse = if (over) 1f + 0.07f *
+                        kotlin.math.sin(tickNow * 66.0 / 1000.0 * Math.PI * 2).toFloat() else 1f
+                    scaleX = pulse; scaleY = pulse
+                    alpha = if (engine.speedLimit != null && engine.limitEstimated) 0.65f else 1f
+                }
                 .clip(androidx.compose.foundation.shape.CircleShape)
                 .background(Color.White)
                 .border((9 * k).dp, Color(0xFFD91B1B), androidx.compose.foundation.shape.CircleShape),
             contentAlignment = Alignment.Center) {
-            Text("50", color = Color(0xFF111111), fontWeight = FontWeight.Bold,
+            Text(engine.speedLimit?.takeIf { it > 0.0 }?.let {
+                (Math.round(it * (if (imp) 2.23694 else 3.6) / 5.0) * 5).toInt().toString()
+            } ?: "50", color = Color(0xFF111111), fontWeight = FontWeight.Bold,
                 fontSize = (24 * k * (if (hud) prefs.clusterHudLimitWH() else prefs.clusterLimitWH()).second / 100f).sp, maxLines = 1)
         }
-        // the example alert pill, centred under the example turn card as on the display
-        // (at the top in Arrow HUD, where there is no card), nudged from there by the
-        // same 20 px arrows and held inside the preview, in every style; its colour
-        // follows the by-kind switch and the colour picked, shaded as the cluster
-        // shades it, at the card transparency the display gives it
+        // the alert pill, centred under the turn card as on the display (at the top
+        // in Arrow HUD, where there is no card), nudged from there by the same 20 px
+        // arrows and held inside the preview, in every style: the real alert while
+        // one stands, else the example, so its place and size can still be adjusted
+        // parked; its colour follows the by-kind switch and the colour picked,
+        // shaded as the cluster shades it, at the card transparency the display
+        // gives it
         if (prefs.b(PreferenceKeys.CLUSTER_MAP, true) && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
+            val realAlert = engine.alert
             val alertBase = if (prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
-                Color(0xFFB3261E)
+                when (realAlert?.kind) {
+                    "zone" -> Color(0xFF127A6C)
+                    "plan", "rain" -> Color(0xFF2F6BF6)
+                    "camera", "limit", "avg", "wrongway", null -> Color(0xFFB3261E)
+                    else -> Color(0xFFE8890C)
+                }
             else Color(android.graphics.Color.parseColor(prefs.clusterAlertColour())).let { a ->
                 val lum = 0.299f * a.red + 0.587f * a.green + 0.114f * a.blue
                 val f = if (lum > 0.75f) 0.5f else if (lum > 0.55f) 0.68f else 0.88f
@@ -3446,7 +3715,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 }
                 .padding(horizontal = (14 * k).dp, vertical = (7 * k).dp),
                 contentAlignment = Alignment.Center) {
-                Text(L.t("Speed camera ahead"), color = Color.White, fontWeight = FontWeight.Bold,
+                Text(realAlert?.text ?: L.t("Speed camera ahead"), color = Color.White, fontWeight = FontWeight.Bold,
                     fontSize = (when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
                         -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * k).sp, maxLines = 2)
             }
