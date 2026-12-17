@@ -6,7 +6,9 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 
 /**
  * The Polo's files (the 3D model in two halves and the waiting turntable's frame sheets,
@@ -42,14 +44,33 @@ object PoloAssets {
     }
 
     /**
-     * The whole optimised model as one GLB, for the Filament spike in the
-     * driver-display preview: the same model the simulator and the sprite frames
-     * were rendered from, with its own paint, lamp and DRL materials, decoded from
-     * its base64 asset. Null when it won't decode; the preview keeps the sprite.
+     * The whole model as one GLB, for the Filament preview on the driver
+     * display, decoded from its base64 asset. The asset is split into
+     * [FILAMENT_PARTS] part files ("polo_filament.glb.b64.part1" and so on,
+     * joined back in order here) because the single file grew past what can
+     * be pushed in one go; when no parts are present the single
+     * "polo_filament.glb.b64" is read instead, as before. Null when it won't
+     * decode; the preview keeps the sprite.
      */
     fun filamentModelBytes(ctx: Context): ByteArray? = try {
-        decode(ctx, "polo_filament.glb.b64")
+        val first = try {
+            ctx.assets.open("models/polo_filament.glb.b64.part1").use { it.readBytes() }
+        } catch (e: FileNotFoundException) { null }
+        if (first == null) decode(ctx, "polo_filament.glb.b64") else {
+            val joined = ByteArrayOutputStream()
+            joined.write(first)
+            for (part in 2..FILAMENT_PARTS)
+                ctx.assets.open("models/polo_filament.glb.b64.part$part").use {
+                    joined.write(it.readBytes())
+                }
+            android.util.Base64.decode(joined.toByteArray(), android.util.Base64.DEFAULT)
+        }
     } catch (e: Throwable) { null }
+
+    // how many ".partN" files polo_filament.glb.b64 is split into; a missing
+    // part fails the whole decode (sprite fallback) rather than loading a
+    // truncated model
+    private const val FILAMENT_PARTS = 5
 
     private val decoders = HashMap<String, BitmapRegionDecoder?>()
 
