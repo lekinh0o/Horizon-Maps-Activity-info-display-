@@ -211,7 +211,9 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
         // 17 headlight_lens, 20 drl (22 in all). Anything else is not the model
         // this spike was built against, so fail back to the sprite rather than
         // paint the wrong part
-        val mats = model.materialInstances
+        // the material instances live on the asset's instance (FilamentAsset
+        // itself has no getMaterialInstances in the Java API)
+        val mats = model.instance.materialInstances
         if (mats.size != 22) throw IllegalStateException("Polo GLB materials changed")
         paint.add(mats[0])
         taillightMats.add(mats[8])
