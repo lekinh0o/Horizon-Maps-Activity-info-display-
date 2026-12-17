@@ -3389,8 +3389,13 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             // card has them; parked, the example turn, so it can still be adjusted
             val (cax, cay) = anchorXY(prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct"))
             val cardWH = if (hud) prefs.clusterHudCardWH() else prefs.clusterCardWH()
-            val cardScale = cardWH.second / 100f
-            val cardWScale = cardWH.first / 100f
+            // writing uniform by the geometric mean of width/height, the
+            // layer stretch taking up the rest of each axis, as on the
+            // display: same card size, text that grows with it undistorted
+            val cardContent = kotlin.math.sqrt(
+                cardWH.first.coerceIn(10, 200) * cardWH.second.coerceIn(10, 200) / 10000f)
+            val cardScale = cardWH.second / (100f * cardContent)
+            val cardWScale = cardWH.first / (100f * cardContent)
             val cardAlpha = if (hud) (100 - prefs.clusterHudAlpha()) / 100f
                 else if (prefs.has(PreferenceKeys.CLUSTER_CARD_ALPHA))
                 (100 - prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, 20).coerceIn(0, 70)) / 100f
@@ -3416,7 +3421,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         else -> Alignment.BottomCenter
                     })
                     .padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
-                    .widthIn(max = (900 * k).dp)
+                    .widthIn(max = (900 * k * cardContent).dp)
                     .graphicsLayer {
                         translationX = prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0) * nudgeK
                         translationY = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0) * nudgeK
@@ -3434,21 +3439,21 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             ) {
                 if (!guiding || turn != null) Row(Modifier.background((hudFill ?: Color(0xFF0E5F54))
                         .copy(alpha = (cardAlpha + 0.05f).coerceAtMost(1f)))
-                    .padding(horizontal = (12 * k).dp, vertical = (7 * k).dp),
+                    .padding(horizontal = (12 * k * cardContent).dp, vertical = (7 * k * cardContent).dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (guiding && turn != null) ManeuverArrow(turn.maneuver,
-                        Geo.maneuverAngle(turn.maneuver), Modifier.size((26 * k).dp),
+                        Geo.maneuverAngle(turn.maneuver), Modifier.size((26 * k * cardContent).dp),
                         roundaboutExit = turn.exit,
                         roundaboutClockwise = engine.roundaboutClockwise,
                         exitAngle = roundaboutTurn(turn.rbIn, turn.rbOut),
                         sides = if (turn.maneuver.startsWith("ROUNDABOUT", true))
                             roundaboutArms(turn.rbIn, turn.rbOut, turn.rbExits) else turn.sides)
                     else Icon(Icons.Rounded.TurnRight, null, tint = Color.White,
-                        modifier = Modifier.size((26 * k).dp))
-                    Column(Modifier.padding(start = (8 * k).dp)) {
+                        modifier = Modifier.size((26 * k * cardContent).dp))
+                    Column(Modifier.padding(start = (8 * k * cardContent).dp)) {
                         Text(if (guiding && turn != null) Geo.fmtDist(turn.dist, imp) else "300 m",
                             color = Color.White, fontWeight = FontWeight.Bold,
-                            fontSize = (17 * k * textK).sp, maxLines = 1)
+                            fontSize = (17 * k * textK * cardContent).sp, maxLines = 1)
                         val cardRoad = if (guiding && turn != null) listOf(
                             if (turn.maneuver.uppercase().startsWith("ROUNDABOUT") && turn.exit > 0)
                                 L.t("Take exit {0}", turn.exit) else "",
@@ -3457,7 +3462,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         else L.t("Example turn")
                         if (cardRoad.isNotBlank()) Text(cardRoad,
                             color = Color.White.copy(alpha = 0.9f),
-                            fontSize = (13 * k * textK).sp, maxLines = 1,
+                            fontSize = (13 * k * textK * cardContent).sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -3470,9 +3475,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 } else if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true))
                     "12 min · 8,4 km · 16:32\n🏁 " + L.t("Example address")
                     else "12 min · 8,4 km · 16:32", color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = (13 * k * textK).sp, maxLines = 3,
-                    modifier = Modifier.padding(horizontal = (12 * k).dp,
-                        vertical = (4 * k).dp))
+                    fontSize = (13 * k * textK * cardContent).sp, maxLines = 3,
+                    modifier = Modifier.padding(horizontal = (12 * k * cardContent).dp,
+                        vertical = (4 * k * cardContent).dp))
             }
             // the route timeline and mini map: the real views, with the real route in
             // them while guiding (traffic, events and progress as the cluster's have
@@ -3659,7 +3664,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             Text(engine.speedLimit?.takeIf { it > 0.0 }?.let {
                 (Math.round(it * (if (imp) 2.23694 else 3.6) / 5.0) * 5).toInt().toString()
             } ?: "50", color = Color(0xFF111111), fontWeight = FontWeight.Bold,
-                fontSize = (24 * k * (if (hud) prefs.clusterHudLimitWH() else prefs.clusterLimitWH()).second / 100f).sp, maxLines = 1)
+                fontSize = (24 * k * kotlin.math.sqrt((if (hud) prefs.clusterHudLimitWH() else prefs.clusterLimitWH()).let {
+                    it.first.coerceIn(10, 200) * it.second.coerceIn(10, 200) / 10000f })).sp, maxLines = 1)
         }
         // the alert pill, centred under the turn card as on the display (at the top
         // in Arrow HUD, where there is no card), nudged from there by the same 20 px
@@ -3686,6 +3692,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 else if (prefs.has(PreferenceKeys.CLUSTER_CARD_ALPHA))
                 (100 - prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, 20).coerceIn(0, 70)) / 100f
                 else 0.85f
+            val alertContent = kotlin.math.sqrt(
+                (if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).let {
+                    it.first.coerceIn(10, 200) * it.second.coerceIn(10, 200) / 10000f })
             val alertTopDp = if (arrowHud) 8f * k else 84f * k
             Box(Modifier.align(Alignment.TopCenter)
                 .padding(top = alertTopDp.dp)
@@ -3706,18 +3715,19 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 .clip(RoundedCornerShape((18 * k).dp))
                 .background(alertBase.copy(alpha = alertAlpha))
                 .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((18 * k).dp))
-                .widthIn(max = (900 * k).dp)
+                .widthIn(max = (900 * k * alertContent).dp)
                 .graphicsLayer {
-                    // whole pill on each axis, as on the display
-                    scaleX = ((if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).first / 100f).coerceIn(0.1f, 2f)
-                    scaleY = ((if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).second / 100f).coerceIn(0.1f, 2f)
+                    // writing uniform by the geometric mean, stretch taking
+                    // up the rest of each axis, as on the display
+                    scaleX = ((if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).first / (100f * alertContent)).coerceIn(0.1f, 2f)
+                    scaleY = ((if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).second / (100f * alertContent)).coerceIn(0.1f, 2f)
                     transformOrigin = TransformOrigin(0.5f, 0f)
                 }
-                .padding(horizontal = (14 * k).dp, vertical = (7 * k).dp),
+                .padding(horizontal = (14 * k * alertContent).dp, vertical = (7 * k * alertContent).dp),
                 contentAlignment = Alignment.Center) {
                 Text(realAlert?.text ?: L.t("Speed camera ahead"), color = Color.White, fontWeight = FontWeight.Bold,
                     fontSize = (when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
-                        -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * k).sp, maxLines = 2)
+                        -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * k * alertContent).sp, maxLines = 2)
             }
         }
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
