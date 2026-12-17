@@ -3063,6 +3063,25 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             map.setDest(routePts.lastOrNull())
         } catch (e: Throwable) { }
     }
+    // the locator (car model and its colour, or the arrow and its colour) applied on
+    // its own key, read here in composition: inside the style block above it only
+    // moved when the style itself changed, so picking a car colour below left the
+    // preview wearing the old paint while the main map repainted straight away
+    val locatorKey = "$hud|$arrowHud|${prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)}|" +
+        "${prefs.s(PreferenceKeys.CAR_MODEL, "saloon")}|${prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")}|" +
+        "${prefs.b(PreferenceKeys.MODEL_GLOW, true)}|${prefs.clusterHudColour()}|" +
+        prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6")
+    val locatorApplied = remember { arrayOf("") }
+    if (locatorApplied[0] != locatorKey) {
+        locatorApplied[0] = locatorKey
+        try {
+            if (!hud && !arrowHud && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
+                map.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
+                map.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
+                    (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
+            } else map.setLocator("arrow", if (hud) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
+        } catch (e: Throwable) { }
+    }
     // camera at this display's zoom and tilt, the car where its X/Y place puts it (the same framing
     // sums as the cluster: 15.1 with a route, the tilt's progressive pad, Y=-2 today's place)
     val userZoom = (if (hud) prefs.clusterHudZoomFine()
@@ -3130,6 +3149,27 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             val arrowDistPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_DIST_PY, 0)
             val arrowTotalPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PX, 0)
             val arrowTotalPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_TOTAL_PY, 0)
+            // the Polo's own values read here too, not inside the AndroidView update
+            // below: prefs read in composition subscribe this preview to them, so
+            // picking a colour (or size, angle, breath, a light) recomposes and the
+            // miniature repaints straight away - read only in update, nothing here
+            // knew the colour had changed and the preview kept the old paint
+            val poloSize = prefs.clusterArrowPoloSize()
+            val poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0)
+            val poloPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0)
+            // the colour picked, white included (it used to be swapped
+            // for the model's own yellow, here and on the display)
+            val poloColour = android.graphics.Color.parseColor(
+                prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7"))
+            val poloAngle = prefs.clusterArrowPoloAngle()
+            val poloCam = prefs.clusterArrowPoloCam()
+            val poloBreath = prefs.clusterArrowPoloBreath()
+            val poloHeadlight = prefs.clusterArrowPoloLightOn(
+                PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, night, drl = false)
+            val poloDrl = prefs.clusterArrowPoloLightOn(
+                PreferenceKeys.CLUSTER_ARROW_POLO_DRL, night, drl = true)
+            val poloTaillight = prefs.clusterArrowPoloLightOn(
+                PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, night, drl = false)
             androidx.compose.ui.viewinterop.AndroidView(
                 factory = { vctx -> ClusterArrowHudView(vctx) },
                 update = { v ->
@@ -3159,22 +3199,16 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         addrH = prefs.clusterArrowAddrWH().second,
                         // an example four-lane junction, in the big arrow's place as
                         // on the display, so its size, place and tilt show while adjusting
-                        poloSize = prefs.clusterArrowPoloSize(),
-                        poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0),
-                        poloPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
-                        // the colour picked, white included (it used to be swapped
-                        // for the model's own yellow, here and on the display)
-                        poloColour = android.graphics.Color.parseColor(
-                            prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")),
-                        poloAngle = prefs.clusterArrowPoloAngle(),
-                        poloCam = prefs.clusterArrowPoloCam(),
-                        poloBreath = prefs.clusterArrowPoloBreath(),
-                        poloHeadlight = prefs.clusterArrowPoloLightOn(
-                            PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, night, drl = false),
-                        poloDrl = prefs.clusterArrowPoloLightOn(
-                            PreferenceKeys.CLUSTER_ARROW_POLO_DRL, night, drl = true),
-                        poloTaillight = prefs.clusterArrowPoloLightOn(
-                            PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, night, drl = false),
+                        poloSize = poloSize,
+                        poloPx = poloPx,
+                        poloPy = poloPy,
+                        poloColour = poloColour,
+                        poloAngle = poloAngle,
+                        poloCam = poloCam,
+                        poloBreath = poloBreath,
+                        poloHeadlight = poloHeadlight,
+                        poloDrl = poloDrl,
+                        poloTaillight = poloTaillight,
                         lanes = listOf(
                             listOf("STRAIGHT" to false) to false,
                             listOf("STRAIGHT" to false) to false,
