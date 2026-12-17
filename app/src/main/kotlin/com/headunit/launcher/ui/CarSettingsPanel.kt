@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import com.headunit.launcher.ImportedVehicle
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
@@ -648,6 +649,19 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                         prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0)
                                         prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0)
                                     })
+                            }
+                            // the vehicle in force, reflected here: importing is
+                            // on the phone, switching back and forth works here
+                            if (cluster && arrowHud && ImportedVehicle.info(prefs) != null) item {
+                                SetChoice("st-cluvehiclemodel", L.t("Vehicle 3D model"),
+                                    listOf("polo" to L.t("Built-in Polo"),
+                                        "imported" to (ImportedVehicle.info(prefs)?.name
+                                            ?: L.t("Imported model"))),
+                                    if (ImportedVehicle.active(prefs)) "imported" else "polo",
+                                    L.t("Import a vehicle GLB on the phone, in the driver's display settings")) {
+                                    if (it == "imported") ImportedVehicle.useImported(prefs)
+                                    else ImportedVehicle.useBuiltIn(prefs)
+                                }
                             }
                         }
                         if (driverTab == "places") {

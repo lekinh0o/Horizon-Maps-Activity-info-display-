@@ -22,7 +22,9 @@ import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
+import com.headunit.launcher.ImportedVehicle
 import com.headunit.launcher.PoloAssets
+import com.headunit.launcher.Prefs
 import com.headunit.launcher.ui.lighting.LightFunction
 import com.headunit.launcher.ui.lighting.VehicleLightDetector
 import com.headunit.launcher.ui.lighting.VehicleLightingController
@@ -59,7 +61,12 @@ import kotlin.math.tan
  * ModelViewer destroys them. While the preview shows the guiding face the view
  * stays composed but inactive ([active] false): no frames are rendered.
  */
-class PoloFilamentView(context: Context) : TextureView(context), Choreographer.FrameCallback {
+class PoloFilamentView(
+    context: Context,
+    // which vehicle to wear first: the built-in Polo ("polo_mk6") or an
+    // imported GLB ("imported_<stamp>"); setState moves it live afterwards
+    private var vehicleKey: String = "polo_mk6",
+) : TextureView(context), Choreographer.FrameCallback {
 
     /** Fired once if Filament or the model fails; the caller shows the sprite instead. */
     var onFailed: (() -> Unit)? = null
@@ -79,6 +86,13 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
     private var lightHighlight = -1
     private val lighting = VehicleLightingController()
     private var profile: VehicleLightingProfile? = null
+    private var detectedProfile: VehicleLightingProfile? = null
+    // an imported model at any scale is fitted to the Polo's footprint and
+    // centred, so the camera framing holds; the built-in Polo keeps identity
+    private var fitScale = 1.0f
+    private var fitX = 0.0f
+    private var fitY = 0.0f
+    private var fitZ = 0.0f
 
     private var failed = false
     private var destroyed = false
@@ -156,29 +170,11 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
             .build(eng, lightEntity)
         sc.addEntity(lightEntity)
 
-        // the model itself: the optimised GLB, decoded from its base64 asset
-        val bytes = PoloAssets.filamentModelBytes(context)
-            ?: throw IllegalStateException("Polo GLB asset missing")
-        val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
-        buffer.put(bytes)
-        buffer.flip()
         val provider = UbershaderProvider(eng)
         materialProvider = provider
-        val loader = AssetLoader(eng, provider, EntityManager.get())
-        assetLoader = loader
-        val resources = ResourceLoader(eng, true)
-        resourceLoader = resources
-        val model = loader.createAsset(buffer)
-            ?: throw IllegalStateException("Polo GLB would not load")
-        asset = model
-        // loadResources hands back the loader itself in the Java API (the native
-        // success flag is not exposed), so it is called for its effect alone;
-        // anything it throws lands in the same fallback to the sprite
-        resources.loadResources(model)
-        model.releaseSourceData()
-        sc.addEntities(model.entities)
-        collectMaterials(model, bytes)
-        applyMaterials()
+        assetLoader = AssetLoader(eng, provider, EntityManager.get())
+        resourceLoader = ResourceLoader(eng, true)
+        loadModel(vehicleKey)
         placeCamera()
 
         val helper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
@@ -211,18 +207,91 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
         helper.attachTo(this)
     }
 
+    /**
+     * The vehicle in force: an imported GLB when [key] names one, else the
+     * built-in Polo from its base64 asset. An imported model that won't load
+     * here falls back to the built-in Polo (and the key follows it, so the
+     * settings and the view agree); only the Polo failing too is fatal, and
+     * then the sprite underneath is the preview, as before.
+     */
+    private fun loadModel(key: String) {
+        val eng = engine ?: throw IllegalStateException("no engine")
+        val sc = scene ?: throw IllegalStateException("no scene")
+        val loader = assetLoader ?: throw IllegalStateException("no loader")
+        val resources = resourceLoader ?: throw IllegalStateException("no resources")
+        // the old model goes whole before the new one arrives
+        asset?.let { old ->
+            sc.removeEntities(old.entities)
+            loader.destroyAsset(old)
+        }
+        asset = null
+        paint.clear()
+        val prefs = Prefs(context)
+        val imported = key != MODEL_ID && ImportedVehicle.active(prefs) &&
+            ImportedVehicle.modelId(prefs) == key
+        val bytes = if (imported) ImportedVehicle.bytes(context, prefs) else null
+        if (bytes == null && key != MODEL_ID) {
+            // the import is gone or unreadable: the built-in Polo wears the face
+            vehicleKey = MODEL_ID
+            loadModel(MODEL_ID)
+            return
+        }
+        val glb = bytes ?: PoloAssets.filamentModelBytes(context)
+            ?: throw IllegalStateException("Polo GLB asset missing")
+        try {
+            val buffer = ByteBuffer.allocateDirect(glb.size).order(ByteOrder.nativeOrder())
+            buffer.put(glb)
+            buffer.flip()
+            val model = loader.createAsset(buffer)
+                ?: throw IllegalStateException("vehicle GLB would not load")
+            asset = model
+            // loadResources hands back the loader itself in the Java API (the
+            // native success flag is not exposed), so it is called for its
+            // effect alone; anything it throws lands in the fallback below
+            resources.loadResources(model)
+            model.releaseSourceData()
+            sc.addEntities(model.entities)
+            collectMaterials(model, glb)
+            applyMaterials()
+        } catch (e: Throwable) {
+            if (key == MODEL_ID) throw e
+            // the imported model failed in the engine: back to the Polo
+            asset?.let { broken ->
+                try {
+                    sc.removeEntities(broken.entities)
+                    loader.destroyAsset(broken)
+                } catch (ignored: Throwable) { }
+            }
+            asset = null
+            vehicleKey = MODEL_ID
+            loadModel(MODEL_ID)
+        }
+    }
+
     private fun collectMaterials(model: FilamentAsset, glb: ByteArray) {
         // universal lighting: analyse the GLB, detect each optical set, and let
         // a saved profile (the editor's manual mapping) win over detection.
         // No material count or index is assumed - a different vehicle GLB gets
         // its own detection and its own profile, with no code change
         val info = VehicleModelAnalyzer.analyze(glb)
-            ?: throw IllegalStateException("Polo GLB would not analyse")
-        val detected = VehicleLightDetector.detect(MODEL_ID, info)
+            ?: throw IllegalStateException("vehicle GLB would not analyse")
+        // fit an imported model to the Polo's footprint, centred on the
+        // ground; the built-in Polo keeps identity, exactly as approved
+        if (vehicleKey == MODEL_ID) {
+            fitScale = 1.0f; fitX = 0.0f; fitY = 0.0f; fitZ = 0.0f
+        } else {
+            val span = maxOf(info.width, info.length)
+            fitScale = if (span > 0f) (4.05f / span).coerceIn(0.001f, 1000f) else 1.0f
+            fitX = -(info.minX + info.maxX) / 2.0f * fitScale
+            fitY = -info.minY * fitScale
+            fitZ = -(info.minZ + info.maxZ) / 2.0f * fitScale
+        }
+        val detected = VehicleLightDetector.detect(vehicleKey, info)
         val saved = VehicleLightingProfile.fromJson(lightProfileJson)
-            ?.takeIf { it.model == MODEL_ID }
+            ?.takeIf { it.model == vehicleKey }
         val inForce = saved ?: detected
         profile = inForce
+        detectedProfile = detected
         // the material instances live on the asset's instance (FilamentAsset
         // itself has no getMaterialInstances in the Java API), in GLB order
         val mats = model.instance.materialInstances
@@ -298,7 +367,9 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
                  reverse: Boolean, lightsBreathing: Boolean,
                  headlightPct: Int, drlPct: Int, taillightPct: Int,
                  lightProfileJson: String, lightTest: String, lightHighlight: Int,
-                 night: Boolean) {
+                 night: Boolean, vehicleKey: String = MODEL_ID) {
+        val vehicleChanged = vehicleKey != this.vehicleKey
+        if (vehicleChanged) this.vehicleKey = vehicleKey
         val colourChanged = colour != this.colour
         val nightChanged = night != this.night
         val profileChanged = lightProfileJson != this.lightProfileJson
@@ -321,18 +392,22 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
             headlightPct, drlPct, taillightPct)
         if (failed || destroyed) return
         try {
-            if (profileChanged) asset?.let { model ->
-                // a manual mapping was saved: rebind the channels in place,
+            // a different vehicle was picked (imported, or back to the Polo):
+            // swap the model whole; its profile rides in lightProfileJson
+            if (vehicleChanged) loadModel(this.vehicleKey)
+            if (profileChanged && !vehicleChanged) asset?.let { model ->
+                // a manual mapping was saved (or reset): rebind the channels
+                // in place - reset falls back to this model's own detection;
                 // the model itself is never reloaded or altered
-                val saved = VehicleLightingProfile.fromJson(lightProfileJson)
-                    ?.takeIf { it.model == MODEL_ID }
-                if (saved != null) {
-                    profile = saved
+                val inForce = VehicleLightingProfile.fromJson(lightProfileJson)
+                    ?.takeIf { it.model == this.vehicleKey } ?: detectedProfile
+                if (inForce != null) {
+                    profile = inForce
                     paint.clear()
                     paint.addAll(VehicleMaterialMapper.paint(
-                        saved, model.instance.materialInstances))
+                        inForce, model.instance.materialInstances))
                     VehicleMaterialMapper.bind(
-                        lighting, saved, model.instance.materialInstances)
+                        lighting, inForce, model.instance.materialInstances)
                     applyMaterials()
                 }
             }
@@ -397,13 +472,13 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
         val t = (frameTimeNanos - startNanos) / 1_000_000_000.0
         val wave = sin(t * 2.0 * Math.PI / 4.5)
         val amount = breathPct.coerceIn(0, 200) / 100.0
-        val scale = (1.0 + 0.012 * wave * amount).toFloat()
+        val scale = (1.0 + 0.012 * wave * amount).toFloat() * fitScale
         val lift = (0.035 * wave * amount).toFloat()
         val m = floatArrayOf(
             scale, 0f, 0f, 0f,
             0f, scale, 0f, 0f,
             0f, 0f, scale, 0f,
-            0f, lift, 0f, 1f,
+            fitX, fitY + lift, fitZ, 1f,
         )
         val tcm = eng.transformManager
         tcm.setTransform(tcm.getInstance(model.root), m)

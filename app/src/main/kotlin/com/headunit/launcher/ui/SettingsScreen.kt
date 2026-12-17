@@ -1,6 +1,7 @@
 
 package com.headunit.launcher.ui
 
+import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,6 +89,7 @@ import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.OfflinePlaces
 import com.headunit.launcher.PiperVoice
+import com.headunit.launcher.ImportedVehicle
 import com.headunit.launcher.OwnModel
 import com.headunit.launcher.PoloAssets
 import com.headunit.launcher.ui.lighting.LightFunction
@@ -1802,7 +1804,8 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Polo headlight intensity", "Polo DRL intensity", "Polo taillight intensity",
     "Polo lights breathing", "Polo fog light", "Polo indicators",
     "Polo brake light", "Polo lighting detection", "Polo lighting test",
-    "Polo lighting profile" -> "arrow"
+    "Polo lighting profile", "Import vehicle GLB", "Import lighting profile",
+    "Use built-in Polo", "Use imported model" -> "arrow"
     "Places in Immersive HUD",
     "Show places", "Fuel stations", "Fast food", "Bakeries",
     "Convenience stores", "Shopping centres", "Pharmacies", "Brand logos" -> "places"
@@ -2123,6 +2126,107 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H,
                     prefs.clusterArrowAddrWH())
             }
+            // the vehicle itself: the built-in Polo, or a GLB the driver imported
+            // (checked, analysed and detected on import; its lighting profile is
+            // its own, and the Polo's stays saved for the way back)
+            run {
+                val vctx = LocalContext.current
+                val imported = ImportedVehicle.info(prefs)
+                val importedActive = ImportedVehicle.active(prefs)
+                fun toast(text: String) = android.widget.Toast.makeText(
+                    vctx, text, android.widget.Toast.LENGTH_LONG).show()
+                val pickGlb = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult()) { res ->
+                    val uri = res.data?.data
+                        ?: return@rememberLauncherForActivityResult
+                    val app = vctx.applicationContext
+                    Thread {
+                        val why = try { ImportedVehicle.saveGlb(app, uri, prefs) }
+                            catch (e: Throwable) { "unreadable" }
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            when (why) {
+                                null -> {
+                                    val info = ImportedVehicle.info(prefs)
+                                    toast(if (info?.heavy == true)
+                                        L.t("Vehicle imported. It is a heavy model, so it may stutter on slower units")
+                                    else L.t("Vehicle imported"))
+                                }
+                                "too big" -> toast(L.t(
+                                    "That model is over 20 MB. Optimise it first (see the vehicle GLB guide) and try again"))
+                                "not a glb" -> toast(L.t(
+                                    "That file isn't a sound GLB 2.0 vehicle model"))
+                                else -> toast(L.t("Couldn't read that file"))
+                            }
+                        }
+                    }.start()
+                }
+                val pickProfile = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult()) { res ->
+                    val uri = res.data?.data
+                        ?: return@rememberLauncherForActivityResult
+                    val app = vctx.applicationContext
+                    Thread {
+                        val why = try { ImportedVehicle.saveProfile(app, uri, prefs) }
+                            catch (e: Throwable) { "unreadable" }
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            when (why) {
+                                null -> toast(L.t("Lighting profile imported"))
+                                "bad index" -> toast(L.t(
+                                    "That profile names materials this model doesn't have"))
+                                "no model" -> toast(L.t("Import the vehicle GLB first"))
+                                "not a profile" -> toast(L.t(
+                                    "That file isn't a lighting profile in the app's format"))
+                                else -> toast(L.t("Couldn't read that file"))
+                            }
+                        }
+                    }.start()
+                }
+                fun choose(launcher: androidx.activity.result.ActivityResultLauncher<Intent>) {
+                    // (.glb and .json have no agreed type on Android, so any
+                    // file is offered and checked once picked, as the model
+                    // picker for the map already does)
+                    val tries = listOf(
+                        Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                            .addCategory(Intent.CATEGORY_OPENABLE),
+                        Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
+                            .addCategory(Intent.CATEGORY_OPENABLE),
+                    )
+                    var started = false
+                    for (i in tries) {
+                        if (started) break
+                        try { launcher.launch(i); started = true }
+                        catch (e: Exception) { }
+                    }
+                    if (!started) toast(L.t(
+                        "No app on this unit can pick a file (try installing a file manager)"))
+                }
+                SItem(L.t("Import vehicle GLB"),
+                    when {
+                        importedActive && imported != null -> imported.name + " · " +
+                            String.format(java.util.Locale.UK, "%.1f MB",
+                                imported.size / (1024.0 * 1024.0)) +
+                            if (imported.heavy) " · " + L.t("heavy model") else ""
+                        imported != null -> L.t("Built-in Polo") + " · " +
+                            L.t("imported model saved")
+                        else -> L.t("Built-in Polo")
+                    }) {
+                    SButton(L.t(if (imported == null) "Import" else "Change")) {
+                        choose(pickGlb)
+                    }
+                }
+                if (imported != null) {
+                    SItem(L.t("Import lighting profile"),
+                        L.t("The vehicle_lighting_profile.json prepared with the model, in the app's format")) {
+                        SButton(L.t("Import")) { choose(pickProfile) }
+                    }
+                    if (importedActive) SItem(L.t("Use built-in Polo"),
+                        L.t("The imported model and its profile stay saved")) {
+                        SButton(L.t("Use")) { ImportedVehicle.useBuiltIn(prefs) }
+                    } else SItem(L.t("Use imported model"), imported.name) {
+                        SButton(L.t("Use")) { ImportedVehicle.useImported(prefs) }
+                    }
+                }
+            }
             // the breathing Polo while no route guides: colour, size, place, view and
             // lights as the other elements'. The colour is the car colour itself, picked
             // right here where the Polo is (it used to live only under Your arrow / the
@@ -2201,19 +2305,26 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // Selecting a material highlights it in the preview; assigning a
             // function rebinds the preview straight away
             val ctx = androidx.compose.ui.platform.LocalContext.current
-                val editor = remember {
-                    PoloAssets.filamentModelBytes(ctx)
-                        ?.let { VehicleModelAnalyzer.analyze(it) }
+                // the vehicle in force, read here so importing or switching
+                // recomposes the editor onto that model (remember keyed by it)
+                val vehicleId = ImportedVehicle.modelId(prefs)
+                val profileKey = if (ImportedVehicle.active(prefs))
+                    PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE
+                else PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE
+                val editor = remember(vehicleId) {
+                    val bytes = if (vehicleId == "polo_mk6")
+                        PoloAssets.filamentModelBytes(ctx)
+                    else ImportedVehicle.bytes(ctx, prefs)
+                    bytes?.let { VehicleModelAnalyzer.analyze(it) }
                         ?.let { info ->
                             VehicleLightingEditor(info,
-                                VehicleLightDetector.detect("polo_mk6", info), null)
+                                VehicleLightDetector.detect(vehicleId, info), null)
                         }
                 }
                 if (editor != null) {
-                    val savedJson = prefs.s(
-                        PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE, "")
+                    val savedJson = prefs.s(profileKey, "")
                     val inForce = VehicleLightingProfile.fromJson(savedJson)
-                        ?.takeIf { it.model == "polo_mk6" } ?: editor.profile
+                        ?.takeIf { it.model == vehicleId } ?: editor.profile
                     SItem(L.t("Polo lighting detection"),
                         editor.status().filter { it.first != LightFunction.PAINT }
                             .joinToString(" · ") { (fn, conf) ->
@@ -2239,15 +2350,14 @@ private fun DriverDisplaySection(prefs: Prefs) {
                                 material.index)
                             val next = VehicleLightingEditor(editor.info, editor.profile,
                                 inForce).assign(material.index, LightFunction.of(it))
-                            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE,
-                                next.toJson())
+                            prefs.put(profileKey, next.toJson())
                         }
                     }
                     SItem(L.t("Polo lighting profile"),
                         if (savedJson.isBlank()) L.t("Automatic detection")
                         else L.t("Saved manual mapping")) {
                         SButton(L.t("Reset")) {
-                            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE, "")
+                            prefs.put(profileKey, "")
                             prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
                             prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
                         }
@@ -3390,8 +3500,13 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT)
             val poloTailPct = prefs.clusterArrowPoloLightPct(
                 PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT)
+            // the vehicle in force and its own profile, read here so importing
+            // or switching models recomposes the preview onto it
+            val vehicleId = ImportedVehicle.modelId(prefs)
             val poloLightProfile = prefs.s(
-                PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE, "")
+                if (ImportedVehicle.active(prefs))
+                    PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE
+                else PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE, "")
             val poloLightTest = prefs.s(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
             val poloLightHighlight = prefs.i(
                 PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
@@ -3511,10 +3626,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             // face - and is let go whole when the page or the style leaves. If
             // the engine or the model fails, it reports once and the sprite
             // underneath is the preview again, exactly as before the spike
-            var filamentFailed by remember { mutableStateOf(false) }
+            var filamentFailed by remember(vehicleId) { mutableStateOf(false) }
             if (!filamentFailed) androidx.compose.ui.viewinterop.AndroidView(
                 factory = { vctx ->
-                    PoloFilamentView(vctx).apply {
+                    PoloFilamentView(vctx, vehicleId).apply {
                         onFailed = { filamentFailed = true }
                     }
                 },
@@ -3543,6 +3658,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         lightTest = poloLightTest,
                         lightHighlight = poloLightHighlight,
                         night = night,
+                        vehicleKey = vehicleId,
                     )
                 },
                 modifier = Modifier.fillMaxSize()

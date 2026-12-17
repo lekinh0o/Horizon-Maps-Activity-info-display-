@@ -710,6 +710,14 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_POLO_LIGHT_PROFILE = "clusterarrowpololightprofile"
     const val CLUSTER_ARROW_POLO_LIGHT_TEST = "clusterarrowpololighttest"
     const val CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT = "clusterarrowpololighthighlight"
+    /** A vehicle GLB the driver imported (Import vehicle GLB): "stamp|size|name",
+     *  empty when none was ever imported; whether it is the model in force
+     *  instead of the built-in Polo; and its own saved lighting profile JSON
+     *  (empty = automatic detection), kept apart from the Polo's so switching
+     *  models never mixes their mappings. */
+    const val CLUSTER_VEHICLE_IMPORTED = "clustervehicleimported"
+    const val CLUSTER_VEHICLE_USE_IMPORTED = "clustervehicleuseimported"
+    const val CLUSTER_VEHICLE_IMPORTED_PROFILE = "clustervehicleimportedprofile"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
