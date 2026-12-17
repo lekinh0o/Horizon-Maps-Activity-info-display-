@@ -166,8 +166,10 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
         val model = loader.createAsset(buffer)
             ?: throw IllegalStateException("Polo GLB would not load")
         asset = model
-        if (!resources.loadResources(model))
-            throw IllegalStateException("Polo GLB resources would not load")
+        // loadResources hands back the loader itself in the Java API (the native
+        // success flag is not exposed), so it is called for its effect alone;
+        // anything it throws lands in the same fallback to the sprite
+        resources.loadResources(model)
         model.releaseSourceData()
         sc.addEntities(model.entities)
         collectMaterials(model)
