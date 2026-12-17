@@ -89,6 +89,12 @@ import com.headunit.launcher.NavEngine
 import com.headunit.launcher.OfflinePlaces
 import com.headunit.launcher.PiperVoice
 import com.headunit.launcher.OwnModel
+import com.headunit.launcher.PoloAssets
+import com.headunit.launcher.ui.lighting.LightFunction
+import com.headunit.launcher.ui.lighting.VehicleLightDetector
+import com.headunit.launcher.ui.lighting.VehicleLightingEditor
+import com.headunit.launcher.ui.lighting.VehicleLightingProfile
+import com.headunit.launcher.ui.lighting.VehicleModelAnalyzer
 import com.headunit.launcher.Place
 import com.headunit.launcher.Trip
 import com.headunit.launcher.Prefs
@@ -1792,7 +1798,11 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Arrow HUD address position", "Arrow HUD address width",
     "Arrow HUD address height",
     "Polo colour", "Polo size", "Polo breathing size", "Polo view angle", "Polo camera height",
-    "Polo headlight", "Polo DRL", "Polo taillight", "Polo position" -> "arrow"
+    "Polo headlight", "Polo DRL", "Polo taillight", "Polo position",
+    "Polo headlight intensity", "Polo DRL intensity", "Polo taillight intensity",
+    "Polo lights breathing", "Polo fog light", "Polo indicators",
+    "Polo brake light", "Polo lighting detection", "Polo lighting test",
+    "Polo lighting profile" -> "arrow"
     "Places in Immersive HUD",
     "Show places", "Fuel stations", "Fast food", "Bakeries",
     "Convenience stores", "Shopping centres", "Pharmacies", "Brand logos" -> "places"
@@ -2136,21 +2146,113 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 prefs.clusterArrowPoloCam().toString(),
                 L.t("How high the camera looks at the breathing Polo")) {
                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_CAM, it.toInt()) }
+            // the Polo's lighting, each optical set its own control: the 3D model
+            // wears them live in the preview above (the sprite fallback keeps the
+            // headlight, DRL and taillight as before)
             SChoice(L.t("Polo headlight"),
-                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
+                    "breath" to L.t("Breathing")),
                 prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT),
                 L.t("Automatic lights every light by night and only the DRL by day")) {
                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, it) }
+            SSlider(L.t("Polo headlight intensity"),
+                prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT).toFloat(),
+                0f..200f, "%", steps = 39, reset = 100f) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT, it) }
             SChoice(L.t("Polo DRL"),
                 listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
                 prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL),
-                L.t("The daytime running light in the bumper, where the fog light sits")) {
+                L.t("The daytime running light, independent of the headlight")) {
                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL, it) }
+            SSlider(L.t("Polo DRL intensity"),
+                prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT).toFloat(),
+                0f..200f, "%", steps = 39, reset = 100f) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT, it) }
             SChoice(L.t("Polo taillight"),
-                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
+                    "breath" to L.t("Breathing")),
                 prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT),
                 L.t("Automatic lights every light by night and only the DRL by day")) {
                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, it) }
+            SSlider(L.t("Polo taillight intensity"),
+                prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT).toFloat(),
+                0f..200f, "%", steps = 39, reset = 100f) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT, it) }
+            if (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) == "breath" ||
+                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) == "breath")
+                SToggle(prefs, L.t("Polo lights breathing"),
+                    PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true,
+                    L.t("The lights in breathing mode rise and fall; off, they hold steady"))
+            SChoice(L.t("Polo fog light"),
+                listOf("off" to L.t("Off"), "auto" to L.t("Automatic"), "on" to L.t("On")),
+                prefs.clusterArrowPoloFog(),
+                L.t("The fog light in the bumper; automatic lights it by night")) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_FOG, it) }
+            SChoice(L.t("Polo indicators"),
+                listOf("off" to L.t("Off"), "left" to L.t("Left"), "right" to L.t("Right"),
+                    "hazard" to L.t("Hazard")),
+                prefs.clusterArrowPoloIndicator(),
+                L.t("Front and rear indicators together, as a car blinks them")) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_INDICATOR, it) }
+            SToggle(prefs, L.t("Polo brake light"), PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, false,
+                L.t("The brake light at full red, over the taillight"))
+            // the lighting editor: what the detection found in this model, and
+            // the manual mapping over it - saved as a profile, the GLB untouched.
+            // Selecting a material highlights it in the preview; assigning a
+            // function rebinds the preview straight away
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+                val editor = remember {
+                    PoloAssets.filamentModelBytes(ctx)
+                        ?.let { VehicleModelAnalyzer.analyze(it) }
+                        ?.let { info ->
+                            VehicleLightingEditor(info,
+                                VehicleLightDetector.detect("polo_mk6", info), null)
+                        }
+                }
+                if (editor != null) {
+                    val savedJson = prefs.s(
+                        PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE, "")
+                    val inForce = VehicleLightingProfile.fromJson(savedJson)
+                        ?.takeIf { it.model == "polo_mk6" } ?: editor.profile
+                    SItem(L.t("Polo lighting detection"),
+                        editor.status().filter { it.first != LightFunction.PAINT }
+                            .joinToString(" · ") { (fn, conf) ->
+                                fn.key + ": " + (conf?.name?.lowercase()
+                                    ?: L.t("not found"))
+                            })
+                    SChoice(L.t("Polo lighting test"),
+                        listOf("" to L.t("Off")) + LightFunction.entries
+                            .filter { it != LightFunction.NONE && it != LightFunction.PAINT }
+                            .map { it.key to it.key },
+                        prefs.s(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, ""),
+                        L.t("Light one set in the preview, whatever its mode says")) {
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, it) }
+                    for (material in editor.candidates()) {
+                        SChoice(
+                            (material.name.ifBlank { "material" }) + " #" + material.index,
+                            listOf("none" to L.t("Off")) + LightFunction.entries
+                                .filter { it != LightFunction.NONE }
+                                .map { it.key to it.key },
+                            inForce.functionOf(material.index).key,
+                            L.t("Tap to highlight in the preview; pick its function")) {
+                            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT,
+                                material.index)
+                            val next = VehicleLightingEditor(editor.info, editor.profile,
+                                inForce).assign(material.index, LightFunction.of(it))
+                            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE,
+                                next.toJson())
+                        }
+                    }
+                    SItem(L.t("Polo lighting profile"),
+                        if (savedJson.isBlank()) L.t("Automatic detection")
+                        else L.t("Saved manual mapping")) {
+                        SButton(L.t("Reset")) {
+                            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE, "")
+                            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
+                            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
+                        }
+                    }
+                }
             SNudgeArrows(L.t("Polo position"),
                 prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
                 move = { dx, dy ->
@@ -3268,6 +3370,31 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 PreferenceKeys.CLUSTER_ARROW_POLO_DRL, night, drl = true)
             val poloTaillight = prefs.clusterArrowPoloLightOn(
                 PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, night, drl = false)
+            // the full lighting for the 3D model, read here for the same reason
+            val poloHeadMode = prefs.clusterArrowPoloLight(
+                PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT)
+            val poloDrlMode = prefs.clusterArrowPoloLight(
+                PreferenceKeys.CLUSTER_ARROW_POLO_DRL)
+            val poloTailMode = prefs.clusterArrowPoloLight(
+                PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT)
+            val poloFogMode = prefs.clusterArrowPoloFog()
+            val poloIndicator = prefs.clusterArrowPoloIndicator()
+            val poloBrake = prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, false)
+            // no reverse-light geometry in the model yet (see the lighting report):
+            // the channel exists in the controller, nothing here switches it
+            val poloReverse = false
+            val poloLightBreath = prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true)
+            val poloHeadPct = prefs.clusterArrowPoloLightPct(
+                PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT)
+            val poloDrlPct = prefs.clusterArrowPoloLightPct(
+                PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT)
+            val poloTailPct = prefs.clusterArrowPoloLightPct(
+                PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT)
+            val poloLightProfile = prefs.s(
+                PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE, "")
+            val poloLightTest = prefs.s(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
+            val poloLightHighlight = prefs.i(
+                PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
             // the real next turn, read as the cluster reads it (updateArrowHud): the
             // manoeuvre, its distance and road, every lane while lane data is active,
             // the trip figures and the arrival address in the last stretch
@@ -3401,9 +3528,20 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         px = poloPx,
                         py = poloPy,
                         breathPct = poloBreath,
-                        headlight = poloHeadlight,
-                        drl = poloDrl,
-                        taillight = poloTaillight,
+                        headlightMode = poloHeadMode,
+                        drlMode = poloDrlMode,
+                        taillightMode = poloTailMode,
+                        fogMode = poloFogMode,
+                        indicatorMode = poloIndicator,
+                        brake = poloBrake,
+                        reverse = poloReverse,
+                        lightsBreathing = poloLightBreath,
+                        headlightPct = poloHeadPct,
+                        drlPct = poloDrlPct,
+                        taillightPct = poloTailPct,
+                        lightProfileJson = poloLightProfile,
+                        lightTest = poloLightTest,
+                        lightHighlight = poloLightHighlight,
                         night = night,
                     )
                 },

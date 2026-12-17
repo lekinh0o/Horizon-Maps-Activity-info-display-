@@ -691,6 +691,25 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_POLO_HEADLIGHT = "clusterarrowpoloheadlight"
     const val CLUSTER_ARROW_POLO_DRL = "clusterarrowpolodrl"
     const val CLUSTER_ARROW_POLO_TAILLIGHT = "clusterarrowpolotaillight"
+    /** The Polo's full lighting (the 3D model's own optical sets): fog light
+     *  "auto"/"on"/"off" (off to start with, as the bumper wore only the DRL),
+     *  indicators "off"/"left"/"right"/"hazard", brake and reverse switches, the
+     *  master switch for the lights' breathing, and each main light's intensity
+     *  in percent (100 as made). Headlight and taillight also take "breath" in
+     *  their own keys above. Only read while Arrow HUD is on with no route. */
+    const val CLUSTER_ARROW_POLO_FOG = "clusterarrowpolofog"
+    const val CLUSTER_ARROW_POLO_INDICATOR = "clusterarrowpoloindicator"
+    const val CLUSTER_ARROW_POLO_BRAKE = "clusterarrowpolobrake"
+    const val CLUSTER_ARROW_POLO_REVERSE = "clusterarrowpoloreverse"
+    const val CLUSTER_ARROW_POLO_LIGHTBREATH = "clusterarrowpololightbreath"
+    const val CLUSTER_ARROW_POLO_HEAD_PCT = "clusterarrowpoloheadpct"
+    const val CLUSTER_ARROW_POLO_DRL_PCT = "clusterarrowpolodrlpct"
+    const val CLUSTER_ARROW_POLO_TAIL_PCT = "clusterarrowpolotailpct"
+    /** The lighting editor: the saved per-model profile JSON (empty = automatic
+     *  detection), the function being test-lit, and the material highlighted. */
+    const val CLUSTER_ARROW_POLO_LIGHT_PROFILE = "clusterarrowpololightprofile"
+    const val CLUSTER_ARROW_POLO_LIGHT_TEST = "clusterarrowpololighttest"
+    const val CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT = "clusterarrowpololighthighlight"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
@@ -1088,12 +1107,22 @@ class Prefs(ctx: Context) {
     /** One of the Polo's lights: "auto" (DRL alone by day, every light by night),
      *  "on" or "off"; automatic until another is picked. */
     fun clusterArrowPoloLight(key: String): String =
-        s(key, "auto").takeIf { it == "on" || it == "off" } ?: "auto"
+        s(key, "auto").takeIf { it == "on" || it == "off" || it == "breath" } ?: "auto"
+    /** The fog light's mode: off until picked (the bumper wore only the DRL). */
+    fun clusterArrowPoloFog(): String =
+        s(PreferenceKeys.CLUSTER_ARROW_POLO_FOG, "off")
+            .takeIf { it == "auto" || it == "on" } ?: "off"
+    /** The indicators: off, left, right or hazard (front and rear together). */
+    fun clusterArrowPoloIndicator(): String =
+        s(PreferenceKeys.CLUSTER_ARROW_POLO_INDICATOR, "off")
+            .takeIf { it == "left" || it == "right" || it == "hazard" } ?: "off"
+    /** One main light's intensity in percent (100 as made). */
+    fun clusterArrowPoloLightPct(key: String): Int = i(key, 100).coerceIn(0, 200)
     /** Whether that light is lit now, [night] being the display's day and night and
      *  [drl] the daytime running light (the one automatic keeps on by day). */
     fun clusterArrowPoloLightOn(key: String, night: Boolean, drl: Boolean): Boolean =
         when (clusterArrowPoloLight(key)) {
-            "on" -> true
+            "on", "breath" -> true
             "off" -> false
             else -> night || drl
         }

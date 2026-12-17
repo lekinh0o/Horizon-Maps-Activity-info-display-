@@ -23,6 +23,12 @@ import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
 import com.headunit.launcher.PoloAssets
+import com.headunit.launcher.ui.lighting.LightFunction
+import com.headunit.launcher.ui.lighting.VehicleLightDetector
+import com.headunit.launcher.ui.lighting.VehicleLightingController
+import com.headunit.launcher.ui.lighting.VehicleLightingProfile
+import com.headunit.launcher.ui.lighting.VehicleMaterialMapper
+import com.headunit.launcher.ui.lighting.VehicleModelAnalyzer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.cos
@@ -67,10 +73,12 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
     private var px = 0
     private var py = 0
     private var breathPct = 100
-    private var headlight = false
-    private var drl = true
-    private var taillight = false
     private var night = false
+    private var lightProfileJson = ""
+    private var lightTest = ""
+    private var lightHighlight = -1
+    private val lighting = VehicleLightingController()
+    private var profile: VehicleLightingProfile? = null
 
     private var failed = false
     private var destroyed = false
@@ -97,9 +105,6 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
     // material list (gltfio hands them back in that order; the node names don't
     // carry the material, and one merged mesh wears several)
     private val paint = ArrayList<MaterialInstance>()
-    private val headlightMats = ArrayList<MaterialInstance>()
-    private val drlMats = ArrayList<MaterialInstance>()
-    private val taillightMats = ArrayList<MaterialInstance>()
 
     init {
         isOpaque = true
@@ -172,7 +177,7 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
         resources.loadResources(model)
         model.releaseSourceData()
         sc.addEntities(model.entities)
-        collectMaterials(model)
+        collectMaterials(model, bytes)
         applyMaterials()
         placeCamera()
 
@@ -206,37 +211,42 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
         helper.attachTo(this)
     }
 
-    private fun collectMaterials(model: FilamentAsset) {
-        // the shipped GLB's materials, in order: 0 carpaint_C1, 8 taillight,
-        // 17 headlight_lens, 20 drl (22 in all). Anything else is not the model
-        // this spike was built against, so fail back to the sprite rather than
-        // paint the wrong part
+    private fun collectMaterials(model: FilamentAsset, glb: ByteArray) {
+        // universal lighting: analyse the GLB, detect each optical set, and let
+        // a saved profile (the editor's manual mapping) win over detection.
+        // No material count or index is assumed - a different vehicle GLB gets
+        // its own detection and its own profile, with no code change
+        val info = VehicleModelAnalyzer.analyze(glb)
+            ?: throw IllegalStateException("Polo GLB would not analyse")
+        val detected = VehicleLightDetector.detect(MODEL_ID, info)
+        val saved = VehicleLightingProfile.fromJson(lightProfileJson)
+            ?.takeIf { it.model == MODEL_ID }
+        val inForce = saved ?: detected
+        profile = inForce
         // the material instances live on the asset's instance (FilamentAsset
-        // itself has no getMaterialInstances in the Java API)
+        // itself has no getMaterialInstances in the Java API), in GLB order
         val mats = model.instance.materialInstances
-        if (mats.size != 22) throw IllegalStateException("Polo GLB materials changed")
-        paint.add(mats[0])
-        taillightMats.add(mats[8])
-        headlightMats.add(mats[17])
-        drlMats.add(mats[20])
+        paint.addAll(VehicleMaterialMapper.paint(inForce, mats))
+        VehicleMaterialMapper.bind(lighting, inForce, mats)
+        applyEditorState(mats)
     }
 
-    /** The picked colour on the paint, the lamps' emissive as their switches stand. */
+    /** Editor test/highlight, re-applied when the settings move them. */
+    private fun applyEditorState(mats: Array<MaterialInstance>? = null) {
+        lighting.setTestFunction(
+            LightFunction.of(lightTest).takeIf { it != LightFunction.NONE })
+        val instances = mats ?: asset?.instance?.materialInstances
+        lighting.setHighlight(
+            if (lightHighlight in (instances?.indices ?: IntRange.EMPTY))
+                arrayOf(instances!![lightHighlight]) else null)
+    }
+
+    /** The picked colour on the paint; the lamps are the controller's. */
     private fun applyMaterials() {
         val r = srgbToLinear(((colour shr 16) and 0xFF) / 255.0f)
         val g = srgbToLinear(((colour shr 8) and 0xFF) / 255.0f)
         val b = srgbToLinear((colour and 0xFF) / 255.0f)
         for (mat in paint) mat.setParameter("baseColorFactor", r, g, b, 1.0f)
-        // emissive past 1 is a light, not a colour: the headlight strongest, the
-        // DRL in the bumper discreet, the taillight red - as the sprite wears them
-        for (mat in headlightMats) mat.setParameter("emissiveFactor",
-            if (headlight) 1.8f else 0.0f, if (headlight) 2.0f else 0.0f,
-            if (headlight) 2.2f else 0.0f)
-        for (mat in drlMats) mat.setParameter("emissiveFactor",
-            if (drl) 0.9f else 0.0f, if (drl) 1.02f else 0.0f, if (drl) 1.2f else 0.0f)
-        for (mat in taillightMats) mat.setParameter("emissiveFactor",
-            if (taillight) 1.6f else 0.0f, if (taillight) 0.08f else 0.0f,
-            if (taillight) 0.10f else 0.0f)
     }
 
     private fun srgbToLinear(c: Float): Float =
@@ -283,10 +293,17 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
     /** The Polo's values from the settings, applied straight away. */
     fun setState(active: Boolean, colour: Int, angleDeg: Int, camHeight: Int,
                  sizePct: Int, px: Int, py: Int, breathPct: Int,
-                 headlight: Boolean, drl: Boolean, taillight: Boolean, night: Boolean) {
-        val lightsChanged = headlight != this.headlight || drl != this.drl ||
-            taillight != this.taillight || colour != this.colour
+                 headlightMode: String, drlMode: String, taillightMode: String,
+                 fogMode: String, indicatorMode: String, brake: Boolean,
+                 reverse: Boolean, lightsBreathing: Boolean,
+                 headlightPct: Int, drlPct: Int, taillightPct: Int,
+                 lightProfileJson: String, lightTest: String, lightHighlight: Int,
+                 night: Boolean) {
+        val colourChanged = colour != this.colour
         val nightChanged = night != this.night
+        val profileChanged = lightProfileJson != this.lightProfileJson
+        val editorChanged = lightTest != this.lightTest ||
+            lightHighlight != this.lightHighlight
         this.active = active
         this.colour = colour
         this.angleDeg = angleDeg
@@ -295,13 +312,32 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
         this.px = px
         this.py = py
         this.breathPct = breathPct
-        this.headlight = headlight
-        this.drl = drl
-        this.taillight = taillight
         this.night = night
+        this.lightProfileJson = lightProfileJson
+        this.lightTest = lightTest
+        this.lightHighlight = lightHighlight
+        lighting.setState(headlightMode, drlMode, taillightMode, fogMode,
+            indicatorMode, brake, reverse, lightsBreathing, night,
+            headlightPct, drlPct, taillightPct)
         if (failed || destroyed) return
         try {
-            if (lightsChanged) applyMaterials()
+            if (profileChanged) asset?.let { model ->
+                // a manual mapping was saved: rebind the channels in place,
+                // the model itself is never reloaded or altered
+                val saved = VehicleLightingProfile.fromJson(lightProfileJson)
+                    ?.takeIf { it.model == MODEL_ID }
+                if (saved != null) {
+                    profile = saved
+                    paint.clear()
+                    paint.addAll(VehicleMaterialMapper.paint(
+                        saved, model.instance.materialInstances))
+                    VehicleMaterialMapper.bind(
+                        lighting, saved, model.instance.materialInstances)
+                    applyMaterials()
+                }
+            }
+            if (editorChanged) applyEditorState()
+            if (colourChanged) applyMaterials()
             if (nightChanged) {
                 indirectLight?.intensity = if (night) NIGHT_AMBIENT else DAY_AMBIENT
                 engine?.let { eng ->
@@ -341,6 +377,9 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
         if (!helper.isReadyToRender) return
         try {
             breathe(frameTimeNanos)
+            // the lights read the same monotonic clock; startNanos is set by
+            // breathe() on the first frame
+            lighting.update((frameTimeNanos - startNanos) / 1_000_000_000.0)
             if (rend.beginFrame(chain, frameTimeNanos)) {
                 rend.render(vw)
                 rend.endFrame()
@@ -431,6 +470,7 @@ class PoloFilamentView(context: Context) : TextureView(context), Choreographer.F
     }
 
     private companion object {
+        const val MODEL_ID = "polo_mk6"
         // ambient and key light, day and night (the exposure is the sunny f/16 one)
         const val DAY_AMBIENT = 26000.0f
         const val NIGHT_AMBIENT = 9000.0f

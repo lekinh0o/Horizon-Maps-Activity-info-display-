@@ -567,24 +567,73 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                             if (cluster && arrowHud) item {
                                 SetChoice("st-cluarrowpolohead", L.t("Polo headlight"),
-                                    listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+                                    listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
+                                        "breath" to L.t("Breathing")),
                                     prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT),
                                     L.t("Automatic lights every light by night and only the DRL by day")) {
                                     prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, it) }
                             }
                             if (cluster && arrowHud) item {
+                                val v = prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT)
+                                SetStepper("st-cluarrowpoloheadpct", L.t("Polo headlight intensity"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT, (v - 10).coerceAtLeast(0)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT, (v + 10).coerceAtMost(200)) })
+                            }
+                            if (cluster && arrowHud) item {
                                 SetChoice("st-cluarrowpolodrl", L.t("Polo DRL"),
                                     listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
                                     prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL),
-                                    L.t("The daytime running light in the bumper, where the fog light sits")) {
+                                    L.t("The daytime running light, independent of the headlight")) {
                                     prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL, it) }
                             }
                             if (cluster && arrowHud) item {
+                                val v = prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT)
+                                SetStepper("st-cluarrowpolodrlpct", L.t("Polo DRL intensity"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT, (v - 10).coerceAtLeast(0)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT, (v + 10).coerceAtMost(200)) })
+                            }
+                            if (cluster && arrowHud) item {
                                 SetChoice("st-cluarrowpolotail", L.t("Polo taillight"),
-                                    listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+                                    listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
+                                        "breath" to L.t("Breathing")),
                                     prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT),
                                     L.t("Automatic lights every light by night and only the DRL by day")) {
                                     prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, it) }
+                            }
+                            if (cluster && arrowHud) item {
+                                val v = prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT)
+                                SetStepper("st-cluarrowpolotailpct", L.t("Polo taillight intensity"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT, (v - 10).coerceAtLeast(0)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT, (v + 10).coerceAtMost(200)) })
+                            }
+                            if (cluster && arrowHud &&
+                                (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) == "breath" ||
+                                    prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) == "breath")) item {
+                                SetSwitch("st-cluarrowpololightbreath", L.t("Polo lights breathing"),
+                                    L.t("The lights in breathing mode rise and fall; off, they hold steady"),
+                                    prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true)) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, it) }
+                            }
+                            if (cluster && arrowHud) item {
+                                SetChoice("st-cluarrowpolofog", L.t("Polo fog light"),
+                                    listOf("off" to L.t("Off"), "auto" to L.t("Automatic"), "on" to L.t("On")),
+                                    prefs.clusterArrowPoloFog(),
+                                    L.t("The fog light in the bumper; automatic lights it by night")) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_FOG, it) }
+                            }
+                            if (cluster && arrowHud) item {
+                                SetChoice("st-cluarrowpoloind", L.t("Polo indicators"),
+                                    listOf("off" to L.t("Off"), "left" to L.t("Left"), "right" to L.t("Right"),
+                                        "hazard" to L.t("Hazard")),
+                                    prefs.clusterArrowPoloIndicator(),
+                                    L.t("Front and rear indicators together, as a car blinks them")) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_INDICATOR, it) }
+                            }
+                            if (cluster && arrowHud) item {
+                                SetSwitch("st-cluarrowpolobrake", L.t("Polo brake light"),
+                                    L.t("The brake light at full red, over the taillight"),
+                                    prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, false)) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, it) }
                             }
                             if (cluster && arrowHud) item {
                                 SetNudgeArrows("st-cluarrowpolopos", L.t("Polo position"),
