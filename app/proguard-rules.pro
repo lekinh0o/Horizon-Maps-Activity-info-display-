@@ -33,3 +33,9 @@
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -dontwarn com.k2fsa.sherpa.onnx.**
 -dontwarn org.apache.commons.compress.**
+
+# Filament (the real-3D Polo): native code calls back into these classes, so nothing
+# in them may be removed or renamed. (The AARs bring consumer rules of their own;
+# this is the belt to their braces, as with the voice above.)
+-keep class com.google.android.filament.** { *; }
+-dontwarn com.google.android.filament.**

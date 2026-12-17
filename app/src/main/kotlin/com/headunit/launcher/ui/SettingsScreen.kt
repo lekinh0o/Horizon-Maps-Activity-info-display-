@@ -3377,6 +3377,39 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 },
                 modifier = Modifier.fillMaxSize(),
             )
+            // Spike, stage 1 of the real-3D Polo: the waiting face rendered by
+            // Filament from the model's own GLB, over the sprite (which still
+            // draws underneath and on the real display). It stays composed while
+            // this Arrow preview is up - hidden and not rendering on the guiding
+            // face - and is let go whole when the page or the style leaves. If
+            // the engine or the model fails, it reports once and the sprite
+            // underneath is the preview again, exactly as before the spike
+            var filamentFailed by remember { mutableStateOf(false) }
+            if (!filamentFailed) androidx.compose.ui.viewinterop.AndroidView(
+                factory = { vctx ->
+                    PoloFilamentView(vctx).apply {
+                        onFailed = { filamentFailed = true }
+                    }
+                },
+                update = { v ->
+                    v.setState(
+                        active = poloPreview,
+                        colour = poloColour,
+                        angleDeg = poloAngle,
+                        camHeight = poloCam,
+                        sizePct = poloSize,
+                        px = poloPx,
+                        py = poloPy,
+                        breathPct = poloBreath,
+                        headlight = poloHeadlight,
+                        drl = poloDrl,
+                        taillight = poloTaillight,
+                        night = night,
+                    )
+                },
+                modifier = Modifier.fillMaxSize()
+                    .graphicsLayer { alpha = if (poloPreview) 1f else 0f },
+            )
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
         } else if (prefs.b(PreferenceKeys.CLUSTER_MAP, true)) {

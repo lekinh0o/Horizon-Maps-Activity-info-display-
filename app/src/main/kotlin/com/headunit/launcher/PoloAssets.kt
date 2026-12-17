@@ -41,6 +41,16 @@ object PoloAssets {
         return uri
     }
 
+    /**
+     * The whole optimised model as one GLB, for the Filament spike in the
+     * driver-display preview: the same model the simulator and the sprite frames
+     * were rendered from, with its own paint, lamp and DRL materials, decoded from
+     * its base64 asset. Null when it won't decode; the preview keeps the sprite.
+     */
+    fun filamentModelBytes(ctx: Context): ByteArray? = try {
+        decode(ctx, "polo_filament.glb.b64")
+    } catch (e: Throwable) { null }
+
     private val decoders = HashMap<String, BitmapRegionDecoder?>()
 
     /** One 768x768 frame of a sheet ("polo_paint.webp", 12x3 frames: the view

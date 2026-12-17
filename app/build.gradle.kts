@@ -157,6 +157,13 @@ dependencies {
     implementation("com.xdcobra.sherpa:sherpa-onnx:1.13.7-1")
     // Unpacking the downloaded voice (.tar.bz2). Apache-2.0.
     implementation("org.apache.commons:commons-compress:1.28.0")
+    // The real-3D Polo (spike): Google's Filament PBR engine and its glTF loader, which
+    // imports the model's .glb as it is. Pinned to 1.75.1: 1.76 and later need
+    // compileSdk 37 and Kotlin 2.3, and this project is on 36 / 2.2. Apache-2.0.
+    // (gltfio-android brings filament-android with it; filament-utils is not needed -
+    // no KTX environment is loaded, the ambient light is built in code.)
+    implementation("com.google.android.filament:filament-android:1.75.1")
+    implementation("com.google.android.filament:gltfio-android:1.75.1")
 
     // Google Play edition only: Google's billing library, for the Horizon Maps subscription. (It also tells Play Console the app
     // sells something, which Play needs to see in an uploaded build before a subscription can be set up there.) The GitHub edition
