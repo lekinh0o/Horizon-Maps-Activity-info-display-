@@ -4618,7 +4618,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             camAt = now; camPos = p.pos
             // the cameras within 6 km: warned about as you approach, and drawn on the map (route or not)
             scope.launch {
-                val found = withContext(Dispatchers.IO) { localCameras(p.pos, 6000.0) ?: Overpass.cameras(p.pos, 6000) }
+                // fresh OpenStreetMap first when there's a connection: a downloaded area's camera file only changes when the
+                // pack is rebuilt, so cameras removed from the road (and from OpenStreetMap) kept warning from the pack
+                // forever. The pack is the fallback for no signal / offline mode / a failed lookup (null, not empty).
+                val found = withContext(Dispatchers.IO) {
+                    (if (online()) Overpass.cameras(p.pos, 6000) else null) ?: localCameras(p.pos, 6000.0)
+                }
                 // a failed lookup (weak signal, busy server) keeps the ones already shown and tries again in about half a minute
                 if (found == null) { camAt = System.currentTimeMillis() - 90_000L; camPos = null }
                 else { aroundCams = found; mergeCams() }
@@ -4651,12 +4656,17 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             for (c in cameras) {
                 val d = Geo.dist(p.pos, c)
                 if (d > warnAt || d >= bestD) continue
-                val diff = abs(((Geo.bearing(p.pos, c) - p.heading + 540.0) % 360.0) - 180.0)
+                val signed = ((Geo.bearing(p.pos, c) - p.heading + 540.0) % 360.0) - 180.0
+                val diff = abs(signed)
                 // ahead of you and close to the line you're driving along (how far to the side, not an angle: 35 degrees is 280 m
                 // to the side at 500 m, so cameras on other roads set off alerts). A little more room close in, where the camera
-                // is often beside the road
-                val side = d * kotlin.math.sin(Math.toRadians(diff))
-                if (diff < 80.0 && side < (if (d < 150.0) 40.0 else 30.0) && camFacesUs(c, p.heading)) { best = c; bestD = d }
+                // is often beside the road. The side is signed (positive = your right, where cameras for your direction stand
+                // in right-hand traffic): one well to your left is on the other carriageway or the far shoulder, checking the
+                // traffic coming the other way — unless its mapped direction says it checks yours (a median camera).
+                val side = d * kotlin.math.sin(Math.toRadians(signed))
+                val known = Overpass.camDir[Overpass.camKey(c)] != null
+                val leftRoom = if (known) -30.0 else -12.0
+                if (diff < 80.0 && side > leftRoom && side < (if (d < 150.0) 40.0 else 30.0) && camFacesUs(c, p.heading)) { best = c; bestD = d }
             }
         }
         cameraDist = if (best != null) bestD.toInt() else null
@@ -6490,13 +6500,15 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     grid.getOrPut(key(r.pts[n].lat, r.pts[n].lon)) { ArrayList() }.add(pts.size)
                     pts += r.pts[n]; offs += r.cum[n]; last = r.cum[n]
                 }
-                val out = ArrayList<Pair<LL, Double>>()
+                // each matched camera with its signed distance from the route line: positive = to your right, where cameras
+                // for your direction stand in right-hand traffic; negative = to your left (median, or the other carriageway)
+                val matched = ArrayList<Triple<LL, Double, Double>>()
                 val kx = 111_320.0 * cos(Math.toRadians(c0Lat(r))); val ky = 110_540.0
                 for (c in cams) {
                     // the distance from the camera to the route's line itself (not just its nearest point, which could be 25 m
                     // away along the road): within 30 m it's on the route. It used to be 45 m from a point, which took in
                     // cameras on a road alongside and gave alerts with no camera coming up
-                    var bestD = 30.0; var off = -1.0
+                    var bestD = 30.0; var off = -1.0; var side = 0.0
                     val k = key(c.lat, c.lon)
                     var bi = -1
                     for (dy in -1..1) for (dx in -1..1) grid[k + dy * 1000003L + dx]?.forEach { i ->
@@ -6507,17 +6519,32 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                         val l2 = dx2 * dx2 + dy2 * dy2
                         val t = if (l2 > 0.01) (-(ax * dx2 + ay * dy2) / l2).coerceIn(0.0, 1.0) else 0.0
                         val d = Math.hypot(ax + dx2 * t, ay + dy2 * t)
-                        if (d < bestD) { bestD = d; off = offs[i] + (offs[i + 1] - offs[i]) * t; bi = i }
+                        if (d < bestD) {
+                            bestD = d; off = offs[i] + (offs[i + 1] - offs[i]) * t; bi = i
+                            // signed side: cross of the travel direction with (camera - segment start), over the length;
+                            // in east/north metres a positive cross puts the camera to the left, so flip it
+                            side = if (l2 > 0.01) -((dx2 * -ay - dy2 * -ax) / Math.sqrt(l2)) else 0.0
+                        }
                     }
                     // a camera that checks the other carriageway (it's known which way it points): not on your route
                     val cd = Overpass.camDir[Overpass.camKey(c)]
-                    // Directionless camera records are ambiguous on divided roads: require a tighter route-line match.
-                    if (cd == null && bestD > 17.0) off = -1.0
+                    if (cd == null) {
+                        // No mapped direction, so the side has to speak: well to your left is across the median or on the
+                        // far shoulder, checking traffic coming the other way (a median camera for your direction stands
+                        // within about 10 m of your carriageway's line); far to your right is a parallel road.
+                        if (side < -12.0 || side > 20.0) off = -1.0
+                    }
                     if (off >= 0 && cd != null && bi >= 0 && bi + 1 < pts.size && abs(angDiff(cd, Geo.bearing(pts[bi], pts[bi + 1]))) > 75.0) off = -1.0
                     // (the same camera mapped twice, on the road and beside it, is one camera: one alert)
-                    if (off >= 0 && out.none { abs(it.second - off) < 40.0 && Geo.dist(it.first, c) < 60.0 }) out += c to off
+                    if (off >= 0 && matched.none { abs(it.second - off) < 40.0 && Geo.dist(it.first, c) < 60.0 }) matched += Triple(c, off, side)
                 }
-                out.sortBy { it.second }
+                // Cameras for the two directions often stand as a pair, one on each side at nearly the same spot: with no
+                // mapped direction on the left-hand one, the right-hand one is yours and the left-hand one is not. (A lone
+                // left-hand camera stays: it may be a median camera checking your direction.)
+                val out = matched.filter { m ->
+                    m.third >= -4.0 || Overpass.camDir[Overpass.camKey(m.first)] != null ||
+                        matched.none { o -> o !== m && o.third >= -4.0 && abs(o.second - m.second) < 100.0 }
+                }.map { it.first to it.second }.sortedBy { it.second }
                 out
             }
             if (camsRoute === r) { routeCams = found; hazardSig = 0; mergeCams() }
@@ -6900,8 +6927,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         for (r in list) {
             val d = Geo.dist(p.pos, r.pos)
             if (d < 40 || d > 600) continue
-            val diff = abs(((Geo.bearing(p.pos, r.pos) - p.heading + 540.0) % 360.0) - 180.0)
-            if (diff < 50 && policeAlerted.add(r.t)) {
+            val signed = ((Geo.bearing(p.pos, r.pos) - p.heading + 540.0) % 360.0) - 180.0
+            val diff = abs(signed)
+            // close to your line of travel, not just inside a 50-degree cone (at 600 m that cone is 460 m wide and takes
+            // in the other carriageway and parallel roads)
+            val side = d * kotlin.math.sin(Math.toRadians(signed))
+            if (diff < 50 && side > -35.0 && side < 35.0 && policeAlerted.add(r.t)) {
                 chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
                 raiseAlert(if (r.kind == "mobilecam") "camera" else if (r.kind == "traffic") "jam" else "report", L.t("{0} reported ahead", L.t(reportName(r.kind))))
                 speak(L.t("{0} reported ahead", L.t(reportName(r.kind))), true)

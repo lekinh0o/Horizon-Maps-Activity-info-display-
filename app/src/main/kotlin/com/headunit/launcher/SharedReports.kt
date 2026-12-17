@@ -5,6 +5,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.round
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -181,8 +182,11 @@ object SharedReportLogic {
     }
 
     /**
-     * The report to warn about now, if any: 40 m to [reach] metres ahead, within 50 degrees of the way you're going, and (when
+     * The report to warn about now, if any: 40 m to [reach] metres ahead, close to your line of travel, and (when
      * the reporter's heading is known) reported by someone going your way, so a crash on the other carriageway doesn't warn you.
+     * "Close to your line" is a lateral distance, not just the old 50-degree cone: at 600 m that cone is 460 m wide, so a
+     * mobile camera or police report on the other carriageway (or a parallel road) warned you as if it were yours. With the
+     * reporter's heading unknown the corridor is tighter still, as nothing else tells the two directions apart.
      */
     fun ahead(list: List<SharedReport>, at: LL, heading: Double, reach: Double = 600.0, skip: (SharedReport) -> Boolean): SharedReport? {
         var best: SharedReport? = null; var bd = Double.MAX_VALUE
@@ -190,7 +194,11 @@ object SharedReportLogic {
             val d = flatDist(at, r.lat, r.lon)
             if (d < 40.0 || d > reach || d >= bd || skip(r)) continue
             val p = LL(r.lat, r.lon)
-            if (angle(Geo.bearing(at, p), heading) > 50.0) continue
+            val signed = ((Geo.bearing(at, p) - heading + 540.0) % 360.0) - 180.0
+            if (abs(signed) > 50.0) continue
+            val side = d * sin(Math.toRadians(signed))
+            val room = if (r.heading >= 0) 35.0 else 25.0
+            if (side < -room || side > room) continue
             if (r.heading >= 0 && angle(r.heading.toDouble(), heading) > 60.0) continue
             best = r; bd = d
         }
