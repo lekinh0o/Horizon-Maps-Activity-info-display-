@@ -506,11 +506,19 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // pivot at its left), so the layout cap is the visible room divided by
             // that stretch: on the glass the card never passes the area, and it
             // still wraps its content inside that, never stretched empty
-            val (pcW, _) = if (hudShowing()) prefs.clusterHudCardWH() else prefs.clusterCardWH()
-            val maxW = ((area.width() - 2 * gap) * 100 / pcW.coerceIn(10, 200))
-                .coerceAtLeast((60 * barDens).toInt())
+            val (pcW, pcH) = if (hudShowing()) prefs.clusterHudCardWH() else prefs.clusterCardWH()
+            // the writing is laid out content-times bigger (updateTripBar), so
+            // the layout cap grows by the same factor: unscaled, the cap bound
+            // first and the card on the glass came out area/content wide -
+            // raising the width percent shrank it, and the trip row wrapped
+            // into the height. Scaled, the cap binds exactly where it did
+            // before the writing grew, and width/height rule the glass again
+            val pcContent = kotlin.math.sqrt(pcW.coerceIn(10, 200) * pcH.coerceIn(10, 200) / 10000f)
+            val maxW = ((area.width() - 2 * gap) * 100 * pcContent / pcW.coerceIn(10, 200))
+                .toInt().coerceAtLeast((60 * barDens * pcContent).toInt())
             cardTrip?.maxWidth = maxW
-            cardStreet?.maxWidth = (maxW - (cardArrow?.width ?: 0) - (24 * barDens).toInt()).coerceAtLeast((60 * barDens).toInt())
+            cardStreet?.maxWidth = (maxW - (cardArrow?.width ?: 0) - (24 * barDens * pcContent).toInt())
+                .coerceAtLeast((60 * barDens * pcContent).toInt())
             val anchor = anchorOf(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
             // Pixels now, not percent: fold the legacy nudges into CLUSTER_CARD_PX/PY the first time the
             // card is measured, using this display's real geometry so the card does not jump. Sideways
@@ -1438,7 +1446,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             cardArrow?.let { a ->
                 val boxH = (size * 2.1f * barDens * content).toInt()
                 a.layoutParams = android.widget.LinearLayout.LayoutParams(boxH, boxH)
+                val ap = (4 * barDens * content).toInt(); a.setPadding(ap, ap, ap, ap)
             }
+            // the words' own inset grows with the writing as well: left at the
+            // base size, the layout was not quite content-times the old one
+            (cardTurn as? android.widget.LinearLayout)?.getChildAt(1)
+                ?.setPadding((8 * barDens * content).toInt(), 0, 0, 0)
             card.pivotX = 0f; card.pivotY = 0f
             card.scaleX = cardW / (100f * content)
             card.scaleY = cardH / (100f * content)
@@ -2398,7 +2411,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             paint.typeface = android.graphics.Typeface.create(
                 android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             paint.textSize = 66f * u * textScale * ds * distContent
-            paint.textScaleX = (distW.coerceIn(10, 200) / (100f * distContent)).coerceIn(0.1f, 2f)
+            paint.textScaleX = (distW.coerceIn(10, 200) / (100f * distContent)).coerceIn(0.05f, 4.5f)
             val distMeasW = paint.measureText(distText)
             // width % stretches the writing sideways: the wrap room follows it too,
             // so a wider pick always shows and a short road still makes a narrower

@@ -3428,8 +3428,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         // each percent stretches the whole card on its own axis, as
                         // on the display (height was the writing's size alone there,
                         // compensated sideways, and read as no change)
-                        scaleX = cardWScale.coerceIn(0.1f, 2f)
-                        scaleY = cardScale.coerceIn(0.1f, 2f)
+                        // no 2x cap here: at extreme percents the stretch left
+                        // for this layer is up to 4.47 (200x10), and capping it
+                        // shrank the card on the glass below the picked width
+                        scaleX = cardWScale.coerceIn(0.05f, 4.5f)
+                        scaleY = cardScale.coerceIn(0.05f, 4.5f)
                         transformOrigin = TransformOrigin(0.5f, 0f)
                     }
                     .clip(RoundedCornerShape(((if (hudFill != null) 18 else 14) * k).dp))
@@ -3664,8 +3667,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
             Text(engine.speedLimit?.takeIf { it > 0.0 }?.let {
                 (Math.round(it * (if (imp) 2.23694 else 3.6) / 5.0) * 5).toInt().toString()
             } ?: "50", color = Color(0xFF111111), fontWeight = FontWeight.Bold,
-                fontSize = (24 * k * kotlin.math.sqrt((if (hud) prefs.clusterHudLimitWH() else prefs.clusterLimitWH()).let {
-                    it.first.coerceIn(10, 200) * it.second.coerceIn(10, 200) / 10000f })).sp, maxLines = 1)
+                // grows with the sign, but never past its picked height: at
+                // 200x10 the geometric mean alone overflowed the short sign
+                fontSize = (24 * k * (if (hud) prefs.clusterHudLimitWH() else prefs.clusterLimitWH()).let {
+                    minOf(kotlin.math.sqrt(it.first.coerceIn(10, 200) * it.second.coerceIn(10, 200) / 10000f),
+                        it.second.coerceIn(10, 200) / 100f) }).sp, maxLines = 1)
         }
         // the alert pill, centred under the turn card as on the display (at the top
         // in Arrow HUD, where there is no card), nudged from there by the same 20 px
@@ -3704,25 +3710,32 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                     // stretched whole by its width/height percents, so the clamp
                     // room shrinks by that stretch, as on the display
                     val alWH = if (hud || arrowHud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()
-                    val visW = alertW * alWH.first / 100f
-                    val visH = alertH * alWH.second / 100f
+                    // the layout measured here is content-times the base pill
+                    // (the writing grew), so the size on the glass divides
+                    // that back out before the percents stretch it
+                    val visW = alertW * alWH.first / (100f * alertContent)
+                    val visH = alertH * alWH.second / (100f * alertContent)
                     translationX = (prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0) * nudgeK)
                         .coerceIn(-maxOf(0f, (boxW - visW) / 2f), maxOf(0f, (boxW - visW) / 2f))
                     translationY = (prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0) * nudgeK)
                         .coerceIn(-alertTopDp * dens,
                             maxOf(-alertTopDp * dens, boxH - alertTopDp * dens - visH))
                 }
-                .clip(RoundedCornerShape((18 * k).dp))
-                .background(alertBase.copy(alpha = alertAlpha))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((18 * k).dp))
                 .widthIn(max = (900 * k * alertContent).dp)
                 .graphicsLayer {
                     // writing uniform by the geometric mean, stretch taking
-                    // up the rest of each axis, as on the display
-                    scaleX = ((if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).first / (100f * alertContent)).coerceIn(0.1f, 2f)
-                    scaleY = ((if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).second / (100f * alertContent)).coerceIn(0.1f, 2f)
+                    // up the rest of each axis, as on the display; no 2x cap:
+                    // extreme percents need up to 4.47 of stretch here
+                    scaleX = ((if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).first / (100f * alertContent)).coerceIn(0.05f, 4.5f)
+                    scaleY = ((if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).second / (100f * alertContent)).coerceIn(0.05f, 4.5f)
                     transformOrigin = TransformOrigin(0.5f, 0f)
                 }
+                // fill and edge inside the stretch, as the card's are: outside
+                // it only the writing stretched and the pill box itself barely
+                // followed the width/height percents
+                .clip(RoundedCornerShape((18 * k).dp))
+                .background(alertBase.copy(alpha = alertAlpha))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((18 * k).dp))
                 .padding(horizontal = (14 * k * alertContent).dp, vertical = (7 * k * alertContent).dp),
                 contentAlignment = Alignment.Center) {
                 Text(realAlert?.text ?: L.t("Speed camera ahead"), color = Color.White, fontWeight = FontWeight.Bold,
