@@ -1,0 +1,19 @@
+2021 Volkswagen Polo Plus — 3D model
+Author: Ddiaz Design
+Source: https://sketchfab.com/3d-models/2021-volkswagen-polo-plus-7e0130019e1b4feea72f2daa2c0cfd78
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+         (CC BY-NC-SA 4.0) — https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Files derived from the model above, under the same license (kept as base64 text,
+".b64", and decoded by the app):
+- car_body_polo.glb.b64   (painted bodywork)
+- car_parts_polo.glb.b64  (glass, lights, wheels and trim)
+- polo_paint.webp.b64 / polo_parts.webp.b64 (breathing-animation frames rendered
+  from the model: 36 view angles at three camera heights)
+- polo_headlight.webp.b64 / polo_drl.webp.b64 / polo_taillight.webp.b64
+  (each light's frames, lit only while that light is on)
+
+Changes made: interior and other unseen parts removed; textures replaced by flat
+colours; geometry simplified (212,740 -> 23,325 triangles); split into paint and
+parts so the app can repaint the bodywork; turned to face the app's way and scaled
+to the app's car size. No endorsement by the author is implied.

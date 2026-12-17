@@ -5693,8 +5693,14 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         return Value(models)
     }
 
-    /** The real 3D car's files for the chosen car type (Settings > Your arrow > Car type); the saloon is the original model. */
-    private fun carUri(part: String): String = if (carModel == "saloon" || carModel !in CAR_MODELS) "asset://models/car_$part.glb" else "asset://models/car_${part}_$carModel.glb"
+    /** The real 3D car's files for the chosen car type (Settings > Your arrow > Car type); the saloon is the original model.
+     *  The Polo's halves are kept as base64 text and decoded to the app's own storage (PoloAssets); if that ever fails,
+     *  the saloon shows instead of no car at all. */
+    private fun carUri(part: String): String = when {
+        carModel == "polo" -> PoloAssets.modelUri(ctx, part) ?: "asset://models/car_$part.glb"
+        carModel == "saloon" || carModel !in CAR_MODELS -> "asset://models/car_$part.glb"
+        else -> "asset://models/car_${part}_$carModel.glb"
+    }
 
     /** The model files: the coloured part and the untinted part (your own model is one file, used for both, the second hidden). */
     private fun modelUris(): Pair<String, String> = when (modelShape) {
@@ -5817,7 +5823,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         return listOf(Prism(shape, 0.0, 0.19, shade(col, 1f)))
     }
 
-    /** Which car the "Car" locator is: saloon, hatch, estate, suv, pickup, van or sports (Settings > Your arrow). */
+    /** Which car the "Car" locator is: saloon, hatch, estate, suv, pickup, van, sports or
+     *  polo (Settings > Your arrow). The Polo is a real model (Ddiaz Design, CC BY-NC-SA,
+     *  see assets/models/POLO-LICENSE.txt): its paint is the tinted body file and everything
+     *  else the untinted parts, as the built-in cars are split, so Car colour paints it and
+     *  the default white keeps its own yellow. */
     @Volatile var carModel = "saloon"
         private set
     fun setCarModel(m: String) {
@@ -5842,6 +5852,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     fun carPreview(model: String, col: String): Bitmap = renderSprite(carParts(col, model), 300.0 / 5.4, 0.0, 0.0, true)
 
     private fun carParts(col: String, model: String = carModel): List<Prism> {
+        // the Polo's picture wears its own yellow at the default white, as the real model
+        // does (white there means "the model's own colour", not a white car)
+        val col = if (model == "polo" && col.equals("#F4F5F7", true)) "#C9A800" else col
         val body = shade(col, 1f); val lower = shade(col, 0.9f); val roof = shade(col, 1.05f)
         val glass = 0xFF2C4F8C.toInt(); val dark = 0xFF1B1E26.toInt(); val red = 0xFFE3262F.toInt()
         val l = ArrayList<Prism>()
@@ -5855,8 +5868,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             l += Prism(rrect(-x - 0.18, -x, y, y + 0.26, 0.08), z, z + 0.14, dark); l += Prism(rrect(x, x + 0.18, y, y + 0.26, 0.08), z, z + 0.14, dark)
         }
         when (model) {
-            // a short, rounded hatchback
-            "hatch" -> {
+            // a short, rounded hatchback (the Polo's picture too: its real model is the
+            // GLB, this is only where the model can't be drawn)
+            "hatch", "polo" -> {
                 wheels(1.2, -1.15)
                 l += Prism(rrect(-0.9, 0.9, -1.92, -1.62, 0.28), 0.1, 0.36, dark)
                 l += Prism(rrect(-1.0, 1.0, -1.86, 1.95, 0.8), 0.24, 0.6, lower)
@@ -7357,7 +7371,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         /** Stands in for the access token until one is entered (the map can't even be created without some token). */
         const val NO_TOKEN = "pk.none"
         /** The car shapes for the "Car" locator, in the order they're offered. */
-        val CAR_MODELS = listOf("saloon", "hatch", "estate", "suv", "pickup", "van", "sports")
+        val CAR_MODELS = listOf("saloon", "hatch", "estate", "suv", "pickup", "van", "sports", "polo")
     }
 }
 

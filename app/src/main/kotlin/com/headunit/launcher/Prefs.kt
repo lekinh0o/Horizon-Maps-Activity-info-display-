@@ -672,6 +672,25 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_ADDR_PY = "clusterarrowaddrpy"
     const val CLUSTER_ARROW_ADDR_W = "clusterarrowaddrw"
     const val CLUSTER_ARROW_ADDR_H = "clusterarrowaddrh"
+    /** Arrow HUD with no route: the Polo breathing on the black screen (instead of
+     *  the Immersive map it used to wear until a route guides). Its size in percent (50 to
+     *  200, 100 to start with) and its place as 20 px nudges from the centre (0,0 to start
+     *  with, so nothing jumps). Only read while Arrow HUD is on with no route guiding. */
+    const val CLUSTER_ARROW_POLO_SIZE = "clusterarrowpolosize"
+    const val CLUSTER_ARROW_POLO_PX = "clusterarrowpolopx"
+    const val CLUSTER_ARROW_POLO_PY = "clusterarrowpolopy"
+    /** The breathing Polo's view angle in degrees (40, front three-quarter, to start
+     *  with; 0 is the side, 220 the rear three-quarter), its camera height (0 low,
+     *  1 the usual, 2 high) and the breathing effect's size in percent (100 as
+     *  approved, 0 still). Its lights, each "auto", "on" or "off": automatic is
+     *  DRL alone by day and every light by night, following the display's day and
+     *  night. Only read while Arrow HUD is on with no route guiding. */
+    const val CLUSTER_ARROW_POLO_ANGLE = "clusterarrowpoloangle"
+    const val CLUSTER_ARROW_POLO_CAM = "clusterarrowpolocam"
+    const val CLUSTER_ARROW_POLO_BREATH = "clusterarrowpolobreath"
+    const val CLUSTER_ARROW_POLO_HEADLIGHT = "clusterarrowpoloheadlight"
+    const val CLUSTER_ARROW_POLO_DRL = "clusterarrowpolodrl"
+    const val CLUSTER_ARROW_POLO_TAILLIGHT = "clusterarrowpolotaillight"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
@@ -992,8 +1011,8 @@ class Prefs(ctx: Context) {
 
     /** Arrow HUD picked: while guiding, all black, no map, only the next change - a big
      *  neon arrow, its distance and road, and the trip figures apart at their own chosen
-     *  place; with no route guiding, the Immersive HUD profile shows instead, so the
-     *  display is never a waiting arrow. It shares the Immersive HUD accent colour below,
+     *  place; with no route guiding, the Polo breathes on the black instead, so
+     *  the display is never a waiting arrow. It shares the Immersive HUD accent colour below,
      *  so the colour picked once is the colour in both. */
     fun clusterArrowHud(): Boolean = clusterVisualStyle() == "arrow"
 
@@ -1058,6 +1077,26 @@ class Prefs(ctx: Context) {
         clusterCompWH(PreferenceKeys.CLUSTER_ALERT_W, PreferenceKeys.CLUSTER_ALERT_H, 100, 10, 200)
     fun clusterArrowAddrWH(): Pair<Int, Int> =
         clusterCompWH(PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H, 100, 10, 200)
+    /** The waiting Polo's size in Arrow HUD with no route (100 until another is picked). */
+    fun clusterArrowPoloSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, 100).coerceIn(50, 200)
+    /** The breathing Polo's view angle (front three-quarter until another is picked). */
+    fun clusterArrowPoloAngle(): Int = ((i(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, 40) % 360) + 360) % 360
+    /** Its camera height: 0 low, 1 the usual, 2 high. */
+    fun clusterArrowPoloCam(): Int = i(PreferenceKeys.CLUSTER_ARROW_POLO_CAM, 1).coerceIn(0, 2)
+    /** The breathing effect's size in percent (100 as approved, 0 still). */
+    fun clusterArrowPoloBreath(): Int = i(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, 100).coerceIn(0, 200)
+    /** One of the Polo's lights: "auto" (DRL alone by day, every light by night),
+     *  "on" or "off"; automatic until another is picked. */
+    fun clusterArrowPoloLight(key: String): String =
+        s(key, "auto").takeIf { it == "on" || it == "off" } ?: "auto"
+    /** Whether that light is lit now, [night] being the display's day and night and
+     *  [drl] the daytime running light (the one automatic keeps on by day). */
+    fun clusterArrowPoloLightOn(key: String, night: Boolean, drl: Boolean): Boolean =
+        when (clusterArrowPoloLight(key)) {
+            "on" -> true
+            "off" -> false
+            else -> night || drl
+        }
     /** The Immersive HUD profile's own width/height for the shared elements: until first
      *  moved there, each reads as Classic's current value, so opening the HUD jumps
      *  nothing; moving one writes only the HUD key, leaving Classic exactly as it was. */

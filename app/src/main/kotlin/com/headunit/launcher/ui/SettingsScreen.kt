@@ -661,7 +661,7 @@ private fun ArrowSection(prefs: Prefs, engine: NavEngine) {
         if (shapeCar) {
             val cur = prefs.s(PreferenceKeys.CAR_MODEL, "saloon")
             val colour = prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")
-            val names = listOf("saloon" to L.t("Saloon"), "hatch" to L.t("Hatchback"), "estate" to L.t("Estate"), "suv" to L.t("SUV"), "pickup" to L.t("Pickup"), "van" to L.t("Van"), "sports" to L.t("Sports"))
+            val names = listOf("saloon" to L.t("Saloon"), "hatch" to L.t("Hatchback"), "estate" to L.t("Estate"), "suv" to L.t("SUV"), "pickup" to L.t("Pickup"), "van" to L.t("Van"), "sports" to L.t("Sports"), "polo" to "Polo")
             SItem(L.t("Car type"), names.firstOrNull { it.first == cur }?.second)
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -679,6 +679,7 @@ private fun ArrowSection(prefs: Prefs, engine: NavEngine) {
                     }
                 }
             }
+            if (cur == "polo") SItem("Polo", L.t("Polo model by Ddiaz Design (CC BY-NC-SA). White keeps its own yellow; pick a colour to paint it"))
         }
         if (shapeCar) SColours(L.t("Car colour"), listOf(
             "#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
@@ -1789,7 +1790,9 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Arrow HUD trip place", "Arrow HUD trip position",
     "Arrow HUD trip width", "Arrow HUD trip height",
     "Arrow HUD address position", "Arrow HUD address width",
-    "Arrow HUD address height" -> "arrow"
+    "Arrow HUD address height",
+    "Polo size", "Polo breathing size", "Polo view angle", "Polo camera height",
+    "Polo headlight", "Polo DRL", "Polo taillight", "Polo position" -> "arrow"
     "Places in Immersive HUD",
     "Show places", "Fuel stations", "Fast food", "Bakeries",
     "Convenience stores", "Shopping centres", "Pharmacies", "Brand logos" -> "places"
@@ -1884,7 +1887,7 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // over the map colours below, not a replacement for them
             SChoice(L.t("Visual style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
                 prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic"),
-                L.t("Arrow HUD: Immersive HUD with no route, the big arrow while guiding"), wrap = true) {
+                L.t("Arrow HUD: the Polo breathing with no route, the big arrow while guiding"), wrap = true) {
                 prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it)
             }
             // the style by context: off, the style picked above is the style, as always;
@@ -2108,13 +2111,56 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H,
                     prefs.clusterArrowAddrWH())
             }
+            // the breathing Polo while no route guides: size, place, view and lights
+            // as the other elements', in the car colour picked (Your arrow > Car colour)
+            SSlider(L.t("Polo size"), prefs.clusterArrowPoloSize().toFloat(), 50f..200f, "%",
+                sub = L.t("The Polo breathing on the driver's display while no route guides"),
+                steps = 29, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, it) }
+            SSlider(L.t("Polo breathing size"), prefs.clusterArrowPoloBreath().toFloat(), 0f..200f, "%",
+                sub = L.t("How much the Polo rises, falls and shines while it waits; 0 is still"),
+                steps = 39, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, it) }
+            SSlider(L.t("Polo view angle"), prefs.clusterArrowPoloAngle().toFloat(), 0f..350f, "°",
+                sub = L.t("40° is the front three-quarter, 0° the side, 220° the rear three-quarter"),
+                steps = 34, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, it) }
+            SChoice(L.t("Polo camera height"),
+                listOf("0" to L.t("Low"), "1" to L.t("Usual"), "2" to L.t("High")),
+                prefs.clusterArrowPoloCam().toString(),
+                L.t("How high the camera looks at the breathing Polo")) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_CAM, it.toInt()) }
+            SChoice(L.t("Polo headlight"),
+                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT),
+                L.t("Automatic lights every light by night and only the DRL by day")) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, it) }
+            SChoice(L.t("Polo DRL"),
+                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL),
+                L.t("The daytime running light in the bumper, where the fog light sits")) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL, it) }
+            SChoice(L.t("Polo taillight"),
+                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT),
+                L.t("Automatic lights every light by night and only the DRL by day")) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, it) }
+            SNudgeArrows(L.t("Polo position"),
+                prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
+                move = { dx, dy ->
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX,
+                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0) + dx).coerceIn(-2000, 2000))
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY,
+                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0) + dy).coerceIn(-2000, 2000))
+                },
+                reset = {
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0)
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0)
+                })
         }
         "places" -> {
         // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
         // petrol starts off because the map already draws its own petrol-station icons there.
-        // The tab is always here: classic picks its kinds, the HUDs have their own switch
-        // (Arrow HUD wears Immersive with no route, so its places are the HUD's), and the
-        // brand logos switch is shared, shown once while places can show in a style in use
+        // The tab is always here: classic picks its kinds, Immersive HUD has its own switch
+        // (Arrow HUD has no map at all now), and the brand logos switch is shared, shown
+        // once while places can show in a style in use
         SGroup(L.t("Places"), footer = L.t("From OpenStreetMap, along the route; applies straight away.")) {
             if (classicInUse) {
                 SToggle(prefs, L.t("Show places"), PreferenceKeys.CLUSTER_POI, true,
@@ -2129,10 +2175,10 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     SToggle(prefs, L.t("Pharmacies"), PreferenceKeys.CLUSTER_POI_PHARMACY, true)
                 }
             }
-            if (hud || arrowHud) SToggle(prefs, L.t("Places in Immersive HUD"), PreferenceKeys.CLUSTER_HUD_PLACES, false,
+            if (hud) SToggle(prefs, L.t("Places in Immersive HUD"), PreferenceKeys.CLUSTER_HUD_PLACES, false,
                 L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"))
             if ((classicInUse && prefs.b(PreferenceKeys.CLUSTER_POI, true)) ||
-                ((hud || arrowHud) && prefs.clusterHudPlaces()))
+                (hud && prefs.clusterHudPlaces()))
                 SToggle(prefs, L.t("Brand logos"), PreferenceKeys.CLUSTER_POI_LOGOS, true,
                     L.t("A known chain wears its own logo instead of the generic icon; places with no logo keep the generic one"))
         }
@@ -2167,6 +2213,18 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // offered where it has an effect (the X/Y place below still moves the HUD arrow)
             if (classicInUse) SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
                 L.t("Show your car instead of the arrow"))
+            if (classicInUse && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
+                SChoice(L.t("Car type"), listOf("saloon" to L.t("Saloon"), "hatch" to L.t("Hatchback"), "estate" to L.t("Estate"), "suv" to L.t("SUV"), "pickup" to L.t("Pickup"), "van" to L.t("Van"), "sports" to L.t("Sports"), "polo" to "Polo"),
+                    prefs.s(PreferenceKeys.CAR_MODEL, "saloon"),
+                    if (prefs.s(PreferenceKeys.CAR_MODEL, "saloon") == "polo")
+                        L.t("Polo model by Ddiaz Design (CC BY-NC-SA). White keeps its own yellow; pick a colour to paint it") else null,
+                    wrap = true) { prefs.put(PreferenceKeys.CAR_MODEL, it) }
+                SChoice(L.t("Car colour"), listOf(
+            "#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
+            "#2F6BDF" to L.t("Blue"), "#5FB3E8" to L.t("Sky blue"), "#1FA39A" to L.t("Teal"), "#2E8B57" to L.t("Green"), "#6E8B3D" to L.t("Olive"), "#F2C230" to L.t("Yellow"),
+            "#F07C28" to L.t("Orange"), "#D7263D" to L.t("Red"), "#8E1B2E" to L.t("Burgundy"), "#7B4FC9" to L.t("Purple"), "#E86FA8" to L.t("Pink"), "#C9A27A" to L.t("Champagne"), "#6B4A35" to L.t("Brown"),
+                ), prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7"), wrap = true) { prefs.put(PreferenceKeys.CAR_COLOUR, it) }
+            }
             SSlider(L.t("Car left/right"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
                 sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
             SSlider(L.t("Car up/down"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY).toFloat(), -10f..carMaxY.toFloat(), "",
@@ -2880,6 +2938,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
     val c = LocalVw.current
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf("now") }
+    // Arrow HUD's waiting face in the preview: off, the example turn; on, the Polo
+    // breathing as it does with no route, so its size and place can be seen working
+    var poloPreview by remember { mutableStateOf(false) }
     // its own map, made once for this page and let go on leaving, set up as the cluster's is
     val map = remember {
         val dens = ctx.resources.displayMetrics.density
@@ -2927,7 +2988,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
     }
     val effStyle = prefs.clusterEffectiveStyle(previewNight)
     val arrowHud = effStyle == "arrow"
-    val hud = effStyle == "hud" || (effStyle == "arrow" && !engine.driving())
+    val hud = effStyle == "hud"
     val detail = if (hud) "lite" else prefs.clusterEffectiveDetail()
     val clusterFull = detail == "full"
     val cols = if (hud) "hud" else prefs.clusterColours()
@@ -3065,13 +3126,13 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                 update = { v ->
                     v.setData(
                         maneuver = "TURN_RIGHT",
-                        distText = "300 m",
+                        distText = if (poloPreview) L.t("No route") else "300 m",
                         roadText = L.t("Example turn"),
                         totalText = "12 min · 8,4 km · 16:32",
                         totalPos = prefs.clusterArrowTotalPos(),
                         accent = android.graphics.Color.parseColor(prefs.clusterHudColour()),
                         night = night,
-                        waiting = false,
+                        waiting = poloPreview,
                         textScale = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
                             -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f },
                         exit = 0, clockwise = false, exitAngle = Float.NaN, sides = null, area = null,
@@ -3089,6 +3150,21 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         addrH = prefs.clusterArrowAddrWH().second,
                         // an example four-lane junction, in the big arrow's place as
                         // on the display, so its size, place and tilt show while adjusting
+                        poloSize = prefs.clusterArrowPoloSize(),
+                        poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0),
+                        poloPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
+                        poloColour = android.graphics.Color.parseColor(
+                            prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7").let {
+                                if (it.equals("#F4F5F7", true)) "#C9A800" else it }),
+                        poloAngle = prefs.clusterArrowPoloAngle(),
+                        poloCam = prefs.clusterArrowPoloCam(),
+                        poloBreath = prefs.clusterArrowPoloBreath(),
+                        poloHeadlight = prefs.clusterArrowPoloLightOn(
+                            PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, night, drl = false),
+                        poloDrl = prefs.clusterArrowPoloLightOn(
+                            PreferenceKeys.CLUSTER_ARROW_POLO_DRL, night, drl = true),
+                        poloTaillight = prefs.clusterArrowPoloLightOn(
+                            PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, night, drl = false),
                         lanes = listOf(
                             listOf("STRAIGHT" to false) to false,
                             listOf("STRAIGHT" to false) to false,
@@ -3345,6 +3421,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                         Text(label, color = Color.White, fontSize = 13.sp,
                             fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
                     }
+                }
+                if (arrowHud) Box(Modifier.background(if (poloPreview) c.accent else Color.Transparent)
+                    .pressClick { poloPreview = !poloPreview }.padding(horizontal = 14.dp, vertical = 7.dp)) {
+                    Text("Polo", color = Color.White, fontSize = 13.sp,
+                        fontWeight = if (poloPreview) FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
         }

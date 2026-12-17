@@ -234,7 +234,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster) item {
                             SetChoice("st-cluvstyle", L.t("Visual style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
                                 prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic"),
-                                L.t("Arrow HUD: Immersive HUD with no route, the big arrow while guiding")) { prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it) }
+                                L.t("Arrow HUD: the Polo breathing with no route, the big arrow while guiding")) { prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it) }
                         }
                         if (cluster) item { SetSwitch("st-cluauto", L.t("Style by day and night"),
                             L.t("The driver's display wears one style by day and another by night, following the main screen's day and night"),
@@ -523,6 +523,68 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     { prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_H, (v - 5).coerceAtLeast(10)) },
                                     { prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_H, (v + 5).coerceAtMost(200)) })
                             }
+                            // the breathing Polo while no route guides, in the car
+                            // colour picked: size and place as the other elements'
+                            if (cluster && arrowHud) item {
+                                val v = prefs.clusterArrowPoloSize()
+                                SetStepper("st-cluarrowpolosize", L.t("Polo size"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, (v - 5).coerceAtLeast(50)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, (v + 5).coerceAtMost(200)) })
+                            }
+                            if (cluster && arrowHud) item {
+                                val v = prefs.clusterArrowPoloBreath()
+                                SetStepper("st-cluarrowpolobreath", L.t("Polo breathing size"), "$v%",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, (v - 10).coerceAtLeast(0)) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, (v + 10).coerceAtMost(200)) })
+                            }
+                            if (cluster && arrowHud) item {
+                                val v = prefs.clusterArrowPoloAngle()
+                                SetStepper("st-cluarrowpoloangle", L.t("Polo view angle"), "$v°",
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, (v + 350) % 360) },
+                                    { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, (v + 10) % 360) })
+                            }
+                            if (cluster && arrowHud) item {
+                                SetChoice("st-cluarrowpolocam", L.t("Polo camera height"),
+                                    listOf("0" to L.t("Low"), "1" to L.t("Usual"), "2" to L.t("High")),
+                                    prefs.clusterArrowPoloCam().toString(),
+                                    L.t("How high the camera looks at the breathing Polo")) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_CAM, it.toInt()) }
+                            }
+                            if (cluster && arrowHud) item {
+                                SetChoice("st-cluarrowpolohead", L.t("Polo headlight"),
+                                    listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+                                    prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT),
+                                    L.t("Automatic lights every light by night and only the DRL by day")) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, it) }
+                            }
+                            if (cluster && arrowHud) item {
+                                SetChoice("st-cluarrowpolodrl", L.t("Polo DRL"),
+                                    listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+                                    prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL),
+                                    L.t("The daytime running light in the bumper, where the fog light sits")) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL, it) }
+                            }
+                            if (cluster && arrowHud) item {
+                                SetChoice("st-cluarrowpolotail", L.t("Polo taillight"),
+                                    listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+                                    prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT),
+                                    L.t("Automatic lights every light by night and only the DRL by day")) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, it) }
+                            }
+                            if (cluster && arrowHud) item {
+                                SetNudgeArrows("st-cluarrowpolopos", L.t("Polo position"),
+                                    prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
+                                    move = { dx, dy ->
+                                        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX,
+                                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0) + dx).coerceIn(-2000, 2000))
+                                        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY,
+                                            (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0) + dy).coerceIn(-2000, 2000))
+                                    },
+                                    reset = {
+                                        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0)
+                                        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0)
+                                    })
+                            }
                         }
                         if (driverTab == "places") {
                             if (cluster) item {
@@ -546,7 +608,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             if (cluster && classicInUse && prefs.b(PreferenceKeys.CLUSTER_POI, true)) item { SetSwitch("st-clupoipharm", L.t("Pharmacies"), "",
                                 prefs.b(PreferenceKeys.CLUSTER_POI_PHARMACY, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_PHARMACY, it) } }
 
-                            if (cluster && (hud || arrowHud)) item { SetSwitch("st-cluhudplaces", L.t("Places in Immersive HUD"),
+                            if (cluster && hud) item { SetSwitch("st-cluhudplaces", L.t("Places in Immersive HUD"),
                                 L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"),
                                 prefs.clusterHudPlaces()) { prefs.put(PreferenceKeys.CLUSTER_HUD_PLACES, it) } }
                             if (cluster && ((classicInUse && prefs.b(PreferenceKeys.CLUSTER_POI, true)) ||
@@ -588,6 +650,22 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             // classic's alone, as on the phone: the HUDs wear their own neon arrow
                             if (cluster && classicInUse) item { SetSwitch("st-clucar", L.t("Car model"), L.t("Show your car instead of the arrow"),
                                 prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) { prefs.put(PreferenceKeys.CLUSTER_CAR_MODEL, it) } }
+                            if (cluster && classicInUse && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) item {
+                                SetChoice("st-clucartype", L.t("Car type"),
+                                    listOf("saloon" to L.t("Saloon"), "hatch" to L.t("Hatchback"), "estate" to L.t("Estate"), "suv" to L.t("SUV"), "pickup" to L.t("Pickup"), "van" to L.t("Van"), "sports" to L.t("Sports"), "polo" to "Polo"),
+                                    prefs.s(PreferenceKeys.CAR_MODEL, "saloon"),
+                                    if (prefs.s(PreferenceKeys.CAR_MODEL, "saloon") == "polo")
+                                        L.t("Polo model by Ddiaz Design (CC BY-NC-SA). White keeps its own yellow; pick a colour to paint it") else "")
+                                { prefs.put(PreferenceKeys.CAR_MODEL, it) }
+                            }
+                            if (cluster && classicInUse && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) item {
+                                SetChoice("st-clucarcolour", L.t("Car colour"),
+                                    listOf("#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
+                                        "#2F6BDF" to L.t("Blue"), "#5FB3E8" to L.t("Sky blue"), "#1FA39A" to L.t("Teal"), "#2E8B57" to L.t("Green"), "#6E8B3D" to L.t("Olive"), "#F2C230" to L.t("Yellow"),
+                                        "#F07C28" to L.t("Orange"), "#D7263D" to L.t("Red"), "#8E1B2E" to L.t("Burgundy"), "#7B4FC9" to L.t("Purple"), "#E86FA8" to L.t("Pink"), "#C9A27A" to L.t("Champagne"), "#6B4A35" to L.t("Brown")),
+                                    prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7"))
+                                { prefs.put(PreferenceKeys.CAR_COLOUR, it) }
+                            }
                             if (cluster && !arrowHud) item {
                                 val v = prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20)
                                 SetStepper("st-clucarx", L.t("Car left/right"), (if (v > 0) "+" else "") + "$v",
