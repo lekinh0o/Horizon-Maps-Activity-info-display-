@@ -1804,6 +1804,28 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             android.graphics.Color.rgb(add(r), add(g), add(b)))
     }
 
+    /** The breathing shine's tint: the paint sheet again, but every channel
+     *  proportional to the colour picked, a step brighter than [poloTint]
+     *  (out = colour x (1.31 x shading + 0.22) against the paint's colour x
+     *  (1.05 x shading + 0.18)). Composited over the paint at any alpha the
+     *  result stays a scalar multiple of the colour picked, so the shine
+     *  only brightens - hue and saturation untouched at every breathing
+     *  size, day and night. The old shine drew the sheet in plain grey
+     *  (white multiply) at an alpha growing with the breathing size, which
+     *  washed the colour out as the size rose: at 200% a red Polo's
+     *  saturation fell by a fifth under the band and a white one darkened
+     *  towards grey, so the breathing size was changing the colour. */
+    private fun poloShine(c: Int): android.graphics.LightingColorFilter {
+        fun mul(v: Int) = minOf(255, Math.round(v * 1.31f))
+        fun add(v: Int) = Math.round(v * 0.22f)
+        val r = android.graphics.Color.red(c)
+        val g = android.graphics.Color.green(c)
+        val b = android.graphics.Color.blue(c)
+        return android.graphics.LightingColorFilter(
+            android.graphics.Color.rgb(mul(r), mul(g), mul(b)),
+            android.graphics.Color.rgb(add(r), add(g), add(b)))
+    }
+
     /** [c] at alpha [a], its colour unchanged. */
     private fun alpha(c: Int, a: Int): Int = (a.coerceIn(0, 255) shl 24) or (c and 0x00FFFFFF)
 
@@ -1917,14 +1939,17 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 paint.colorFilter = poloTint(poloColour)
                 canvas.drawBitmap(paintSheet, src, dst, paint)
                 // the shine sweeping the paint once a breath: the paint sheet again,
-                // white and faint, in a feathered band crossing the car
+                // in the colour picked a step brighter (poloShine), faint, in a
+                // feathered band crossing the car - brightness only, never hue:
+                // the breathing size moves and brightens the car, it must not
+                // change its colour
                 if (breath > 0f) {
                     val sweep = ((t / (2.0 * Math.PI)) % 1.0).toFloat()
                     val bandX = dst.left + sweep * dst.width()
                     val layer = canvas.saveLayer(dst, null)
-                    paint.alpha = (40f * breath * kotlin.math.sin(sweep * Math.PI)).toInt()
+                    paint.alpha = (30f * breath * kotlin.math.sin(sweep * Math.PI)).toInt()
                         .coerceIn(0, 255)
-                    paint.colorFilter = android.graphics.LightingColorFilter(0xFFFFFFFF.toInt(), 0)
+                    paint.colorFilter = poloShine(poloColour)
                     canvas.drawBitmap(paintSheet, src, dst, paint)
                     // the band's edges feathered by a gradient, not a hard clip
                     poloSweepPaint.shader = android.graphics.LinearGradient(
