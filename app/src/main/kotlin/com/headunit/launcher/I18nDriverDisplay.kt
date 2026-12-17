@@ -2,13 +2,13 @@ package com.headunit.launcher
 
 /**
  * The driver's display menus (phone Settings, the car screen's Settings card and Android Auto's own list),
- * grouped as Map / Places / Light & 3D / Car and arrow / Turn card / Route / Alerts. Portuguese only for now; other
+ * grouped as Map / Arrow / Places / Light & 3D / Turn card / Route / Alerts, with the vehicle in its own Vehicle menu. Portuguese only for now; other
  * languages keep the English fallback until they are translated.
  */
 internal object I18nDriverDisplay {
     private val en: List<String> = listOf(
         "Driver's display",
-        "Map, car, turn card and alerts in the instrument cluster",
+        "Map, turn card and alerts in the instrument cluster",
         "Map",
         "Map style and 3D changes apply straight away, like zoom and tilt.",
         "Show map",
@@ -33,7 +33,6 @@ internal object I18nDriverDisplay {
         "0 is the usual distance; + is closer and − is further away",
         "Tilt",
         "0° is flat, 40° is the usual view and 75° is the most tilted",
-        "Car and arrow",
         "Position and size apply straight away.",
         "Car model",
         "Show your car instead of the arrow",
@@ -256,7 +255,6 @@ internal object I18nDriverDisplay {
         "A known chain wears its own logo instead of the generic icon; places with no logo keep the generic one",
         "Brand logos on the map",
         "A known chain wears its own logo on the map instead of the generic icon; places with no logo keep the generic one",
-        "Polo colour",
         "Polo size",
         "The Polo breathing on the driver's display while no route guides",
         "Polo position",
@@ -323,13 +321,18 @@ internal object I18nDriverDisplay {
         "That file isn't a lighting profile in the app's format",
         "Vehicle 3D model",
         "Imported model",
-        "Import a vehicle GLB on the phone, in the driver's display settings",
+        "Vehicle",
+        "Model, colour, lighting and imported GLB",
+        "Vehicle colour",
+        "Vehicle model",
+        "Lighting",
+        "Import a vehicle GLB on the phone, in the Vehicle settings",
     )
 
     private val t: Map<String, List<String>> = mapOf(
         "pt" to listOf(
         "Ecrã do condutor",
-        "Mapa, carro, cartão de manobra e alertas no painel de instrumentos",
+        "Mapa, cartão de manobra e alertas no painel de instrumentos",
         "Mapa",
         "O estilo do mapa e o 3D aplicam-se já, como o zoom e a inclinação.",
         "Mostrar mapa",
@@ -354,7 +357,6 @@ internal object I18nDriverDisplay {
         "0 é a distância habitual; + aproxima e − afasta",
         "Inclinação",
         "0° é plano, 40° é a vista habitual e 75° é o mais inclinado",
-        "Carro e seta",
         "Posição e tamanho aplicam-se já.",
         "Modelo do carro",
         "Mostrar o seu carro em vez da seta",
@@ -577,7 +579,6 @@ internal object I18nDriverDisplay {
         "Uma cadeia conhecida usa o seu próprio logótipo em vez do ícone genérico; locais sem logótipo mantêm o genérico",
         "Logótipos das marcas no mapa",
         "Uma cadeia conhecida usa o seu próprio logótipo no mapa em vez do ícone genérico; locais sem logótipo mantêm o genérico",
-        "Cor do Polo",
         "Tamanho do Polo",
         "O Polo a respirar no ecrã do condutor enquanto nenhuma rota guia",
         "Posição do Polo",
@@ -644,11 +645,16 @@ internal object I18nDriverDisplay {
         "Esse ficheiro não é um perfil de iluminação no formato da app",
         "Modelo 3D do veículo",
         "Modelo importado",
-        "Importe um GLB do veículo no telemóvel, nas definições do ecrã do condutor",
+        "Veículo",
+        "Modelo, cor, iluminação e GLB importado",
+        "Cor do veículo",
+        "Modelo do veículo",
+        "Iluminação",
+        "Importe um GLB do veículo no telemóvel, nas definições de Veículo",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
-        "Mapa, carro, cartão de manobra e alertas no painel de instrumentos",
+        "Mapa, cartão de manobra e alertas no painel de instrumentos",
         "Mapa",
         "O estilo do mapa e o 3D valem na hora, como o zoom e a inclinação.",
         "Mostrar mapa",
@@ -673,7 +679,6 @@ internal object I18nDriverDisplay {
         "0 é a distância normal; + aproxima e − afasta",
         "Inclinação",
         "0° é plano, 40° é a vista normal e 75° é o mais inclinado",
-        "Carro e seta",
         "Posição e tamanho valem na hora.",
         "Modelo do carro",
         "Mostrar seu carro em vez da seta",
@@ -896,7 +901,6 @@ internal object I18nDriverDisplay {
         "Uma rede conhecida usa o próprio logo em vez do ícone genérico; lugares sem logo mantêm o genérico",
         "Logos das marcas no mapa",
         "Uma rede conhecida usa o próprio logo no mapa em vez do ícone genérico; lugares sem logo mantêm o genérico",
-        "Cor do Polo",
         "Tamanho do Polo",
         "O Polo respirando na tela do motorista enquanto nenhuma rota guia",
         "Posição do Polo",
@@ -963,7 +967,12 @@ internal object I18nDriverDisplay {
         "Esse arquivo não é um perfil de iluminação no formato do app",
         "Modelo 3D do veículo",
         "Modelo importado",
-        "Importe um GLB do veículo no celular, nas configurações da Tela do motorista",
+        "Veículo",
+        "Modelo, cor, iluminação e GLB importado",
+        "Cor do veículo",
+        "Modelo do veículo",
+        "Iluminação",
+        "Importe um GLB do veículo no celular, nas configurações de Veículo",
     ),
     )
 

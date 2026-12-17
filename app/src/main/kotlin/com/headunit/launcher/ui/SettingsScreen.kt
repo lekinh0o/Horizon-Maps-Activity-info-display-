@@ -150,11 +150,12 @@ private val sections: List<Section> get() = listOf(
     // (last in the list so every number above stays the same, but shown first: see sectionOrder)
     Section(L.t("Basics"), L.t("Language and units"), Icons.Rounded.Tune, Color(0xFF34A853)),
     // (also last, for the same reason, but shown in Device after Android Auto: see sectionOrder)
-    Section(L.t("Driver's display"), L.t("Map, car, turn card and alerts in the instrument cluster"), Icons.Rounded.Navigation, Color(0xFF9CA4BF)),
+    Section(L.t("Driver's display"), L.t("Map, turn card and alerts in the instrument cluster"), Icons.Rounded.Navigation, Color(0xFF9CA4BF)),
+    Section(L.t("Vehicle"), L.t("Model, colour, lighting and imported GLB"), Icons.Rounded.DirectionsCar, Color(0xFF9CA4BF)),
 )
 
 /** The order the sections are shown in the list. Basics is number 18 so that no other section's number changed (SettingsIndex, the saved page and the "open Settings at..." shortcuts all use them). */
-private val sectionOrder = listOf(18, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 19, 15, 16, 17)
+private val sectionOrder = listOf(18, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 19, 20, 15, 16, 17)
 
 /** Lets a row in one page open another page (and light up the setting there): the page number, and the setting's title. */
 internal val LocalSettingsGo = androidx.compose.runtime.compositionLocalOf<(Int, String?) -> Unit> { { _, _ -> } }
@@ -283,7 +284,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
            // the map pages show the real map at the top, so every change can be seen as it's made
            val withPreview = cat in 0..3
            val cardsPreview = cat == 6 || cat == 13 || cat == 14
-           val clusterPreview = cat == 19
+           val clusterPreview = cat == 19 || cat == 20
            // (the card preview stays put at the top while the settings scroll under it, so each change can be seen without scrolling
            // back up. In landscape it always does, kept to under two fifths of the height on a short screen (a phone on its side) so the
            // settings keep room; upright it's taller, and only a really short upright screen scrolls it away with the settings)
@@ -311,7 +312,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             // the card pages show the real turn card with an example turn, and the trip card and speed sign, at the chosen sizes and
             // places, so each change can be seen as it's made, without a demo drive (ole1993)
             if (cardsPreview && pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
-            if (clusterPreview && pinPreview) DriverDisplayPreview(engine, prefs, if (narrowS) 150 else 200)
+            if (clusterPreview && pinPreview) DriverDisplayPreview(engine, prefs, if (narrowS) 150 else 200, vehicleOnly = cat == 20)
             // (the on-screen keyboard takes the bottom of the screen: the settings scroll in the space above it, so the box being
             // typed in can be seen, smikkelvriend #200)
             // (Text and button size and Text size make this page bigger or smaller too, and it jumped, losing the place: the
@@ -345,7 +346,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
              }.padding(horizontal = 4.dp, vertical = 4.dp)) {
                 if (withPreview && !pinPreview) SettingsMapPreview(engine, 170)
                 if (cardsPreview && !pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
-                if (clusterPreview && !pinPreview) DriverDisplayPreview(engine, prefs, 150)
+                if (clusterPreview && !pinPreview) DriverDisplayPreview(engine, prefs, 150, vehicleOnly = cat == 20)
                 // (in portrait the page name is already in the bar above, so only its short description starts the page)
                 if (!narrowS) Text(sections[cat].title, color = c.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
                 Text(sections[cat].sub, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = if (narrowS) 2.dp else 0.dp, bottom = 16.dp))
@@ -370,6 +371,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                         16 -> KeysSection(prefs, engine)
                         17 -> AboutSection(prefs, engine)
                         19 -> DriverDisplaySection(prefs)
+                        20 -> VehicleSection(prefs)
                         else -> BasicsSection(prefs, engine)
                     }
                 }
@@ -665,36 +667,7 @@ private fun ArrowSection(prefs: Prefs, engine: NavEngine) {
             SToggle(prefs, L.t("Remove white background"), PreferenceKeys.LOCATOR_IMAGE_CLEAR, true, L.t("For a picture saved with a white background instead of a see-through one: the white around it is made see-through. A picture that already has a see-through background is left alone"))
             SToggle(prefs, L.t("Round crop"), PreferenceKeys.LOCATOR_IMAGE_CIRCLE, false, L.t("Cuts it to a circle with a white edge (good for photos)"))
         }
-        // the car's shape: for the Car picture and the real 3D car alike
-        if (shapeCar) {
-            val cur = prefs.s(PreferenceKeys.CAR_MODEL, "saloon")
-            val colour = prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")
-            val names = listOf("saloon" to L.t("Saloon"), "hatch" to L.t("Hatchback"), "estate" to L.t("Estate"), "suv" to L.t("SUV"), "pickup" to L.t("Pickup"), "van" to L.t("Van"), "sports" to L.t("Sports"), "polo" to "Polo")
-            SItem(L.t("Car type"), names.firstOrNull { it.first == cur }?.second)
-            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for ((id, name) in names) {
-                    val pic = remember(id, colour) { try { engine.map.carPreview(id, colour).asImageBitmap() } catch (e: Throwable) { null } }
-                    val sel = id == cur
-                    androidx.compose.foundation.layout.Column(
-                        Modifier.width(92.dp).clip(RoundedCornerShape(16.dp)).background(if (sel) LocalVw.current.accent.copy(alpha = 0.22f) else LocalVw.current.tile)
-                            .border(if (sel) 2.dp else 0.dp, if (sel) LocalVw.current.accent else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(16.dp))
-                            .clickable { prefs.put(PreferenceKeys.CAR_MODEL, id) }.padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (pic != null) androidx.compose.foundation.Image(pic, name, Modifier.size(80.dp))
-                        Text(name, color = LocalVw.current.text, fontSize = 13.sp)
-                    }
-                }
-            }
-            if (cur == "polo") SItem("Polo", L.t("Polo model by Ddiaz Design (CC BY-NC-SA)"))
-        }
-        if (shapeCar) SColours(L.t("Car colour"), listOf(
-            "#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
-            "#2F6BDF" to L.t("Blue"), "#5FB3E8" to L.t("Sky blue"), "#1FA39A" to L.t("Teal"), "#2E8B57" to L.t("Green"), "#6E8B3D" to L.t("Olive"), "#F2C230" to L.t("Yellow"),
-            "#F07C28" to L.t("Orange"), "#D7263D" to L.t("Red"), "#8E1B2E" to L.t("Burgundy"), "#7B4FC9" to L.t("Purple"), "#E86FA8" to L.t("Pink"), "#C9A27A" to L.t("Champagne"), "#6B4A35" to L.t("Brown"),
-        ), prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) { prefs.put(PreferenceKeys.CAR_COLOUR, it) }
-        else if (shapeArrow) SColours(L.t("Arrow colour"), listOf(
+        if (shapeArrow) SColours(L.t("Arrow colour"), listOf(
             "#F2F2F6" to L.t("White"), "#C2C6D0" to L.t("Silver"), "#8A909C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#4C8DFF" to L.t("Blue"), "#6FD0FF" to L.t("Sky blue"),
             "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"), "#B5E34A" to L.t("Lime"), "#FFD54A" to L.t("Yellow"), "#FF9A3C" to L.t("Orange"), "#FF4D5E" to L.t("Red"),
             "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"),
@@ -1799,21 +1772,11 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Arrow HUD trip width", "Arrow HUD trip height",
     "Arrow HUD address position", "Arrow HUD address width",
     "Arrow HUD address height",
-    "Polo colour", "Polo size", "Polo breathing size", "Polo view angle", "Polo camera height",
-    "Polo headlight", "Polo DRL", "Polo taillight", "Polo position",
-    "Polo headlight intensity", "Polo DRL intensity", "Polo taillight intensity",
-    "Polo lights breathing", "Polo fog light", "Polo indicators",
-    "Polo brake light", "Polo lighting detection", "Polo lighting test",
-    "Polo lighting profile", "Import vehicle GLB", "Import lighting profile",
-    "Use built-in Polo", "Use imported model" -> "arrow"
     "Places in Immersive HUD",
     "Show places", "Fuel stations", "Fast food", "Bakeries",
     "Convenience stores", "Shopping centres", "Pharmacies", "Brand logos" -> "places"
     "Sun in its real place", "Flatten the map to 2D at turns", "Tilt with speed",
     "Circle the car when stopped", "Traffic overview when stopped" -> "light"
-    "Car model", "Car left/right", "Car up/down", "Car and arrow size",
-    "Far away · zoom 13 or less", "Far · zoom 14", "Medium · zoom 15",
-    "Close · zoom 16", "Very close · zoom 17 or more" -> "car"
     "Card place", "Card size", "Card width", "Card height",
     "Card position", "Card transparency" -> "card"
     "Route view", "Timeline place", "Timeline position", "Timeline transparency",
@@ -1840,6 +1803,287 @@ private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
     SSlider(L.t(titleH), wh.second.toFloat(), 10f..200f, "%",
         sub = L.t("Scales it up and down; it still wraps its content"),
         steps = 37, reset = 100f, live = true) { prefs.put(hKey, it) }
+}
+
+/**
+ * The vehicle itself, its own menu beside the driver's display: the imported
+ * GLB (or the built-in Polo), its colour, size, place and view while it waits
+ * with no route, its lighting and manual editor, and the classic car model.
+ * Everything that used to sit on the driver's display's Arrow and Car tabs
+ * lives here now, on the same preferences, so nothing the driver picked moves.
+ */
+@Composable
+private fun VehicleSection(prefs: Prefs) {
+    SGroup(L.t("Vehicle model")) {
+        // the vehicle itself: the built-in Polo, or a GLB the driver imported
+        // (checked, analysed and detected on import; its lighting profile is
+        // its own, and the Polo's stays saved for the way back)
+        run {
+            val vctx = LocalContext.current
+            val imported = ImportedVehicle.info(prefs)
+            val importedActive = ImportedVehicle.active(prefs)
+            fun toast(text: String) = android.widget.Toast.makeText(
+                vctx, text, android.widget.Toast.LENGTH_LONG).show()
+            val pickGlb = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()) { res ->
+                val uri = res.data?.data
+                    ?: return@rememberLauncherForActivityResult
+                val app = vctx.applicationContext
+                Thread {
+                    val why = try { ImportedVehicle.saveGlb(app, uri, prefs) }
+                        catch (e: Throwable) { "unreadable" }
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        when (why) {
+                            null -> {
+                                val info = ImportedVehicle.info(prefs)
+                                toast(if (info?.heavy == true)
+                                    L.t("Vehicle imported. It is a heavy model, so it may stutter on slower units")
+                                else L.t("Vehicle imported"))
+                            }
+                            "too big" -> toast(L.t(
+                                "That model is over 20 MB. Optimise it first (see the vehicle GLB guide) and try again"))
+                            "not a glb" -> toast(L.t(
+                                "That file isn't a sound GLB 2.0 vehicle model"))
+                            else -> toast(L.t("Couldn't read that file"))
+                        }
+                    }
+                }.start()
+            }
+            val pickProfile = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()) { res ->
+                val uri = res.data?.data
+                    ?: return@rememberLauncherForActivityResult
+                val app = vctx.applicationContext
+                Thread {
+                    val why = try { ImportedVehicle.saveProfile(app, uri, prefs) }
+                        catch (e: Throwable) { "unreadable" }
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        when (why) {
+                            null -> toast(L.t("Lighting profile imported"))
+                            "bad index" -> toast(L.t(
+                                "That profile names materials this model doesn't have"))
+                            "no model" -> toast(L.t("Import the vehicle GLB first"))
+                            "not a profile" -> toast(L.t(
+                                "That file isn't a lighting profile in the app's format"))
+                            else -> toast(L.t("Couldn't read that file"))
+                        }
+                    }
+                }.start()
+            }
+            fun choose(launcher: androidx.activity.result.ActivityResultLauncher<Intent>) {
+                // (.glb and .json have no agreed type on Android, so any
+                // file is offered and checked once picked, as the model
+                // picker for the map already does)
+                val tries = listOf(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                        .addCategory(Intent.CATEGORY_OPENABLE),
+                    Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
+                        .addCategory(Intent.CATEGORY_OPENABLE),
+                )
+                var started = false
+                for (i in tries) {
+                    if (started) break
+                    try { launcher.launch(i); started = true }
+                    catch (e: Exception) { }
+                }
+                if (!started) toast(L.t(
+                    "No app on this unit can pick a file (try installing a file manager)"))
+            }
+            SItem(L.t("Import vehicle GLB"),
+                when {
+                    importedActive && imported != null -> imported.name + " · " +
+                        String.format(java.util.Locale.UK, "%.1f MB",
+                            imported.size / (1024.0 * 1024.0)) +
+                        if (imported.heavy) " · " + L.t("heavy model") else ""
+                    imported != null -> L.t("Built-in Polo") + " · " +
+                        L.t("imported model saved")
+                    else -> L.t("Built-in Polo")
+                }) {
+                SButton(L.t(if (imported == null) "Import" else "Change")) {
+                    choose(pickGlb)
+                }
+            }
+            if (imported != null) {
+                SItem(L.t("Import lighting profile"),
+                    L.t("The vehicle_lighting_profile.json prepared with the model, in the app's format")) {
+                    SButton(L.t("Import")) { choose(pickProfile) }
+                }
+                if (importedActive) SItem(L.t("Use built-in Polo"),
+                    L.t("The imported model and its profile stay saved")) {
+                    SButton(L.t("Use")) { ImportedVehicle.useBuiltIn(prefs) }
+                } else SItem(L.t("Use imported model"), imported.name) {
+                    SButton(L.t("Use")) { ImportedVehicle.useImported(prefs) }
+                }
+            }
+        }
+        SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
+            L.t("Show your car instead of the arrow"))
+        if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
+            SChoice(L.t("Car type"), listOf("saloon" to L.t("Saloon"), "hatch" to L.t("Hatchback"), "estate" to L.t("Estate"), "suv" to L.t("SUV"), "pickup" to L.t("Pickup"), "van" to L.t("Van"), "sports" to L.t("Sports"), "polo" to "Polo"),
+                prefs.s(PreferenceKeys.CAR_MODEL, "saloon"),
+                if (prefs.s(PreferenceKeys.CAR_MODEL, "saloon") == "polo")
+                    L.t("Polo model by Ddiaz Design (CC BY-NC-SA)") else null,
+                wrap = true) { prefs.put(PreferenceKeys.CAR_MODEL, it) }
+        }
+        SColours(L.t("Vehicle colour"), listOf(
+        "#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
+        "#2F6BDF" to L.t("Blue"), "#5FB3E8" to L.t("Sky blue"), "#1FA39A" to L.t("Teal"), "#2E8B57" to L.t("Green"), "#6E8B3D" to L.t("Olive"), "#F2C230" to L.t("Yellow"),
+        "#F07C28" to L.t("Orange"), "#D7263D" to L.t("Red"), "#8E1B2E" to L.t("Burgundy"), "#7B4FC9" to L.t("Purple"), "#E86FA8" to L.t("Pink"), "#C9A27A" to L.t("Champagne"), "#6B4A35" to L.t("Brown"),
+    ), prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) { prefs.put(PreferenceKeys.CAR_COLOUR, it) }
+    }
+    val carPitch = if ("hud" in prefs.clusterStylesInUse()) prefs.clusterHudPitch()
+        else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
+    val carMaxY = (((0.75 - (0.35 + ((carPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
+    SGroup(L.t("Driver's display"), footer = L.t("Position and size apply straight away.")) {
+        SSlider(L.t("Polo size"), prefs.clusterArrowPoloSize().toFloat(), 50f..200f, "%",
+            sub = L.t("The Polo breathing on the driver's display while no route guides"),
+            steps = 29, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, it) }
+        SSlider(L.t("Polo breathing size"), prefs.clusterArrowPoloBreath().toFloat(), 0f..200f, "%",
+            sub = L.t("How much the Polo rises, falls and shines while it waits; 0 is still"),
+            steps = 39, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, it) }
+        SSlider(L.t("Polo view angle"), prefs.clusterArrowPoloAngle().toFloat(), 0f..350f, "°",
+            sub = L.t("40° is the front three-quarter, 0° the side, 220° the rear three-quarter"),
+            steps = 34, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, it) }
+        SChoice(L.t("Polo camera height"),
+            listOf("0" to L.t("Low"), "1" to L.t("Usual"), "2" to L.t("High")),
+            prefs.clusterArrowPoloCam().toString(),
+            L.t("How high the camera looks at the breathing Polo")) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_CAM, it.toInt()) }
+        SNudgeArrows(L.t("Polo position"),
+            prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
+            move = { dx, dy ->
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX,
+                    (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0) + dx).coerceIn(-2000, 2000))
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY,
+                    (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0) + dy).coerceIn(-2000, 2000))
+            },
+            reset = {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0)
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0)
+            })
+        SSlider(L.t("Car left/right"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
+            sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
+        SSlider(L.t("Car up/down"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY).toFloat(), -10f..carMaxY.toFloat(), "",
+            sub = L.t("− moves up; + moves down"), steps = carMaxY + 9, reset = -2f) { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, it) }
+        SItem(L.t("Car and arrow size"), L.t("Percentage of the main screen size, by map zoom"))
+        SSlider(L.t("Far away · zoom 13 or less"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 55f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
+        SSlider(L.t("Far · zoom 14"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 70f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
+        SSlider(L.t("Medium · zoom 15"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 85f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
+        SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
+        SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
+    }
+    SGroup(L.t("Lighting")) {
+        SChoice(L.t("Polo headlight"),
+            listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
+                "breath" to L.t("Breathing")),
+            prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT),
+            L.t("Automatic lights every light by night and only the DRL by day")) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, it) }
+        SSlider(L.t("Polo headlight intensity"),
+            prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT).toFloat(),
+            0f..200f, "%", steps = 39, reset = 100f) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT, it) }
+        SChoice(L.t("Polo DRL"),
+            listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
+            prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL),
+            L.t("The daytime running light, independent of the headlight")) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL, it) }
+        SSlider(L.t("Polo DRL intensity"),
+            prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT).toFloat(),
+            0f..200f, "%", steps = 39, reset = 100f) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT, it) }
+        SChoice(L.t("Polo taillight"),
+            listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
+                "breath" to L.t("Breathing")),
+            prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT),
+            L.t("Automatic lights every light by night and only the DRL by day")) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, it) }
+        SSlider(L.t("Polo taillight intensity"),
+            prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT).toFloat(),
+            0f..200f, "%", steps = 39, reset = 100f) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT, it) }
+        if (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) == "breath" ||
+            prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) == "breath")
+            SToggle(prefs, L.t("Polo lights breathing"),
+                PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true,
+                L.t("The lights in breathing mode rise and fall; off, they hold steady"))
+        SChoice(L.t("Polo fog light"),
+            listOf("off" to L.t("Off"), "auto" to L.t("Automatic"), "on" to L.t("On")),
+            prefs.clusterArrowPoloFog(),
+            L.t("The fog light in the bumper; automatic lights it by night")) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_FOG, it) }
+        SChoice(L.t("Polo indicators"),
+            listOf("off" to L.t("Off"), "left" to L.t("Left"), "right" to L.t("Right"),
+                "hazard" to L.t("Hazard")),
+            prefs.clusterArrowPoloIndicator(),
+            L.t("Front and rear indicators together, as a car blinks them")) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_INDICATOR, it) }
+        SToggle(prefs, L.t("Polo brake light"), PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, false,
+            L.t("The brake light at full red, over the taillight"))
+        // the lighting editor: what the detection found in this model, and
+        // the manual mapping over it - saved as a profile, the GLB untouched.
+        // Selecting a material highlights it in the preview; assigning a
+        // function rebinds the preview straight away
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+            // the vehicle in force, read here so importing or switching
+            // recomposes the editor onto that model (remember keyed by it)
+            val vehicleId = ImportedVehicle.modelId(prefs)
+            val profileKey = if (ImportedVehicle.active(prefs))
+                PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE
+            else PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE
+            val editor = remember(vehicleId) {
+                val bytes = if (vehicleId == "polo_mk6")
+                    PoloAssets.filamentModelBytes(ctx)
+                else ImportedVehicle.bytes(ctx, prefs)
+                bytes?.let { VehicleModelAnalyzer.analyze(it) }
+                    ?.let { info ->
+                        VehicleLightingEditor(info,
+                            VehicleLightDetector.detect(vehicleId, info), null)
+                    }
+            }
+            if (editor != null) {
+                val savedJson = prefs.s(profileKey, "")
+                val inForce = VehicleLightingProfile.fromJson(savedJson)
+                    ?.takeIf { it.model == vehicleId } ?: editor.profile
+                SItem(L.t("Polo lighting detection"),
+                    editor.status().filter { it.first != LightFunction.PAINT }
+                        .joinToString(" · ") { (fn, conf) ->
+                            fn.key + ": " + (conf?.name?.lowercase()
+                                ?: L.t("not found"))
+                        })
+                SChoice(L.t("Polo lighting test"),
+                    listOf("" to L.t("Off")) + LightFunction.entries
+                        .filter { it != LightFunction.NONE && it != LightFunction.PAINT }
+                        .map { it.key to it.key },
+                    prefs.s(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, ""),
+                    L.t("Light one set in the preview, whatever its mode says")) {
+                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, it) }
+                for (material in editor.candidates()) {
+                    SChoice(
+                        (material.name.ifBlank { "material" }) + " #" + material.index,
+                        listOf("none" to L.t("Off")) + LightFunction.entries
+                            .filter { it != LightFunction.NONE }
+                            .map { it.key to it.key },
+                        inForce.functionOf(material.index).key,
+                        L.t("Tap to highlight in the preview; pick its function")) {
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT,
+                            material.index)
+                        val next = VehicleLightingEditor(editor.info, editor.profile,
+                            inForce).assign(material.index, LightFunction.of(it))
+                        prefs.put(profileKey, next.toJson())
+                    }
+                }
+                SItem(L.t("Polo lighting profile"),
+                    if (savedJson.isBlank()) L.t("Automatic detection")
+                    else L.t("Saved manual mapping")) {
+                    SButton(L.t("Reset")) {
+                        prefs.put(profileKey, "")
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
+                        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
+                    }
+                }
+            }
+    }
 }
 
 @Composable
@@ -1876,7 +2120,6 @@ private fun DriverDisplaySection(prefs: Prefs) {
             if (classicInUse || hud) add("places" to L.t("Places"))
             if (classicInUse || hud) {
                 add("light" to L.t("Light & 3D"))
-                add("car" to L.t("Car and arrow"))
                 add("card" to L.t("Turn card"))
                 add("route" to L.t("Route"))
             }
@@ -2126,255 +2369,6 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H,
                     prefs.clusterArrowAddrWH())
             }
-            // the vehicle itself: the built-in Polo, or a GLB the driver imported
-            // (checked, analysed and detected on import; its lighting profile is
-            // its own, and the Polo's stays saved for the way back)
-            run {
-                val vctx = LocalContext.current
-                val imported = ImportedVehicle.info(prefs)
-                val importedActive = ImportedVehicle.active(prefs)
-                fun toast(text: String) = android.widget.Toast.makeText(
-                    vctx, text, android.widget.Toast.LENGTH_LONG).show()
-                val pickGlb = rememberLauncherForActivityResult(
-                    ActivityResultContracts.StartActivityForResult()) { res ->
-                    val uri = res.data?.data
-                        ?: return@rememberLauncherForActivityResult
-                    val app = vctx.applicationContext
-                    Thread {
-                        val why = try { ImportedVehicle.saveGlb(app, uri, prefs) }
-                            catch (e: Throwable) { "unreadable" }
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            when (why) {
-                                null -> {
-                                    val info = ImportedVehicle.info(prefs)
-                                    toast(if (info?.heavy == true)
-                                        L.t("Vehicle imported. It is a heavy model, so it may stutter on slower units")
-                                    else L.t("Vehicle imported"))
-                                }
-                                "too big" -> toast(L.t(
-                                    "That model is over 20 MB. Optimise it first (see the vehicle GLB guide) and try again"))
-                                "not a glb" -> toast(L.t(
-                                    "That file isn't a sound GLB 2.0 vehicle model"))
-                                else -> toast(L.t("Couldn't read that file"))
-                            }
-                        }
-                    }.start()
-                }
-                val pickProfile = rememberLauncherForActivityResult(
-                    ActivityResultContracts.StartActivityForResult()) { res ->
-                    val uri = res.data?.data
-                        ?: return@rememberLauncherForActivityResult
-                    val app = vctx.applicationContext
-                    Thread {
-                        val why = try { ImportedVehicle.saveProfile(app, uri, prefs) }
-                            catch (e: Throwable) { "unreadable" }
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            when (why) {
-                                null -> toast(L.t("Lighting profile imported"))
-                                "bad index" -> toast(L.t(
-                                    "That profile names materials this model doesn't have"))
-                                "no model" -> toast(L.t("Import the vehicle GLB first"))
-                                "not a profile" -> toast(L.t(
-                                    "That file isn't a lighting profile in the app's format"))
-                                else -> toast(L.t("Couldn't read that file"))
-                            }
-                        }
-                    }.start()
-                }
-                fun choose(launcher: androidx.activity.result.ActivityResultLauncher<Intent>) {
-                    // (.glb and .json have no agreed type on Android, so any
-                    // file is offered and checked once picked, as the model
-                    // picker for the map already does)
-                    val tries = listOf(
-                        Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
-                            .addCategory(Intent.CATEGORY_OPENABLE),
-                        Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
-                            .addCategory(Intent.CATEGORY_OPENABLE),
-                    )
-                    var started = false
-                    for (i in tries) {
-                        if (started) break
-                        try { launcher.launch(i); started = true }
-                        catch (e: Exception) { }
-                    }
-                    if (!started) toast(L.t(
-                        "No app on this unit can pick a file (try installing a file manager)"))
-                }
-                SItem(L.t("Import vehicle GLB"),
-                    when {
-                        importedActive && imported != null -> imported.name + " · " +
-                            String.format(java.util.Locale.UK, "%.1f MB",
-                                imported.size / (1024.0 * 1024.0)) +
-                            if (imported.heavy) " · " + L.t("heavy model") else ""
-                        imported != null -> L.t("Built-in Polo") + " · " +
-                            L.t("imported model saved")
-                        else -> L.t("Built-in Polo")
-                    }) {
-                    SButton(L.t(if (imported == null) "Import" else "Change")) {
-                        choose(pickGlb)
-                    }
-                }
-                if (imported != null) {
-                    SItem(L.t("Import lighting profile"),
-                        L.t("The vehicle_lighting_profile.json prepared with the model, in the app's format")) {
-                        SButton(L.t("Import")) { choose(pickProfile) }
-                    }
-                    if (importedActive) SItem(L.t("Use built-in Polo"),
-                        L.t("The imported model and its profile stay saved")) {
-                        SButton(L.t("Use")) { ImportedVehicle.useBuiltIn(prefs) }
-                    } else SItem(L.t("Use imported model"), imported.name) {
-                        SButton(L.t("Use")) { ImportedVehicle.useImported(prefs) }
-                    }
-                }
-            }
-            // the breathing Polo while no route guides: colour, size, place, view and
-            // lights as the other elements'. The colour is the car colour itself, picked
-            // right here where the Polo is (it used to live only under Your arrow / the
-            // classic Car tab, so in Arrow HUD there was nowhere to choose it)
-            SColours(L.t("Polo colour"), listOf(
-            "#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
-            "#2F6BDF" to L.t("Blue"), "#5FB3E8" to L.t("Sky blue"), "#1FA39A" to L.t("Teal"), "#2E8B57" to L.t("Green"), "#6E8B3D" to L.t("Olive"), "#F2C230" to L.t("Yellow"),
-            "#F07C28" to L.t("Orange"), "#D7263D" to L.t("Red"), "#8E1B2E" to L.t("Burgundy"), "#7B4FC9" to L.t("Purple"), "#E86FA8" to L.t("Pink"), "#C9A27A" to L.t("Champagne"), "#6B4A35" to L.t("Brown"),
-        ), prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) { prefs.put(PreferenceKeys.CAR_COLOUR, it) }
-            SSlider(L.t("Polo size"), prefs.clusterArrowPoloSize().toFloat(), 50f..200f, "%",
-                sub = L.t("The Polo breathing on the driver's display while no route guides"),
-                steps = 29, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, it) }
-            SSlider(L.t("Polo breathing size"), prefs.clusterArrowPoloBreath().toFloat(), 0f..200f, "%",
-                sub = L.t("How much the Polo rises, falls and shines while it waits; 0 is still"),
-                steps = 39, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, it) }
-            SSlider(L.t("Polo view angle"), prefs.clusterArrowPoloAngle().toFloat(), 0f..350f, "°",
-                sub = L.t("40° is the front three-quarter, 0° the side, 220° the rear three-quarter"),
-                steps = 34, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, it) }
-            SChoice(L.t("Polo camera height"),
-                listOf("0" to L.t("Low"), "1" to L.t("Usual"), "2" to L.t("High")),
-                prefs.clusterArrowPoloCam().toString(),
-                L.t("How high the camera looks at the breathing Polo")) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_CAM, it.toInt()) }
-            // the Polo's lighting, each optical set its own control: the 3D model
-            // wears them live in the preview above (the sprite fallback keeps the
-            // headlight, DRL and taillight as before)
-            SChoice(L.t("Polo headlight"),
-                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
-                    "breath" to L.t("Breathing")),
-                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT),
-                L.t("Automatic lights every light by night and only the DRL by day")) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, it) }
-            SSlider(L.t("Polo headlight intensity"),
-                prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT).toFloat(),
-                0f..200f, "%", steps = 39, reset = 100f) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT, it) }
-            SChoice(L.t("Polo DRL"),
-                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
-                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL),
-                L.t("The daytime running light, independent of the headlight")) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL, it) }
-            SSlider(L.t("Polo DRL intensity"),
-                prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT).toFloat(),
-                0f..200f, "%", steps = 39, reset = 100f) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT, it) }
-            SChoice(L.t("Polo taillight"),
-                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
-                    "breath" to L.t("Breathing")),
-                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT),
-                L.t("Automatic lights every light by night and only the DRL by day")) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, it) }
-            SSlider(L.t("Polo taillight intensity"),
-                prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT).toFloat(),
-                0f..200f, "%", steps = 39, reset = 100f) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT, it) }
-            if (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) == "breath" ||
-                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) == "breath")
-                SToggle(prefs, L.t("Polo lights breathing"),
-                    PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true,
-                    L.t("The lights in breathing mode rise and fall; off, they hold steady"))
-            SChoice(L.t("Polo fog light"),
-                listOf("off" to L.t("Off"), "auto" to L.t("Automatic"), "on" to L.t("On")),
-                prefs.clusterArrowPoloFog(),
-                L.t("The fog light in the bumper; automatic lights it by night")) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_FOG, it) }
-            SChoice(L.t("Polo indicators"),
-                listOf("off" to L.t("Off"), "left" to L.t("Left"), "right" to L.t("Right"),
-                    "hazard" to L.t("Hazard")),
-                prefs.clusterArrowPoloIndicator(),
-                L.t("Front and rear indicators together, as a car blinks them")) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_INDICATOR, it) }
-            SToggle(prefs, L.t("Polo brake light"), PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, false,
-                L.t("The brake light at full red, over the taillight"))
-            // the lighting editor: what the detection found in this model, and
-            // the manual mapping over it - saved as a profile, the GLB untouched.
-            // Selecting a material highlights it in the preview; assigning a
-            // function rebinds the preview straight away
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-                // the vehicle in force, read here so importing or switching
-                // recomposes the editor onto that model (remember keyed by it)
-                val vehicleId = ImportedVehicle.modelId(prefs)
-                val profileKey = if (ImportedVehicle.active(prefs))
-                    PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE
-                else PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE
-                val editor = remember(vehicleId) {
-                    val bytes = if (vehicleId == "polo_mk6")
-                        PoloAssets.filamentModelBytes(ctx)
-                    else ImportedVehicle.bytes(ctx, prefs)
-                    bytes?.let { VehicleModelAnalyzer.analyze(it) }
-                        ?.let { info ->
-                            VehicleLightingEditor(info,
-                                VehicleLightDetector.detect(vehicleId, info), null)
-                        }
-                }
-                if (editor != null) {
-                    val savedJson = prefs.s(profileKey, "")
-                    val inForce = VehicleLightingProfile.fromJson(savedJson)
-                        ?.takeIf { it.model == vehicleId } ?: editor.profile
-                    SItem(L.t("Polo lighting detection"),
-                        editor.status().filter { it.first != LightFunction.PAINT }
-                            .joinToString(" · ") { (fn, conf) ->
-                                fn.key + ": " + (conf?.name?.lowercase()
-                                    ?: L.t("not found"))
-                            })
-                    SChoice(L.t("Polo lighting test"),
-                        listOf("" to L.t("Off")) + LightFunction.entries
-                            .filter { it != LightFunction.NONE && it != LightFunction.PAINT }
-                            .map { it.key to it.key },
-                        prefs.s(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, ""),
-                        L.t("Light one set in the preview, whatever its mode says")) {
-                        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, it) }
-                    for (material in editor.candidates()) {
-                        SChoice(
-                            (material.name.ifBlank { "material" }) + " #" + material.index,
-                            listOf("none" to L.t("Off")) + LightFunction.entries
-                                .filter { it != LightFunction.NONE }
-                                .map { it.key to it.key },
-                            inForce.functionOf(material.index).key,
-                            L.t("Tap to highlight in the preview; pick its function")) {
-                            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT,
-                                material.index)
-                            val next = VehicleLightingEditor(editor.info, editor.profile,
-                                inForce).assign(material.index, LightFunction.of(it))
-                            prefs.put(profileKey, next.toJson())
-                        }
-                    }
-                    SItem(L.t("Polo lighting profile"),
-                        if (savedJson.isBlank()) L.t("Automatic detection")
-                        else L.t("Saved manual mapping")) {
-                        SButton(L.t("Reset")) {
-                            prefs.put(profileKey, "")
-                            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
-                            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
-                        }
-                    }
-                }
-            SNudgeArrows(L.t("Polo position"),
-                prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
-                move = { dx, dy ->
-                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX,
-                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0) + dx).coerceIn(-2000, 2000))
-                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY,
-                        (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0) + dy).coerceIn(-2000, 2000))
-                },
-                reset = {
-                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0)
-                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0)
-                })
         }
         "places" -> {
         // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
@@ -2422,40 +2416,6 @@ private fun DriverDisplaySection(prefs: Prefs) {
             if (!prefs.b(PreferenceKeys.CLUSTER_ORBIT, false))
                 SToggle(prefs, L.t("Traffic overview when stopped"), PreferenceKeys.CLUSTER_TRAFFIC_VIEW, false,
                     L.t("After 30 seconds stopped (lights, a queue), the map pulls back to a top-down view of the traffic round you, and back again when you move off"))
-        }
-        }
-        "car" -> {
-        // the lowest the car can sit depends on the tilt (the framing clamp in Cluster.follow): past this the
-        // slider would move without the car moving, so the range stops where the car stops
-        val carPitch = if (hud) prefs.clusterHudPitch() else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
-        val carMaxY = (((0.75 - (0.35 + ((carPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
-        if (!arrowHud) SGroup(L.t("Car and arrow"), footer = L.t("Position and size apply straight away.")) {
-            // classic's alone: the HUDs wear their own neon arrow, so the switch is only
-            // offered where it has an effect (the X/Y place below still moves the HUD arrow)
-            if (classicInUse) SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
-                L.t("Show your car instead of the arrow"))
-            if (classicInUse && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
-                SChoice(L.t("Car type"), listOf("saloon" to L.t("Saloon"), "hatch" to L.t("Hatchback"), "estate" to L.t("Estate"), "suv" to L.t("SUV"), "pickup" to L.t("Pickup"), "van" to L.t("Van"), "sports" to L.t("Sports"), "polo" to "Polo"),
-                    prefs.s(PreferenceKeys.CAR_MODEL, "saloon"),
-                    if (prefs.s(PreferenceKeys.CAR_MODEL, "saloon") == "polo")
-                        L.t("Polo model by Ddiaz Design (CC BY-NC-SA)") else null,
-                    wrap = true) { prefs.put(PreferenceKeys.CAR_MODEL, it) }
-                SChoice(L.t("Car colour"), listOf(
-            "#F4F5F7" to L.t("White"), "#B9BEC8" to L.t("Silver"), "#7A808C" to L.t("Grey"), "#3E434D" to L.t("Graphite"), "#2A2D34" to L.t("Black"), "#1E2A4A" to L.t("Navy"),
-            "#2F6BDF" to L.t("Blue"), "#5FB3E8" to L.t("Sky blue"), "#1FA39A" to L.t("Teal"), "#2E8B57" to L.t("Green"), "#6E8B3D" to L.t("Olive"), "#F2C230" to L.t("Yellow"),
-            "#F07C28" to L.t("Orange"), "#D7263D" to L.t("Red"), "#8E1B2E" to L.t("Burgundy"), "#7B4FC9" to L.t("Purple"), "#E86FA8" to L.t("Pink"), "#C9A27A" to L.t("Champagne"), "#6B4A35" to L.t("Brown"),
-                ), prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7"), wrap = true) { prefs.put(PreferenceKeys.CAR_COLOUR, it) }
-            }
-            SSlider(L.t("Car left/right"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
-                sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
-            SSlider(L.t("Car up/down"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY).toFloat(), -10f..carMaxY.toFloat(), "",
-                sub = L.t("− moves up; + moves down"), steps = carMaxY + 9, reset = -2f) { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, it) }
-            if (classicInUse) SItem(L.t("Car and arrow size"), L.t("Percentage of the main screen size, by map zoom"))
-            if (classicInUse) SSlider(L.t("Far away · zoom 13 or less"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 55f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
-            if (classicInUse) SSlider(L.t("Far · zoom 14"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 70f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
-            if (classicInUse) SSlider(L.t("Medium · zoom 15"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 85f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
-            if (classicInUse) SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
-            if (classicInUse) SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
         }
         }
         "card" -> {
@@ -3161,7 +3121,7 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
  * following the same settings.
  */
 @Composable
-private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int) {
+private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int, vehicleOnly: Boolean = false) {
     val c = LocalVw.current
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf("now") }
@@ -3182,9 +3142,12 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
     // the real next turn; no route, the breathing Polo - and the Polo chip swaps to
     // the other face for adjusting (the Polo while guiding, the example turn parked).
     // A route starting or ending hands the face back to the real one
-    var poloPreview by remember { mutableStateOf(false) }
+    var poloPreview by remember { mutableStateOf(vehicleOnly) }
     val poloFace = remember { arrayOf<Boolean?>(null) }
-    if (poloFace[0] != guiding) { poloFace[0] = guiding; poloPreview = !guiding }
+    // on the Vehicle page the waiting face is the preview, whatever the
+    // driver's display style or route state: the vehicle is what's being set
+    if (vehicleOnly) poloPreview = true
+    else if (poloFace[0] != guiding) { poloFace[0] = guiding; poloPreview = !guiding }
     // its own map, made once for this page and let go on leaving, set up as the cluster's is
     val map = remember {
         val dens = ctx.resources.displayMetrics.density
@@ -3246,7 +3209,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         "day" -> false; "night" -> true
         else -> engine.map.lightNow == "night" || engine.map.lightNow == "dusk"
     }
-    val effStyle = prefs.clusterEffectiveStyle(previewNight)
+    val effStyle = if (vehicleOnly) "arrow" else prefs.clusterEffectiveStyle(previewNight)
     val arrowHud = effStyle == "arrow"
     val hud = effStyle == "hud"
     val detail = if (hud) "lite" else prefs.clusterEffectiveDetail()
@@ -3439,7 +3402,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         .clip(RoundedCornerShape(20.dp)).border(1.dp, c.line, RoundedCornerShape(20.dp))
         .background(Color(0xFF10151D))
         .onSizeChanged { boxW = it.width; boxH = it.height }) {
-        if (prefs.b(PreferenceKeys.CLUSTER_MAP, true) && arrowHud) {
+        if ((vehicleOnly || prefs.b(PreferenceKeys.CLUSTER_MAP, true)) && arrowHud) {
             // Arrow HUD: the real view in miniature, wearing the real state - guiding,
             // the real next turn; no route, the breathing Polo; the example turn only
             // while the Polo chip has swapped the faces for adjusting parked. Day/Night
@@ -3926,7 +3889,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         // inside the visible area), in every style: the real limit when one is known
         // (pulsing over it, dimmed while estimated, as on the display), else the
         // example 50, so its place and size can still be adjusted parked
-        if (prefs.b(PreferenceKeys.CLUSTER_MAP, true) && prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) Box(
+        if (!vehicleOnly && prefs.b(PreferenceKeys.CLUSTER_MAP, true) && prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) Box(
             Modifier.align(Alignment.BottomStart).padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
                 .graphicsLayer {
                     val signPx = 56f * k * dens
@@ -3967,7 +3930,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
         // parked; its colour follows the by-kind switch and the colour picked,
         // shaded as the cluster shades it, at the card transparency the display
         // gives it
-        if (prefs.b(PreferenceKeys.CLUSTER_MAP, true) && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
+        if (!vehicleOnly && prefs.b(PreferenceKeys.CLUSTER_MAP, true) && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
             val realAlert = engine.alert
             val alertBase = if (prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
                 when (realAlert?.kind) {
@@ -4045,7 +4008,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
                             fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
                     }
                 }
-                if (arrowHud) Box(Modifier.background(if (poloPreview) c.accent else Color.Transparent)
+                if (arrowHud && !vehicleOnly) Box(Modifier.background(if (poloPreview) c.accent else Color.Transparent)
                     .pressClick { poloPreview = !poloPreview }.padding(horizontal = 14.dp, vertical = 7.dp)) {
                     Text("Polo", color = Color.White, fontSize = 13.sp,
                         fontWeight = if (poloPreview) FontWeight.SemiBold else FontWeight.Normal)

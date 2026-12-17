@@ -5,8 +5,8 @@ para a iluminação dinâmica do app (Filament 1.75.1 + gltfio, módulo
 `UniversalVehicleLighting`) e traz o prompt completo para passar o GLB numa
 IA antes de importar.
 
-> **Estado atual:** o importador existe no celular — Tela do motorista →
-> aba Seta (Arrow HUD) → **Importar GLB do veículo**. O app valida o arquivo,
+> **Estado atual:** o importador existe no celular — Veículo →
+> **Importar GLB do veículo**. O app valida o arquivo,
 > analisa, detecta os conjuntos ópticos e mostra o preview respirando com o
 > modelo importado; o Polo embutido continua a um toque (**Usar o Polo
 > embutido**), com o perfil dele intacto. O painel do carro reflete o modelo
@@ -60,7 +60,7 @@ Formato esperado:
 
 Fluxo real, no celular:
 
-1. **Configurações → Tela do motorista → aba Seta** (Arrow HUD).
+1. **Configurações → Veículo**.
 2. Toque em **Importar GLB do veículo → Importar** e escolha o `.glb` no
    seletor de arquivos do Android. O app confere se é um GLB 2.0 íntegro,
    analisa os materiais, roda a detecção universal e já mostra o modelo
@@ -81,7 +81,7 @@ Fluxo real, no celular:
 
 ### 4. Conferir a detecção e corrigir no editor manual
 
-1. Abra o preview na Tela do motorista e veja o status da detecção de cada
+1. Abra o preview em Veículo e veja o status da detecção de cada
    conjunto (farol, DRL, lanterna, freio, ré, neblina, setas).
 2. Teste cada conjunto acendendo um por um. Confira se acende a peça certa
    — e só ela. Se acender peça errada ou duas funções juntas, o material
