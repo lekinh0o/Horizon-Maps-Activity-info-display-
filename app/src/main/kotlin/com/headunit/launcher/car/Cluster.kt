@@ -1751,6 +1751,41 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     }
     private val poloSweepPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
+    /** Where each frame's tyres meet the ground, as a fraction of the frame
+     *  (the paint+parts alpha bounds, measured off the rendered sheets), and
+     *  half the car's width in the frame the same way: [camera][angle]. The
+     *  ground base is anchored to these, so it stays under the tyres at every
+     *  angle and camera height instead of floating at one fixed height - the
+     *  old fixed ellipse sat well above the contact patch at some angles and
+     *  showed through the wheel arches and under the sills as a strong accent
+     *  blob that read as lying over the car. */
+    private val poloGroundY = arrayOf(
+        floatArrayOf(0.668f, 0.681f, 0.691f, 0.702f, 0.708f, 0.714f, 0.714f, 0.712f, 0.707f,
+            0.701f, 0.707f, 0.712f, 0.714f, 0.714f, 0.708f, 0.702f, 0.691f, 0.681f, 0.668f,
+            0.682f, 0.695f, 0.707f, 0.716f, 0.721f, 0.724f, 0.723f, 0.717f, 0.708f, 0.717f,
+            0.723f, 0.724f, 0.721f, 0.716f, 0.707f, 0.695f, 0.682f),
+        floatArrayOf(0.694f, 0.716f, 0.737f, 0.754f, 0.768f, 0.777f, 0.792f, 0.799f, 0.801f,
+            0.798f, 0.801f, 0.799f, 0.792f, 0.777f, 0.768f, 0.754f, 0.737f, 0.716f, 0.694f,
+            0.720f, 0.743f, 0.763f, 0.780f, 0.790f, 0.794f, 0.793f, 0.790f, 0.786f, 0.790f,
+            0.793f, 0.794f, 0.790f, 0.780f, 0.763f, 0.743f, 0.720f),
+        floatArrayOf(0.711f, 0.741f, 0.770f, 0.793f, 0.820f, 0.845f, 0.863f, 0.875f, 0.876f,
+            0.874f, 0.876f, 0.875f, 0.863f, 0.845f, 0.820f, 0.793f, 0.770f, 0.741f, 0.711f,
+            0.745f, 0.777f, 0.806f, 0.828f, 0.848f, 0.862f, 0.867f, 0.866f, 0.861f, 0.866f,
+            0.867f, 0.862f, 0.848f, 0.828f, 0.806f, 0.777f, 0.745f))
+    private val poloHalfWidth = arrayOf(
+        floatArrayOf(0.457f, 0.453f, 0.447f, 0.436f, 0.414f, 0.383f, 0.346f, 0.301f, 0.250f,
+            0.230f, 0.250f, 0.301f, 0.347f, 0.383f, 0.414f, 0.436f, 0.447f, 0.453f, 0.457f,
+            0.451f, 0.444f, 0.434f, 0.415f, 0.387f, 0.350f, 0.305f, 0.260f, 0.228f, 0.261f,
+            0.305f, 0.350f, 0.387f, 0.415f, 0.434f, 0.444f, 0.451f),
+        floatArrayOf(0.456f, 0.452f, 0.445f, 0.434f, 0.413f, 0.382f, 0.344f, 0.299f, 0.249f,
+            0.232f, 0.249f, 0.299f, 0.344f, 0.382f, 0.413f, 0.434f, 0.445f, 0.452f, 0.456f,
+            0.451f, 0.443f, 0.433f, 0.415f, 0.385f, 0.348f, 0.303f, 0.260f, 0.223f, 0.260f,
+            0.303f, 0.348f, 0.385f, 0.415f, 0.433f, 0.443f, 0.451f),
+        floatArrayOf(0.452f, 0.449f, 0.445f, 0.433f, 0.411f, 0.380f, 0.343f, 0.297f, 0.245f,
+            0.233f, 0.245f, 0.297f, 0.343f, 0.380f, 0.411f, 0.433f, 0.445f, 0.449f, 0.452f,
+            0.449f, 0.443f, 0.432f, 0.413f, 0.384f, 0.346f, 0.301f, 0.258f, 0.219f, 0.258f,
+            0.301f, 0.346f, 0.384f, 0.413f, 0.432f, 0.443f, 0.449f))
+
     /** The paint sheet's grey shading worn in the colour picked. A plain multiply
      *  (LightingColorFilter(colour, 0)) darkens every colour by the shading's own
      *  level - its lit panels sit near 180 of 255, so white came out light grey and
@@ -1829,7 +1864,9 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             var sample = 1
             val drawnSize = 620f * u * poloSize.coerceIn(50, 200) / 100f
             while (768 / sample > drawnSize * 1.6f && sample < 8) sample *= 2
-            val sheets = poloFrames(poloCam.coerceIn(0, 2), (az + 5) / 10 % 36, sample)
+            val poloCamIdx = poloCam.coerceIn(0, 2)
+            val poloFrameIdx = (az + 5) / 10 % 36
+            val sheets = poloFrames(poloCamIdx, poloFrameIdx, sample)
             if (sheets != null) {
                 val paintSheet = sheets[0]; val partsSheet = sheets[1]
                 val src = android.graphics.Rect(0, 0, paintSheet.width, paintSheet.height)
@@ -1844,14 +1881,37 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                     .coerceIn(top + poloInsetY, bottom - poloInsetY)
                 val dst = android.graphics.RectF(
                     cx - dstSize / 2f, cy - dstSize / 2f, cx + dstSize / 2f, cy + dstSize / 2f)
-                // a soft accent glow on the ground under the car, breathing with it
+                // the ground base under the car: a faint neutral pool of light
+                // and ring, anchored to where this frame's tyres meet the
+                // ground (poloGroundY/poloHalfWidth) and drawn before the
+                // paint and parts, so it is always behind and under the car,
+                // never over the bodywork. It does not ride the breathing
+                // bob - the car rises and settles over it, the base only
+                // swells and brightens a little as the car comes down. The
+                // colour is a muted blue-grey whatever accent or car colour
+                // is picked: the old accent glow (a strong red at the
+                // breathing size picked) invaded the sills and arches.
+                val basePulse = 0.85f + 0.30f * breath * pulse
+                val baseRx = poloHalfWidth[poloCamIdx][poloFrameIdx] * 0.86f *
+                    drawnSize * (1f + 0.02f * breath * (pulse - 0.5f))
+                val baseRy = 0.032f * drawnSize * (1f + 0.02f * breath * (pulse - 0.5f))
+                val baseCy = cy - bob * u +
+                    (poloGroundY[poloCamIdx][poloFrameIdx] - 0.522f) * drawnSize
+                val baseRect = android.graphics.RectF(
+                    cx - baseRx, baseCy - baseRy, cx + baseRx, baseCy + baseRy)
                 paint.style = android.graphics.Paint.Style.FILL
-                paint.maskFilter = android.graphics.BlurMaskFilter(18f * u, android.graphics.BlurMaskFilter.Blur.NORMAL)
-                paint.color = alpha(accent, ((if (night) 90 else 55) *
-                    (1f + 0.45f * breath * pulse)).toInt().coerceIn(0, 255))
-                canvas.drawOval(android.graphics.RectF(
-                    cx - dstSize * 0.34f, cy + dstSize * 0.10f, cx + dstSize * 0.34f, cy + dstSize * 0.24f), paint)
+                paint.maskFilter = android.graphics.BlurMaskFilter(
+                    9f * u, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                paint.color = alpha(0xFF9AA4B5.toInt(),
+                    ((if (night) 30f else 22f) * basePulse).toInt().coerceIn(0, 255))
+                canvas.drawOval(baseRect, paint)
                 paint.maskFilter = null
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = maxOf(1f, 2.2f * u)
+                paint.color = alpha(0xFFC7CEDA.toInt(),
+                    ((if (night) 32f else 24f) * basePulse).toInt().coerceIn(0, 255))
+                canvas.drawOval(baseRect, paint)
+                paint.style = android.graphics.Paint.Style.FILL
                 paint.isFilterBitmap = true
                 paint.isDither = true
                 paint.colorFilter = poloTint(poloColour)
