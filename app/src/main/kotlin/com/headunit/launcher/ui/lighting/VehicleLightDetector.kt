@@ -158,7 +158,7 @@ object VehicleLightDetector {
             profile.functionOf(material.index) != LightFunction.NONE ||
                 material.emissive?.any { it > 0.02f } == true ||
                 (bounds != null && bounds.triangles in 1..4000 &&
-                    (bounds.centreZ - info.minZ) / info.length.coerceAtLeast(0.001f)
+                    ((bounds.centreZ - info.minZ) / info.length.coerceAtLeast(0.001f))
                         .let { it > 0.8f || it < 0.2f })
         }
 }
