@@ -1725,22 +1725,30 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         invalidate()
     }
 
-    /** The breathing Polo's frame sheets, decoded once from the assets (108 frames of
-     *  the model, 12x9: 36 view angles at three camera heights - grey paint shading to
-     *  tint, the parts in their colours, and each light on its own). Null if they
-     *  won't load, and the dim waiting arrow shows instead. */
-    private var poloSheetsCache: List<android.graphics.Bitmap>? = null
-    private var poloSheetsTried = false
-    private fun poloSheets(): List<android.graphics.Bitmap>? {
-        if (poloSheetsTried) return poloSheetsCache
-        poloSheetsTried = true
-        poloSheetsCache = try {
-            val sheets = listOf("polo_paint.webp", "polo_parts.webp", "polo_headlight.webp",
-                "polo_drl.webp", "polo_taillight.webp").map { PoloAssets.sheet(context, it) }
-            if (sheets.all { it != null }) sheets.filterNotNull() else null
-        } catch (e: Throwable) { null }
-        return poloSheetsCache
+    /** The breathing Polo's frame on show, decoded from the assets a frame at a
+     *  time (108 frames of the model rendered at 768x768 with supersampling:
+     *  36 view angles in each camera height's own sheets, 12x3 - grey paint
+     *  shading to tint, the parts in their colours with the paint's specular
+     *  glint over it, and each light on its own). Only the frame picked is
+     *  decoded, sampled down for the preview miniature, and the last few are
+     *  kept so turning the angle back and forth does not decode again. Null
+     *  if they won't load, and the dim waiting arrow shows instead. */
+    private val poloFramesCache = LinkedHashMap<String, List<android.graphics.Bitmap>>(4, 0.75f, true)
+    private fun poloFrames(cam: Int, frame: Int, sample: Int): List<android.graphics.Bitmap>? {
+        val key = "$cam|$frame|$sample"
+        poloFramesCache[key]?.let { return it.ifEmpty { null } }
+        val suffix = if (cam == 1) "" else cam.toString()
+        val frames = try {
+            listOf("polo_paint", "polo_parts", "polo_headlight", "polo_drl", "polo_taillight")
+                .map { PoloAssets.frame(context, "$it$suffix.webp", frame, sample) }
+        } catch (e: Throwable) { poloFramesCache[key] = emptyList(); return null }
+        if (frames.any { it == null }) { poloFramesCache[key] = emptyList(); return null }
+        val loaded = frames.filterNotNull()
+        poloFramesCache[key] = loaded
+        while (poloFramesCache.size > 3) poloFramesCache.remove(poloFramesCache.keys.first())
+        return loaded
     }
+    private val poloSweepPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
     /** [c] at alpha [a], its colour unchanged. */
     private fun alpha(c: Int, a: Int): Int = (a.coerceIn(0, 255) shl 24) or (c and 0x00FFFFFF)
@@ -1784,25 +1792,28 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             // colour, and the parts sheet (glass, wheels, black roof) goes over it.
             // Redrawn every 72 ms, asked for only while this view is on screen, so
             // a hidden display (or the guiding arrow) costs nothing
-            val sheets = poloSheets()
+            // the frame the menus ask for: the view angle round the car (36
+            // frames, one every 10 degrees) at the camera height picked, the
+            // same frame breathing - a gentle rise and fall, a shine sweeping
+            // the paint and the ground ring pulsing, all as big as the
+            // breathing size picked (0 still)
+            val az = ((poloAngle % 360) + 360) % 360
+            val breath = poloBreath.coerceIn(0, 200) / 100f
+            val t = android.os.SystemClock.uptimeMillis() / 4500.0 * 2.0 * Math.PI
+            val bob = (kotlin.math.sin(t) * 7.0 * breath).toFloat()
+            val pulse = (0.5 + 0.5 * kotlin.math.sin(t)).toFloat()
+            val dstSize = 620f * u * poloSize.coerceIn(50, 200) / 100f *
+                (1f + 0.012f * breath * pulse)
+            // the frame decoded near the size it is drawn at: full 768 on the
+            // driver's display, sampled down for the preview miniature, whose
+            // bilinear shrink of the whole frame was what made it look jagged
+            var sample = 1
+            val drawnSize = 620f * u * poloSize.coerceIn(50, 200) / 100f
+            while (768 / sample > drawnSize * 1.6f && sample < 8) sample *= 2
+            val sheets = poloFrames(poloCam.coerceIn(0, 2), (az + 5) / 10 % 36, sample)
             if (sheets != null) {
                 val paintSheet = sheets[0]; val partsSheet = sheets[1]
-                // the frame the menus ask for: the view angle round the car (36
-                // frames, one every 10 degrees) at the camera height picked (three
-                // rows of them), the same frame breathing - a gentle rise and fall,
-                // a shine sweeping the paint and the ground ring pulsing, all as
-                // big as the breathing size picked (0 still)
-                val az = ((poloAngle % 360) + 360) % 360
-                val frame = poloCam.coerceIn(0, 2) * 36 + (az + 5) / 10 % 36
-                val fw = paintSheet.width / 12; val fh = paintSheet.height / 9
-                val src = android.graphics.Rect(
-                    (frame % 12) * fw, (frame / 12) * fh, (frame % 12 + 1) * fw, (frame / 12 + 1) * fh)
-                val breath = poloBreath.coerceIn(0, 200) / 100f
-                val t = android.os.SystemClock.uptimeMillis() / 4500.0 * 2.0 * Math.PI
-                val bob = (kotlin.math.sin(t) * 7.0 * breath).toFloat()
-                val pulse = (0.5 + 0.5 * kotlin.math.sin(t)).toFloat()
-                val dstSize = 620f * u * poloSize.coerceIn(50, 200) / 100f *
-                    (1f + 0.012f * breath * pulse)
+                val src = android.graphics.Rect(0, 0, paintSheet.width, paintSheet.height)
                 // the centre held inside by the car's reach, capped at half the
                 // window each way: at 100% the breathing pulse alone makes
                 // 0.6 * dstSize taller than the window, and an uncapped clamp
@@ -1823,21 +1834,30 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                     cx - dstSize * 0.34f, cy + dstSize * 0.10f, cx + dstSize * 0.34f, cy + dstSize * 0.24f), paint)
                 paint.maskFilter = null
                 paint.isFilterBitmap = true
+                paint.isDither = true
                 paint.colorFilter = android.graphics.LightingColorFilter(poloColour, 0)
                 canvas.drawBitmap(paintSheet, src, dst, paint)
                 // the shine sweeping the paint once a breath: the paint sheet again,
-                // white and faint, clipped to a band crossing the car
+                // white and faint, in a feathered band crossing the car
                 if (breath > 0f) {
                     val sweep = ((t / (2.0 * Math.PI)) % 1.0).toFloat()
                     val bandX = dst.left + sweep * dst.width()
-                    canvas.save()
-                    canvas.clipRect(bandX - dst.width() * 0.10f, dst.top,
-                        bandX + dst.width() * 0.10f, dst.bottom)
-                    paint.alpha = (46f * breath * kotlin.math.sin(sweep * Math.PI)).toInt()
+                    val layer = canvas.saveLayer(dst, null)
+                    paint.alpha = (40f * breath * kotlin.math.sin(sweep * Math.PI)).toInt()
                         .coerceIn(0, 255)
                     paint.colorFilter = android.graphics.LightingColorFilter(0xFFFFFFFF.toInt(), 0)
                     canvas.drawBitmap(paintSheet, src, dst, paint)
-                    canvas.restore()
+                    // the band's edges feathered by a gradient, not a hard clip
+                    poloSweepPaint.shader = android.graphics.LinearGradient(
+                        bandX - dst.width() * 0.16f, dst.top, bandX + dst.width() * 0.16f, dst.top,
+                        intArrayOf(0, 0xFFFFFFFF.toInt(), 0), floatArrayOf(0f, 0.5f, 1f),
+                        android.graphics.Shader.TileMode.CLAMP)
+                    poloSweepPaint.xfermode = android.graphics.PorterDuffXfermode(
+                        android.graphics.PorterDuff.Mode.DST_IN)
+                    canvas.drawRect(dst, poloSweepPaint)
+                    poloSweepPaint.xfermode = null
+                    poloSweepPaint.shader = null
+                    canvas.restoreToCount(layer)
                     paint.alpha = 255
                 }
                 paint.colorFilter = null
@@ -1862,6 +1882,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 if (poloDrl) light(sheets[3], 0xFFD8E8FF.toInt(), 0.45f)
                 if (poloTaillight) light(sheets[4], 0xFFFF2028.toInt(), 0.8f)
                 paint.isFilterBitmap = false
+                paint.isDither = false
                 if (isShown) postInvalidateDelayed(72L)
                 return
             }

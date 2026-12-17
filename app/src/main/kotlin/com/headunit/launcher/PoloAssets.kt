@@ -3,6 +3,9 @@ package com.headunit.launcher
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
+import java.io.ByteArrayInputStream
 import java.io.File
 
 /**
@@ -10,8 +13,10 @@ import java.io.File
  * Ddiaz Design, CC BY-NC-SA — see assets/models/POLO-LICENSE.txt). They are kept in the
  * assets as base64 text (".b64") so they travel as plain text, and decoded here: the model
  * halves to files in the app's own storage, once, for the map to load by "file://" URI (the
- * way your own model is loaded), and the sheets straight to bitmaps in memory. Null when a
- * file won't decode, and the caller falls back as it did when the asset wouldn't load.
+ * way your own model is loaded), and the frame sheets a frame at a time: only the
+ * 768x768 frame on show is decoded (a region of the sheet), sampled down for the
+ * phone preview's miniature, so the sheets never sit decoded whole in memory.
+ * Null when a file won't decode, and the caller falls back as it did when the asset wouldn't load.
  */
 object PoloAssets {
     // bump when the model files change, so an older decoded copy is never reused
@@ -36,10 +41,42 @@ object PoloAssets {
         return uri
     }
 
-    /** One frame sheet ("polo_paint.webp" or "polo_parts.webp") as a bitmap. */
-    fun sheet(ctx: Context, name: String): Bitmap? = try {
-        val bytes = decode(ctx, "$name.b64")
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    private val decoders = HashMap<String, BitmapRegionDecoder?>()
+
+    /** One 768x768 frame of a sheet ("polo_paint.webp", 12x3 frames: the view
+     *  angle round the car), decoded from its region of the sheet at [sample]
+     *  (1 full size on the driver's display, more for the preview miniature, so
+     *  the downscale there is the decoder's and not a bilinear shrink). Falls
+     *  back to decoding the sheet whole and cropping, if region decoding of
+     *  the WebP is refused. */
+    @Synchronized
+    fun frame(ctx: Context, name: String, frame: Int, sample: Int): Bitmap? = try {
+        val decoder = decoders.getOrPut(name) {
+            val bytes = decode(ctx, "$name.b64")
+            if (android.os.Build.VERSION.SDK_INT >= 31)
+                BitmapRegionDecoder.newInstance(ByteArrayInputStream(bytes))
+            else @Suppress("DEPRECATION")
+                BitmapRegionDecoder.newInstance(ByteArrayInputStream(bytes), false)
+        }
+        if (decoder == null) null else {
+            val fw = decoder.width / 12; val fh = decoder.height / 3
+            val rect = Rect((frame % 12) * fw, (frame / 12) * fh,
+                (frame % 12 + 1) * fw, (frame / 12 + 1) * fh)
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            decoder.decodeRegion(rect, opts) ?: run {
+                val bytes = decode(ctx, "$name.b64")
+                val whole = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                if (whole == null) null else {
+                    val cropped = Bitmap.createBitmap(whole,
+                        rect.left / sample, rect.top / sample, fw / sample, fh / sample)
+                    if (cropped !== whole) whole.recycle()
+                    cropped
+                }
+            }
+        }
     } catch (e: Throwable) { null }
 
     private fun decode(ctx: Context, asset: String): ByteArray =
