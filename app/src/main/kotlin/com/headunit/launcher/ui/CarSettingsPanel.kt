@@ -289,9 +289,11 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         // tabs that hold something in the style picked, one showing at a time
                         val driverTabs = buildList {
                             if (cluster) {
-                                add("map" to L.t("Map"))
+                                // Arrow HUD alone has no map (breathing Polo waiting, big
+                                // arrow guiding): no Map or Places tab, as on the phone
+                                if (classicInUse || hud) add("map" to L.t("Map"))
                                 if (arrowHud) add("arrow" to L.t("Arrow"))
-                                add("places" to L.t("Places"))
+                                if (classicInUse || hud) add("places" to L.t("Places"))
                                 if (classicInUse || hud) {
                                     add("light" to L.t("Light & 3D"))
                                     add("car" to L.t("Car and arrow"))
@@ -301,7 +303,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 add("alerts" to L.t("Alerts"))
                             }
                         }
-                        val driverTab = if (driverTabs.any { it.first == driverTabPref }) driverTabPref else "map"
+                        val driverTab = if (driverTabs.any { it.first == driverTabPref }) driverTabPref
+                            else driverTabs.firstOrNull()?.first ?: "map"
                         if (cluster) item {
                             // four to a row, as the wide choices below: seven tabs in one row
                             // would squeeze every label to nothing on this panel
@@ -331,25 +334,25 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     Text(L.t("Map style and 3D changes apply straight away, like zoom and tilt."), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            if (cluster && (hud || arrowHud)) item {
+                            if (cluster && hud) item {
                                 val v = (prefs.clusterHudZoomFine() / 5f).roundToInt().coerceIn(-58, 64)
                                 SetStepper("st-cluhudzoom", L.t("Immersive HUD zoom"), (if (v > 0) "+" else "") + "$v",
                                     { prefs.put(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, ((v - 1) * 5).coerceAtLeast(-290)) },
                                     { prefs.put(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, ((v + 1) * 5).coerceAtMost(320)) })
                             }
-                            if (cluster && (hud || arrowHud)) item {
+                            if (cluster && hud) item {
                                 val v = prefs.clusterHudPitch()
                                 SetStepper("st-cluhudpitch", L.t("Immersive HUD tilt"), "$v°",
                                     { prefs.put(PreferenceKeys.CLUSTER_HUD_PITCH, (v - 5).coerceAtLeast(0)) },
                                     { prefs.put(PreferenceKeys.CLUSTER_HUD_PITCH, (v + 5).coerceAtMost(75)) })
                             }
-                            if (cluster && (hud || arrowHud)) item {
+                            if (cluster && hud) item {
                                 val v = prefs.clusterHudAlpha()
                                 SetStepper("st-cluhudalpha", L.t("Immersive HUD transparency"), "$v%",
                                     { prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, (v - 5).coerceAtLeast(0)) },
                                     { prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, (v + 5).coerceAtMost(70)) })
                             }
-                            if (cluster && (hud || arrowHud)) item { SetSwitch("st-cluhudlamps", L.t("Street lamps in Immersive HUD"),
+                            if (cluster && hud) item { SetSwitch("st-cluhudlamps", L.t("Street lamps in Immersive HUD"),
                                 L.t("Mostly seen at night"),
                                 prefs.clusterHudLamps()) { prefs.put(PreferenceKeys.CLUSTER_HUD_LAMPS, it) } }
                             if (cluster && classicInUse) item {
@@ -612,7 +615,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 L.t("Petrol, fast food, bakeries, convenience stores and shopping centres"),
                                 prefs.clusterHudPlaces()) { prefs.put(PreferenceKeys.CLUSTER_HUD_PLACES, it) } }
                             if (cluster && ((classicInUse && prefs.b(PreferenceKeys.CLUSTER_POI, true)) ||
-                                ((hud || arrowHud) && prefs.clusterHudPlaces()))) item { SetSwitch("st-clupoilogos", L.t("Brand logos"),
+                                (hud && prefs.clusterHudPlaces()))) item { SetSwitch("st-clupoilogos", L.t("Brand logos"),
                                 L.t("A known chain wears its own logo instead of the generic icon; places with no logo keep the generic one"),
                                 prefs.b(PreferenceKeys.CLUSTER_POI_LOGOS, true)) { prefs.put(PreferenceKeys.CLUSTER_POI_LOGOS, it) } }
                             // Light & 3D, this display's own switches, all off to start with; circling

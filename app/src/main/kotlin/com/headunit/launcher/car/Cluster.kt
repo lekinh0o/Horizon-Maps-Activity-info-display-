@@ -1771,8 +1771,8 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         val a = area
         val left = (a?.left ?: 0).toFloat().coerceIn(0f, w)
         val top = (a?.top ?: 0).toFloat().coerceIn(0f, h)
-        val right = (a?.right ?: width).toFloat().coerceIn(left + 1f, w)
-        val bottom = (a?.bottom ?: height).toFloat().coerceIn(top + 1f, h)
+        val right = (a?.right ?: width).toFloat().coerceIn(minOf(left + 1f, w), w)
+        val bottom = (a?.bottom ?: height).toFloat().coerceIn(minOf(top + 1f, h), h)
         val aw = right - left; val ah = bottom - top
         // one cluster unit in pixels: the window is about 1010x376, the preview a miniature of it
         val u = minOf(aw / 1010f, ah / 376f)
@@ -1803,9 +1803,15 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 val pulse = (0.5 + 0.5 * kotlin.math.sin(t)).toFloat()
                 val dstSize = 620f * u * poloSize.coerceIn(50, 200) / 100f *
                     (1f + 0.012f * breath * pulse)
-                val cx = (left + aw / 2f + poloPx * u).coerceIn(left + dstSize * 0.3f, right - dstSize * 0.3f)
+                // the centre held inside by the car's reach, capped at half the
+                // window each way: at 100% the breathing pulse alone makes
+                // 0.6 * dstSize taller than the window, and an uncapped clamp
+                // there is an empty range (min > max), which crashed onDraw
+                val poloInsetX = minOf(dstSize * 0.3f, aw / 2f)
+                val poloInsetY = minOf(dstSize * 0.3f, ah / 2f)
+                val cx = (left + aw / 2f + poloPx * u).coerceIn(left + poloInsetX, right - poloInsetX)
                 val cy = (top + ah / 2f + poloPy * u + bob * u)
-                    .coerceIn(top + dstSize * 0.3f, bottom - dstSize * 0.3f)
+                    .coerceIn(top + poloInsetY, bottom - poloInsetY)
                 val dst = android.graphics.RectF(
                     cx - dstSize / 2f, cy - dstSize / 2f, cx + dstSize / 2f, cy + dstSize / 2f)
                 // a soft accent glow on the ground under the car, breathing with it
@@ -2535,7 +2541,8 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
         val ey = 12f * dens
         var lastX = -100f
         for ((f, kind) in events.sortedBy { it.first }) {
-            val x = (trackL + f * trackW).coerceIn(dotR + 2f * dens, trackR - 18f * dens)
+            val x = (trackL + f * trackW).coerceIn(dotR + 2f * dens,
+                maxOf(dotR + 2f * dens, trackR - 18f * dens))
             if (x - lastX < 22f * dens) continue
             lastX = x
             val passed = f < fracShown - 0.001f
@@ -2573,7 +2580,7 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
         // at the very start and at arrival it sits a hair inside the track's ends, under the flag disc
         // (its roof stays below the disc), never covering the flag.
         val u = dens
-        val ax = (trackL + fracShown * trackW).coerceIn(17f * u, w - 17f * u)
+        val ax = (trackL + fracShown * trackW).coerceIn(17f * u, maxOf(17f * u, w - 17f * u))
         val yb = cy + 5f * u // the wheels' contact line, on the track's lower edge
         // a soft shadow grounding it on the track
         paint.color = 0x40000000

@@ -1852,14 +1852,15 @@ private fun DriverDisplaySection(prefs: Prefs) {
         prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)).coerceIn(-290, 320)
     val cardAnchor = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
     // the groups are tabs now, one showing at a time under the live preview, instead of one
-    // long page to scroll through: only the tabs that hold something in the style picked
-    // (Arrow HUD has no light, car, card or route to set, so those tabs are not there;
-    // Places is always there: classic has its kinds, the HUDs have their own switch)
+    // long page to scroll through: only the tabs that hold something in a style in use
+    // (Arrow HUD alone has no map at all - the breathing Polo waiting, the big arrow
+    // guiding - so no Map or Places tab, and no light, car, card or route either;
+    // classic and Immersive HUD bring the map and their places back with them)
     val tabs = buildList {
         if (cluster) {
-            add("map" to L.t("Map"))
+            if (classicInUse || hud) add("map" to L.t("Map"))
             if (arrowHud) add("arrow" to L.t("Arrow"))
-            add("places" to L.t("Places"))
+            if (classicInUse || hud) add("places" to L.t("Places"))
             if (classicInUse || hud) {
                 add("light" to L.t("Light & 3D"))
                 add("car" to L.t("Car and arrow"))
@@ -1875,8 +1876,8 @@ private fun DriverDisplaySection(prefs: Prefs) {
     androidx.compose.runtime.LaunchedEffect(highlight) {
         highlight?.let { h -> driverTabFor(h)?.let { t -> if (tabs.any { it.first == t }) tab = t } }
     }
-    // the style picked may have taken the open tab away: fall back to the map tab
-    val active = if (tabs.any { it.first == tab }) tab else "map"
+    // the style picked may have taken the open tab away: fall back to the first tab left
+    val active = if (tabs.any { it.first == tab }) tab else tabs.firstOrNull()?.first ?: "map"
     // always on show, whichever tab is open: the map on/off, the visual style, its colour
     // and the text size, so changing style never means hunting for it first
     SGroup {
@@ -1968,9 +1969,10 @@ private fun DriverDisplaySection(prefs: Prefs) {
     }
     when (active) {
         "map" -> SGroup(L.t("Map"), footer = L.t("Map style and 3D changes apply straight away, like zoom and tilt.")) {
-            // the Immersive profile's own controls show under Arrow HUD too: that profile
-            // is what the display wears until a route is guiding
-            if (hud || arrowHud) {
+            // the Immersive profile's own controls, only while Immersive HUD is in use:
+            // Arrow HUD never wears that map (the breathing Polo waits, the arrow guides),
+            // so under Arrow alone these would be dead controls
+            if (hud) {
                 SSlider(L.t("Immersive HUD zoom"), (prefs.clusterHudZoomFine() / 5f).roundToInt().toFloat(), -58f..64f, "",
                     sub = L.t("0 is the usual distance; + is closer and − is further away"), steps = 121, reset = 28f) {
                     prefs.put(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, (it * 5).coerceIn(-290, 320))
@@ -2158,9 +2160,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
         "places" -> {
         // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
         // petrol starts off because the map already draws its own petrol-station icons there.
-        // The tab is always here: classic picks its kinds, Immersive HUD has its own switch
-        // (Arrow HUD has no map at all now), and the brand logos switch is shared, shown
-        // once while places can show in a style in use
+        // classic picks its kinds, Immersive HUD has its own switch (Arrow HUD has no
+        // map, so no Places tab under it alone), and the brand logos switch is shared,
+        // shown once while places can show in a style in use
         SGroup(L.t("Places"), footer = L.t("From OpenStreetMap, along the route; applies straight away.")) {
             if (classicInUse) {
                 SToggle(prefs, L.t("Show places"), PreferenceKeys.CLUSTER_POI, true,
@@ -2980,8 +2982,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int)
     // or classic's choices - switching the style above swaps the whole profile here too
     // Arrow HUD's preview is its example turn whenever it is picked, guiding or not:
     // its arrow and distance are sized and placed from these very settings, and the
-    // miniature has to move as they are picked, parked with no route included. (The
-    // display itself still wears the Immersive profile until a route guides.)
+    // miniature has to move as they are picked, parked with no route included; the
+    // Polo chip swaps in its waiting face, the breathing Polo of no route
     val previewNight = when (mode) {
         "day" -> false; "night" -> true
         else -> engine.map.lightNow == "night" || engine.map.lightNow == "dusk"
