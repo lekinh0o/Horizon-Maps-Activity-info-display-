@@ -29,7 +29,7 @@ import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.Gltfio
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
-import com.headunit.launcher.ui.lighting.LightFunction
+import com.headunit.launcher.ui.lighting.LightId
 import com.headunit.launcher.ui.lighting.VehicleLightDetector
 import com.headunit.launcher.ui.lighting.VehicleLightingController
 import com.headunit.launcher.ui.lighting.VehicleLightingProfile
@@ -164,7 +164,7 @@ class PoloFilamentView(
     private val paint = ArrayList<MaterialInstance>()
 
     // the visible beams in the air: one segmented cone per lamp side,
-    // headlight the longer throw, fog the shorter, wider, lower one.
+    // the high beam the longer throw, the low beam the shorter, wider, lower one.
     // A spotlight alone only lights surfaces (and there is no ground
     // here to catch it), so the beam the driver asked for is geometry:
     // transparent cones cloned from a BLEND material the model itself
@@ -182,7 +182,7 @@ class PoloFilamentView(
         val mats: Array<MaterialInstance>,
         val weights: FloatArray,
         val segments: Int,
-        val fog: Boolean,
+        val low: Boolean,
     ) {
         var visible = false
         var lastLevel = -1.0f
@@ -433,8 +433,8 @@ class PoloFilamentView(
 
     /** Editor test/highlight, re-applied when the settings move them. */
     private fun applyEditorState(mats: Array<MaterialInstance>? = null) {
-        lighting.setTestFunction(
-            LightFunction.of(lightTest).takeIf { it != LightFunction.NONE })
+        lighting.setTestId(
+            LightId.of(lightTest).takeIf { it != LightId.NONE })
         val instances = mats ?: orderedMats
         lighting.setHighlight(
             if (lightHighlight in (instances?.indices ?: IntRange.EMPTY))
@@ -515,10 +515,8 @@ class PoloFilamentView(
     /** The vehicle's values from the settings, applied straight away. */
     fun setState(active: Boolean, colour: Int, angleDeg: Int, camHeight: Int,
                  sizePct: Int, px: Int, py: Int, breathPct: Int,
-                 headlightMode: String, drlMode: String, taillightMode: String,
-                 fogMode: String, indicatorMode: String, brake: Boolean,
-                 reverse: Boolean, lightsBreathing: Boolean,
-                 headlightPct: Int, drlPct: Int, taillightPct: Int,
+                 lightModes: Map<LightId, String>,
+                 lightPcts: Map<LightId, Int>, lightsBreathing: Boolean,
                  lightProfileJson: String, lightTest: String, lightHighlight: Int,
                  night: Boolean, modelBytes: ByteArray? = null,
                  vehicleKey: String? = null) {
@@ -546,9 +544,7 @@ class PoloFilamentView(
         this.lightProfileJson = lightProfileJson
         this.lightTest = lightTest
         this.lightHighlight = lightHighlight
-        lighting.setState(headlightMode, drlMode, taillightMode, fogMode,
-            indicatorMode, brake, reverse, lightsBreathing, night,
-            headlightPct, drlPct, taillightPct)
+        lighting.setState(lightModes, lightPcts, lightsBreathing, night)
         if (failed || destroyed || superseded) return
         try {
             // a different vehicle was imported: swap the model whole; its
@@ -687,7 +683,7 @@ class PoloFilamentView(
     }
 
     /**
-     * Builds the four beam cones (headlight pair, fog pair) for the model
+     * Builds the four beam cones (high beam pair, low beam pair) for the model
      * in force. The material is cloned from a transparent (alphaMode
      * BLEND) material the GLB itself carries - Filament materials are
      * compiled ahead of time and this app ships none of its own - so a
@@ -720,12 +716,12 @@ class PoloFilamentView(
         Log.i("HorizonVehicle", "beam material cloned from " +
             info.materials[sourceIndex].name)
 
-        fun union(function: LightFunction): FloatArray? {
+        fun union(vararg ids: LightId): FloatArray? {
             var found = false
             var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE
             var z0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE
             var y1 = -Float.MAX_VALUE; var z1 = -Float.MAX_VALUE
-            for (index in profile.materialsOf(function)) {
+            for (index in ids.flatMap { profile.materialsOf(it) }) {
                 val b = info.bounds[index] ?: continue
                 found = true
                 if (b.minX < x0) x0 = b.minX
@@ -739,11 +735,13 @@ class PoloFilamentView(
         }
         fun centreZ(box: FloatArray?) =
             box?.let { (it[2] + it[5]) / 2.0f }
-        val frontZ = listOfNotNull(centreZ(union(LightFunction.HEADLIGHT)),
-            centreZ(union(LightFunction.DRL)),
-            centreZ(union(LightFunction.FOG))).maxOrNull()
-        val rearZ = listOfNotNull(centreZ(union(LightFunction.TAILLIGHT)),
-            centreZ(union(LightFunction.BRAKE))).minOrNull()
+        val frontZ = listOfNotNull(
+            centreZ(union(LightId.HIGH_BEAM_L, LightId.HIGH_BEAM_R)),
+            centreZ(union(LightId.LOW_BEAM_L, LightId.LOW_BEAM_R)),
+            centreZ(union(LightId.DRL_L, LightId.DRL_R))).maxOrNull()
+        val rearZ = listOfNotNull(
+            centreZ(union(LightId.TAIL_L, LightId.TAIL_R)),
+            centreZ(union(LightId.BRAKE_L, LightId.BRAKE_R))).minOrNull()
         val modelCentreZ = (info.minZ + info.maxZ) / 2.0f
         val sign = when {
             frontZ != null && rearZ != null ->
@@ -845,10 +843,10 @@ class PoloFilamentView(
         ib.setBuffer(eng, indexData)
         beamIndexBuffer = ib
 
-        fun beamPair(function: LightFunction, fog: Boolean,
+        fun beamPair(ids: Array<LightId>, low: Boolean,
                      lengthM: Float, radiusXM: Float, radiusYM: Float,
                      pitchDeg: Double, fallbackY: Float, xFrac: Float) {
-            val box = union(function)
+            val box = union(*ids)
             val originY = box?.let { (it[1] + it[4]) / 2.0f }
                 ?: (info.minY + info.height * fallbackY)
             val front = if (sign > 0) info.maxZ else info.minZ
@@ -928,15 +926,17 @@ class PoloFilamentView(
                 val weights = FloatArray(beamMats.size) {
                     shellWeights[it / segments]
                 }
-                beams.add(Beam(entity, beamMats, weights, segments, fog))
+                beams.add(Beam(entity, beamMats, weights, segments, low))
             }
         }
-        // the headlight throws the longer, rounder beam; the fog lamp
+        // the high beam throws the longer, rounder beam; the low beam
         // the shorter, wider, flatter and lower one
-        beamPair(LightFunction.HEADLIGHT, fog = false, lengthM = 2.0f,
+        beamPair(arrayOf(LightId.HIGH_BEAM_L, LightId.HIGH_BEAM_R),
+            low = false, lengthM = 2.0f,
             radiusXM = 0.52f, radiusYM = 0.52f, pitchDeg = 5.0,
             fallbackY = 0.45f, xFrac = 0.31f)
-        beamPair(LightFunction.FOG, fog = true, lengthM = 1.15f,
+        beamPair(arrayOf(LightId.LOW_BEAM_L, LightId.LOW_BEAM_R),
+            low = true, lengthM = 1.15f,
             radiusXM = 0.68f, radiusYM = 0.30f, pitchDeg = 8.0,
             fallbackY = 0.18f, xFrac = 0.34f)
         Log.i("HorizonVehicle", "light beams built, nose sign " + sign)
@@ -946,8 +946,8 @@ class PoloFilamentView(
     private fun updateBeams() {
         val sc = scene ?: return
         for (beam in beams) {
-            val level = if (beam.fog) lighting.fogLevel
-                else lighting.headlightLevel
+            val level = if (beam.low) lighting.lowBeamLevel
+                else lighting.highBeamLevel
             val visible = level > 0.01f
             if (visible != beam.visible) {
                 beam.visible = visible
@@ -972,7 +972,7 @@ class PoloFilamentView(
                 // shell's weight is the radial gradient: core full,
                 // halo a whisper, so the edge dissolves instead of
                 // ending. Both lamps burn warm - headlight warm
-                // white, fog deeper amber and a touch denser, the
+                // white, low beam deeper amber and a touch denser, the
                 // way it scatters in mist
                 val segment = i % beam.segments
                 val t = (segment + 0.5) / beam.segments.toDouble()
@@ -980,7 +980,7 @@ class PoloFilamentView(
                     beam.weights[i]
                 val mat = beam.mats[i]
                 try {
-                    if (beam.fog) {
+                    if (beam.low) {
                         mat.setParameter("emissiveFactor",
                             1.05f * level * falloff,
                             0.74f * level * falloff,

@@ -92,7 +92,8 @@ import com.headunit.launcher.OfflinePlaces
 import com.headunit.launcher.PiperVoice
 import com.headunit.launcher.ImportedVehicle
 import com.headunit.launcher.OwnModel
-import com.headunit.launcher.ui.lighting.LightFunction
+import com.headunit.launcher.ui.lighting.LightGroup
+import com.headunit.launcher.ui.lighting.LightId
 import com.headunit.launcher.ui.lighting.VehicleLightDetector
 import com.headunit.launcher.ui.lighting.VehicleLightingEditor
 import com.headunit.launcher.ui.lighting.VehicleLightingProfile
@@ -1831,6 +1832,25 @@ private fun VehicleSection(prefs: Prefs) {
     // nothing is saved until it is confirmed there
     var pending by remember { mutableStateOf<ImportedVehicle.Pending?>(null) }
     val sectionCtx = LocalContext.current
+    // the blank lighting template (the fifteen fixed ids, no materials
+    // yet), saved wherever the driver picks, to fill and import back
+    val templateExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) Thread {
+            val ok = try {
+                sectionCtx.contentResolver.openOutputStream(uri)?.use {
+                    it.write(VehicleLightingProfile.templateJson()
+                        .toByteArray())
+                } != null
+            } catch (e: Throwable) { false }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(sectionCtx, L.t(
+                    if (ok) "Lighting template saved"
+                    else "Couldn't read that file"),
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
     val hasVehicle = ImportedVehicle.info(prefs) != null
     pending?.let { picked ->
         VehicleImportConfirm(prefs, picked,
@@ -2014,58 +2034,6 @@ private fun VehicleSection(prefs: Prefs) {
         SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
         SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
     }
-    if (hasVehicle) SGroup(L.t("Lighting"), footer = L.t("The lights of the vehicle while it waits with no route")) {
-        SChoice(L.t("Vehicle headlight"),
-            listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
-                "breath" to L.t("Breathing")),
-            prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT),
-            L.t("Automatic lights every light by night and only the DRL by day")) {
-            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, it) }
-        if (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) != "off")
-            SSlider(L.t("Vehicle headlight intensity"),
-                prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT).toFloat(),
-                0f..200f, "%", steps = 39, reset = 100f) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT, it) }
-        SChoice(L.t("Vehicle DRL"),
-            listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
-            prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL),
-            L.t("The daytime running light, independent of the headlight")) {
-            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL, it) }
-        if (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL) != "off")
-            SSlider(L.t("Vehicle DRL intensity"),
-                prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT).toFloat(),
-                0f..200f, "%", steps = 39, reset = 100f) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT, it) }
-        SChoice(L.t("Vehicle taillight"),
-            listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
-                "breath" to L.t("Breathing")),
-            prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT),
-            L.t("Automatic lights every light by night and only the DRL by day")) {
-            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, it) }
-        if (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) != "off")
-            SSlider(L.t("Vehicle taillight intensity"),
-                prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT).toFloat(),
-                0f..200f, "%", steps = 39, reset = 100f) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT, it) }
-        if (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) == "breath" ||
-            prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) == "breath")
-            SToggle(prefs, L.t("Vehicle lights breathing"),
-                PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true,
-                L.t("The lights in breathing mode rise and fall; off, they hold steady"))
-        SChoice(L.t("Vehicle fog light"),
-            listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
-            prefs.clusterArrowPoloFog(),
-            L.t("The fog light in the bumper; automatic lights it by night")) {
-            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_FOG, it) }
-        SChoice(L.t("Vehicle indicators"),
-            listOf("left" to L.t("Left"), "right" to L.t("Right"),
-                "hazard" to L.t("Hazard"), "off" to L.t("Off")),
-            prefs.clusterArrowPoloIndicator(),
-            L.t("Front and rear indicators together, as a car blinks them")) {
-            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_INDICATOR, it) }
-        SToggle(prefs, L.t("Vehicle brake light"), PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, false,
-            L.t("The brake light at full red, over the taillight"))
-    }
     // the lighting editor, apart from the daily lights: what the detection
     // found in this model, and the manual mapping over it - saved as a
     // profile, the GLB untouched. Selecting a material highlights it in the
@@ -2084,6 +2052,64 @@ private fun VehicleSection(prefs: Prefs) {
                     VehicleLightDetector.detect(vehicleId, info), null)
             }
     }
+    if (hasVehicle) SGroup(L.t("Lighting"),
+        footer = L.t("The lights of the vehicle while it waits with no route")) {
+        // the fifteen fixed ids, conjugated first (one row sets the
+        // whole set) and then one row per id. An id this model has no
+        // material for is left out rather than shown dead; the editor
+        // below is where it gains one
+        val modes = prefs.vehicleLightModes()
+        val pcts = prefs.vehicleLightPcts()
+        val savedForLights = prefs.s(profileKey, "")
+        val profileInForce = VehicleLightingProfile.fromJson(savedForLights)
+            ?.takeIf { it.model == vehicleId } ?: editor?.profile
+        val available = LightId.ALL.filter {
+            profileInForce?.materialsOf(it)?.isNotEmpty() == true }
+        fun modeOptions(turn: Boolean) = if (turn) listOf(
+            "auto" to L.t("Automatic"), "blink" to L.t("Blinking"),
+            "on" to L.t("On"), "off" to L.t("Off"))
+        else listOf(
+            "auto" to L.t("Automatic"), "on" to L.t("On"),
+            "off" to L.t("Off"), "breath" to L.t("Breathing"))
+        if (available.isEmpty())
+            SItem(L.t("Vehicle lighting detection"), L.t("not found"))
+        for (group in LightGroup.entries) {
+            val members = group.ids.filter { it in available }
+            if (members.isEmpty()) continue
+            val memberModes = members.map { modes[it.key] ?: "auto" }
+            val common = memberModes.distinct().singleOrNull() ?: "mixed"
+            SChoice(L.t(group.label),
+                (if (common == "mixed")
+                    listOf("mixed" to L.t("Mixed")) else emptyList()) +
+                    modeOptions(members.all { it.isTurn }),
+                common,
+                L.t("Sets every light in the set at once")) {
+                if (it != "mixed") prefs.putVehicleLightModes(
+                    members.map { id -> id.key }, it) }
+            if (memberModes.any { it != "off" })
+                SSlider(L.t(group.label) + " · " + L.t("Intensity"),
+                    (members.sumOf { pcts[it.key] ?: 100 } /
+                        members.size).toFloat(),
+                    0f..200f, "%", steps = 39, reset = 100f) {
+                    prefs.putVehicleLightPcts(
+                        members.map { id -> id.key }, it.toInt()) }
+        }
+        for (id in available) {
+            SChoice(L.t(id.label), modeOptions(id.isTurn),
+                modes[id.key] ?: "auto",
+                L.t("Automatic lights every light by night and only the DRL by day")) {
+                prefs.putVehicleLightModes(listOf(id.key), it) }
+            if ((modes[id.key] ?: "auto") != "off")
+                SSlider(L.t(id.label) + " · " + L.t("Intensity"),
+                    (pcts[id.key] ?: 100).toFloat(),
+                    0f..200f, "%", steps = 39, reset = 100f) {
+                    prefs.putVehicleLightPcts(listOf(id.key), it.toInt()) }
+        }
+        if (modes.values.any { it == "breath" })
+            SToggle(prefs, L.t("Vehicle lights breathing"),
+                PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true,
+                L.t("The lights in breathing mode rise and fall; off, they hold steady"))
+    }
     // no editor for this model, no group: an empty advanced group would
     // promise controls that are not there
     if (editor != null) SGroup(L.t("Lighting editor (advanced)"),
@@ -2092,31 +2118,43 @@ private fun VehicleSection(prefs: Prefs) {
         val inForce = VehicleLightingProfile.fromJson(savedJson)
             ?.takeIf { it.model == vehicleId } ?: editor.profile
         SItem(L.t("Vehicle lighting detection"),
-            editor.status().filter { it.first != LightFunction.PAINT }
-                .joinToString(" · ") { (fn, conf) ->
-                    fn.key + ": " + (conf?.name?.lowercase()
+            editor.status()
+                .joinToString(" · ") { (id, conf) ->
+                    id.key + ": " + (conf?.name?.lowercase()
                         ?: L.t("not found"))
                 })
         SChoice(L.t("Vehicle lighting test"),
-            listOf("" to L.t("Off")) + LightFunction.entries
-                .filter { it != LightFunction.NONE && it != LightFunction.PAINT }
-                .map { it.key to it.key },
+            listOf("" to L.t("Off")) + LightId.ALL
+                .filter { inForce.materialsOf(it).isNotEmpty() }
+                .map { it.key to L.t(it.label) },
             prefs.s(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, ""),
             L.t("Light one set in the preview, whatever its mode says")) {
             prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, it) }
         for (material in editor.candidates()) {
             SChoice(
                 (material.name.ifBlank { "material" }) + " #" + material.index,
-                listOf("none" to L.t("Off")) + LightFunction.entries
-                    .filter { it != LightFunction.NONE }
-                    .map { it.key to it.key },
-                inForce.functionOf(material.index).key,
+                listOf("none" to L.t("Off")) +
+                    (LightId.ALL + LightId.PAINT)
+                        .map { it.key to L.t(it.label) },
+                inForce.idOf(material.index).key,
                 L.t("Tap to highlight in the preview; pick its function")) {
                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT,
                     material.index)
                 val next = VehicleLightingEditor(editor.info, editor.profile,
-                    inForce).assign(material.index, LightFunction.of(it))
+                    inForce).assign(material.index, LightId.of(it))
                 prefs.put(profileKey, next.toJson())
+            }
+        }
+        SItem(L.t("Download lighting template"),
+            L.t("The fifteen fixed ids with no materials yet, to fill in and import back")) {
+            SButton(L.t("Download template")) {
+                try {
+                    templateExporter.launch("vehicle_lighting_template.json")
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(sectionCtx, L.t(
+                        "No app on this unit can pick a file (try installing a file manager)"),
+                        android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
         SItem(L.t("Vehicle lighting profile"),
@@ -2195,11 +2233,9 @@ private fun VehicleImportConfirm(prefs: Prefs, pending: ImportedVehicle.Pending,
                         active = true, colour = colour, angleDeg = 40,
                         camHeight = 1, sizePct = 100, px = 0, py = 0,
                         breathPct = 100,
-                        headlightMode = "auto", drlMode = "auto",
-                        taillightMode = "auto", fogMode = "auto",
-                        indicatorMode = "off", brake = false, reverse = false,
+                        lightModes = LightId.ALL.associateWith { "auto" },
+                        lightPcts = LightId.ALL.associateWith { 100 },
                         lightsBreathing = true,
-                        headlightPct = 100, drlPct = 100, taillightPct = 100,
                         lightProfileJson = pending.detection.toJson(),
                         lightTest = "", lightHighlight = -1, night = true,
                     )
@@ -2216,9 +2252,9 @@ private fun VehicleImportConfirm(prefs: Prefs, pending: ImportedVehicle.Pending,
                     if (pending.heavy) " · " + L.t("heavy model") else "",
                     color = Color(0xFFB9BEC8), fontSize = 14.sp)
                 val found = pending.detection.assignments
-                    .filter { it.function != LightFunction.PAINT }
+                    .filter { it.id != LightId.PAINT }
                     .joinToString(" · ") {
-                        it.function.key + ": " + it.confidence.name.lowercase() }
+                        it.id.key + ": " + it.confidence.name.lowercase() }
                 Text(L.t("Vehicle lighting detection") + " — " +
                     if (found.isBlank()) L.t("not found") else found,
                     color = Color(0xFFB9BEC8), fontSize = 14.sp)
@@ -3665,26 +3701,14 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             val poloAngle = prefs.clusterArrowPoloAngle()
             val poloCam = prefs.clusterArrowPoloCam()
             val poloBreath = prefs.clusterArrowPoloBreath()
-            // the full lighting for the 3D model, read here for the same reason
-            val poloHeadMode = prefs.clusterArrowPoloLight(
-                PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT)
-            val poloDrlMode = prefs.clusterArrowPoloLight(
-                PreferenceKeys.CLUSTER_ARROW_POLO_DRL)
-            val poloTailMode = prefs.clusterArrowPoloLight(
-                PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT)
-            val poloFogMode = prefs.clusterArrowPoloFog()
-            val poloIndicator = prefs.clusterArrowPoloIndicator()
-            val poloBrake = prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, false)
-            // no reverse-light geometry in the model yet (see the lighting report):
-            // the channel exists in the controller, nothing here switches it
-            val poloReverse = false
-            val poloLightBreath = prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true)
-            val poloHeadPct = prefs.clusterArrowPoloLightPct(
-                PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT)
-            val poloDrlPct = prefs.clusterArrowPoloLightPct(
-                PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT)
-            val poloTailPct = prefs.clusterArrowPoloLightPct(
-                PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT)
+            // the full lighting for the 3D model, read here for the same reason:
+            // the fifteen fixed ids' modes and intensities, by id
+            val poloLightModes = prefs.vehicleLightModes()
+                .mapKeys { LightId.of(it.key) }
+            val poloLightPcts = prefs.vehicleLightPcts()
+                .mapKeys { LightId.of(it.key) }
+            val poloLightBreath = prefs.b(
+                PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true)
             // the imported vehicle and its own profile, read here so
             // importing or removing it recomposes the preview onto it; the
             // bytes are read once per model, not on every recomposition
@@ -3832,17 +3856,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         px = poloPx,
                         py = poloPy,
                         breathPct = poloBreath,
-                        headlightMode = poloHeadMode,
-                        drlMode = poloDrlMode,
-                        taillightMode = poloTailMode,
-                        fogMode = poloFogMode,
-                        indicatorMode = poloIndicator,
-                        brake = poloBrake,
-                        reverse = poloReverse,
+                        lightModes = poloLightModes,
+                        lightPcts = poloLightPcts,
                         lightsBreathing = poloLightBreath,
-                        headlightPct = poloHeadPct,
-                        drlPct = poloDrlPct,
-                        taillightPct = poloTailPct,
                         lightProfileJson = poloLightProfile,
                         lightTest = poloLightTest,
                         lightHighlight = poloLightHighlight,

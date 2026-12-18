@@ -161,7 +161,7 @@ object ImportedVehicle {
 
     /**
      * Saves a picked lighting profile for the imported model, in either
-     * format the guide produces: the app's own JSON (function -> material
+     * format the guide produces: the app's own JSON (fixed id -> material
      * indices), taken as it stands, or the GLB processor's descriptive
      * profile (components, status, pendências), converted against this
      * model's materials. Returns null when an app profile worked,
@@ -206,8 +206,8 @@ object ImportedVehicle {
         // the descriptive profile is partial by design, so detection fills
         // only the materials it did not claim (the paint, above all) and
         // never overrides a piece the processor named; what neither maps
-        // stays the editor's. One assignment per function in the end: the
-        // saved JSON is keyed by function, so a second DRL assignment
+        // stays the editor's. One assignment per fixed id in the end:
+        // the saved JSON is keyed by id, so a second drl_l assignment
         // would silently overwrite the converted one
         val claimed = converted.profile.assignments.flatMap { it.materials }.toSet()
         val detected = VehicleLightDetector.detect(info.modelId, analysis)
@@ -216,10 +216,10 @@ object ImportedVehicle {
             if (rest.isEmpty()) null else a.copy(materials = rest)
         }
         val coalesced = (converted.profile.assignments + filled)
-            .groupBy { it.function }
-            .map { (function, group) ->
+            .groupBy { it.id }
+            .map { (id, group) ->
                 LightAssignment(
-                    function,
+                    id,
                     group.flatMap { it.materials }.distinct().sorted(),
                     group.maxByOrNull { it.confidence.ordinal }!!.confidence,
                     group.any { it.manual },

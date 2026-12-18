@@ -114,26 +114,47 @@ GLB: `colorIsolation.bodyPaintMaterials` nomeia a pintura e
 `wheelMaterials` tranca roda/pneu/freio fora da cor da carroceria;
 `lighting.drl` e `lighting.fog` nomeiam as peças por nó
 (`left_DRL_segment_1`, `left_fog_emitter`), que o app resolve para os
-materiais que esses nós vestem. O farol baixo pode vir como spots
-`KHR_lights_punctual`: o app apaga as luzes declaradas no GLB (elas
-ficariam sempre acesas, sem responder a controle nenhum) e desenha o
-feixe ele mesmo — cone transparente à frente de cada farol, maior, e
-de cada neblina, menor, mais largo e mais baixo — ligado aos mesmos
-controles, intensidade e respiração das lentes. Para o feixe existir o
-modelo precisa de algum material transparente (`alphaMode: BLEND`,
-o vidro serve); sem ele as lentes acendem, mas não há cone.
+materiais que esses nós vestem — DRL nos ids `drl_l`/`drl_r` pelo lado do
+nó, e o neblina nos ids de farol baixo (`low_beam_l`/`low_beam_r`), que é
+onde o conjunto de neblina/milha mora na lista de ids fixos. O farol pode
+vir como spots `KHR_lights_punctual`: o app apaga as luzes declaradas no
+GLB (elas ficariam sempre acesas, sem responder a controle nenhum) e
+desenha o feixe ele mesmo — cone transparente à frente de cada farol
+alto, maior, e de cada farol baixo, menor, mais largo e mais baixo —
+ligado aos mesmos controles, intensidade e respiração das lentes. Para o
+feixe existir o modelo precisa de algum material transparente
+(`alphaMode: BLEND`, o vidro serve); sem ele as lentes acendem, mas não
+há cone.
+
+## Os quinze ids fixos
+
+A iluminação do veículo usa quinze ids fixos, um por conjunto óptico e
+lado — sem função genérica, sem canal que junta os dois lados:
+
+`drl_l`, `drl_r`, `high_beam_l`, `high_beam_r`, `low_beam_l`,
+`low_beam_r`, `turn_front_l`, `turn_front_r`, `brake_l`, `brake_r`,
+`tail_l`, `tail_r`, `turn_rear_l`, `turn_rear_r`, `brake_light_trunk`
+
+Cada id tem opção individual no app (modo e intensidade, nos dois menus)
+e os conjuntos conjugados (pisca-alerta, faróis alto, faróis baixo, DRL,
+freios, lanternas, setas de cada lado) só escrevem nos ids membros — não
+guardam estado próprio. Id sem material no modelo não aparece no menu; o
+editor de iluminação é onde ele ganha material. No editor há também
+**Baixar template**: o JSON com os quinze ids vazios, para preencher e
+importar de volta como perfil.
 
 ## Dois formatos de perfil (o app lê os dois)
 
 O perfil que a IA do processador gera é **descritivo** (componentes,
-status, pendências). O perfil que o **app** guarda é enxuto: função →
+status, pendências). O perfil que o **app** guarda é enxuto: id fixo →
 índices de material do GLB. Na importação o app aceita os dois: o dele
 vale como está; o descritivo é convertido, assim:
 
-- cada componente com material vira a função da semântica dele
-  (`drl_left`/`drl_right` → DRL, `brake_lights`/`third_brake_light` →
-  freio, `turn_signals_left` → seta esquerda, e assim por diante;
-  farol baixo e alto caem os dois em farol, que é o canal que o app tem);
+- cada componente com material vira os ids da semântica dele, pelo lado
+  que o nome declara (`drl_left` → `drl_l`, `turn_signals_left` →
+  `turn_front_l` + `turn_rear_l`, `third_brake_light` →
+  `brake_light_trunk`); sem lado no nome, o material entra nos dois ids
+  do par, e farol genérico entra em alto e baixo;
 - o material é achado **pelo nome** (`materialName`) nos materiais do
   modelo importado — o `materialIndex` só desempata nomes repetidos —,
   então um perfil preparado contra um GLB com os materiais em outra ordem
@@ -142,40 +163,50 @@ vale como está; o descritivo é convertido, assim:
 - componente em "mapeamento manual" é pendência, não mapeamento: ele não
   entra convertido nem é chutado pelo conversor. Candidato entra com a
   confiança que o status merece, visível no editor;
-- um material veste uma função só: se duas semânticas disputam a mesma
-  peça, vence o status mais seguro e, no empate, a função que fica acesa
-  no uso normal (posição antes do freio, DRL antes do farol);
+- um material pode vestir vários ids (óptica fundida: a mesma peça
+  vermelha é lanterna e freio, o mesmo guia branco é DRL e farol baixo);
+  quando mais de um id dele está aceso, vale o nível mais forte. Só a
+  pintura é exclusiva: material de pintura não veste luz, e vice-versa;
 - a respiração sugerida (ciclo, mínimo, máximo) é aproveitada quando o
   perfil a declara ligada; desligada, vale o padrão do app. As
   intensidades sugeridas não entram — intensidade é ajuste do app, por
-  conjunto;
+  id;
 - o que o descritivo não nomeou, a detecção automática preenche nos
   materiais não nomeados (a pintura, principalmente), sem nunca
-  sobrescrever peça que o processador nomeou — inclusive função que ele
-  deixou como pendência, se a detecção achar material para ela; o que
+  sobrescrever peça que o processador nomeou — inclusive id que ele
+  deixou como pendência, se a detecção achar material para ele; o que
   nem um nem outro mapeia continua para o editor manual (passo 4);
 - descritivo sem nenhuma luz mapeada é recusado com mensagem própria
   ("ainda não tem luzes mapeadas"), e arquivo que não é nenhum dos dois
   formatos continua recusado como inválido.
 
-Exemplo do formato do app, para quem preparar um à mão:
+Exemplo do formato do app, para quem preparar um à mão (o template
+baixado no editor já vem com os quinze ids):
 
 ```json
-{"model":"polo_mk6","lights":{"headlight":[8],"drl":[20],"taillight":[23]},
- "confidence":{"headlight":"high","drl":"high","taillight":"high"},
+{"model":"polo_mk6",
+ "lights":{"drl_l":[21],"drl_r":[21],"high_beam_l":[8],"high_beam_r":[8],
+           "low_beam_l":[8,21],"low_beam_r":[8,21],
+           "tail_l":[23],"tail_r":[23],"brake_l":[23],"brake_r":[23]},
+ "confidence":{"drl_l":"high","high_beam_l":"high","tail_l":"high"},
  "manual":[],
  "effects":{"breathing":{"duration":3.0,"min":0.25,"max":1.0,
-                          "sets":["headlight","taillight"]}}}
+                          "sets":["low_beam_l","low_beam_r","tail_l","tail_r"]}}}
 ```
 
-Funções reconhecidas: `headlight`, `drl`, `taillight`, `brake`, `reverse`,
-`fog`, `indicator_left`, `indicator_right`, `paint`.
+Perfis antigos, com as funções genéricas (`headlight`, `drl`,
+`taillight`, `brake`, `fog`, `indicator_left`, `indicator_right`,
+`paint`), continuam lendo: cada função migra sozinha para os ids dela
+(farol → alto e baixo dos dois lados, freio → os três de freio, neblina
+→ farol baixo, seta → dianteira e traseira do lado), e as preferências
+antigas de modo e intensidade migram do mesmo jeito. `reverse` não tem
+id na lista e é descartado na migração.
 
-Regra prática: um material compartilhado entre duas funções (ex.: o mesmo
-material vermelho para lanterna e freio) só pode ser controlado como uma
-função por vez. Para controle independente de verdade, o GLB precisa de
-materiais emissivos separados por conjunto — é isso que o passo 2 deve
-tentar preparar, e o relatório deve dizer quando não foi possível.
+Regra prática: um material compartilhado entre ids acende como um só —
+o nível mais forte entre os ids dele manda. Para controle independente
+de verdade, o GLB precisa de materiais emissivos separados por conjunto
+e lado — é isso que o passo 2 deve tentar preparar, e o relatório deve
+dizer quando não foi possível.
 
 ## Exemplo real
 

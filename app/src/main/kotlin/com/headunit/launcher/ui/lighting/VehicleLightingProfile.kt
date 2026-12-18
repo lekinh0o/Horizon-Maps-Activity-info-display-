@@ -3,26 +3,124 @@ package com.headunit.launcher.ui.lighting
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Every optical function a vehicle model can wear, whatever the model is. */
-enum class LightFunction(val key: String) {
-    HEADLIGHT("headlight"), DRL("drl"), TAILLIGHT("taillight"), BRAKE("brake"),
-    REVERSE("reverse"), FOG("fog"), INDICATOR_LEFT("indicator_left"),
-    INDICATOR_RIGHT("indicator_right"), PAINT("paint"), NONE("none");
+/**
+ * The fixed lighting ids: one per optical set and side, the same fifteen
+ * on every vehicle, whatever the model is. A profile maps these ids to
+ * that model's materials; nothing else is a light. [PAINT] rides along
+ * for the body colour and [NONE] is the editor's "unassigned" - neither
+ * is one of the fifteen, and neither appears in the template.
+ *
+ * [label] is the English source string the menus translate; the id's
+ * [key] is what profiles, preferences and the template carry.
+ */
+enum class LightId(val key: String, val label: String) {
+    DRL_L("drl_l", "DRL left"), DRL_R("drl_r", "DRL right"),
+    HIGH_BEAM_L("high_beam_l", "High beam left"),
+    HIGH_BEAM_R("high_beam_r", "High beam right"),
+    LOW_BEAM_L("low_beam_l", "Low beam left"),
+    LOW_BEAM_R("low_beam_r", "Low beam right"),
+    TURN_FRONT_L("turn_front_l", "Front indicator left"),
+    TURN_FRONT_R("turn_front_r", "Front indicator right"),
+    BRAKE_L("brake_l", "Brake light left"),
+    BRAKE_R("brake_r", "Brake light right"),
+    TAIL_L("tail_l", "Taillight left"), TAIL_R("tail_r", "Taillight right"),
+    TURN_REAR_L("turn_rear_l", "Rear indicator left"),
+    TURN_REAR_R("turn_rear_r", "Rear indicator right"),
+    BRAKE_LIGHT_TRUNK("brake_light_trunk", "Trunk brake light"),
+    PAINT("paint", "Paint"), NONE("none", "Off");
+
+    /** Left is +X in the models as authored; the trunk light is centred. */
+    val isLeft: Boolean get() = key.endsWith("_l")
+    val isRight: Boolean get() = key.endsWith("_r")
+    val isTurn: Boolean get() = key.startsWith("turn_")
+    val isFront: Boolean get() = this in FRONT
+    val isRear: Boolean get() = this in REAR
 
     companion object {
-        fun of(key: String): LightFunction = entries.firstOrNull { it.key == key } ?: NONE
+        /**
+         * The blank template the editor offers for download: the fifteen
+         * fixed ids with no materials yet, ready to fill with a model's
+         * material indices and import back as a profile.
+         */
+        fun templateJson(): String {
+            val lights = JSONObject()
+            for (id in LightId.ALL) lights.put(id.key, JSONArray())
+            return JSONObject()
+                .put("model", "nome_do_modelo")
+                .put("lights", lights)
+                .toString()
+        }
+
+        /** The fifteen fixed ids, in menu order. */
+        val ALL: List<LightId> = entries.filter { it != PAINT && it != NONE }
+        val FRONT: List<LightId> = listOf(DRL_L, DRL_R, HIGH_BEAM_L,
+            HIGH_BEAM_R, LOW_BEAM_L, LOW_BEAM_R, TURN_FRONT_L, TURN_FRONT_R)
+        val REAR: List<LightId> = listOf(BRAKE_L, BRAKE_R, TAIL_L, TAIL_R,
+            TURN_REAR_L, TURN_REAR_R, BRAKE_LIGHT_TRUNK)
+
+        fun of(key: String): LightId =
+            entries.firstOrNull { it.key == key } ?: NONE
+
+        /**
+         * A pre-ids function name as the fixed ids it covered, so a
+         * profile saved before the fifteen ids migrates whole: the old
+         * headlight was both beams on both sides, the old brake the two
+         * lamps and the trunk light, an old indicator its side's front
+         * and rear. Fog folds into the low beams (the bumper lamp the
+         * low beam now wears); reverse has no id and is dropped.
+         */
+        fun expandLegacy(key: String): List<LightId> = when (key) {
+            "headlight" -> listOf(HIGH_BEAM_L, HIGH_BEAM_R,
+                LOW_BEAM_L, LOW_BEAM_R)
+            "drl" -> listOf(DRL_L, DRL_R)
+            "taillight" -> listOf(TAIL_L, TAIL_R)
+            "brake" -> listOf(BRAKE_L, BRAKE_R, BRAKE_LIGHT_TRUNK)
+            "fog" -> listOf(LOW_BEAM_L, LOW_BEAM_R)
+            "indicator_left" -> listOf(TURN_FRONT_L, TURN_REAR_L)
+            "indicator_right" -> listOf(TURN_FRONT_R, TURN_REAR_R)
+            "paint" -> listOf(PAINT)
+            else -> listOf(of(key)).filter { it != NONE }
+        }
     }
+}
+
+/**
+ * The conjugated options: one row that sets every id in the set at once.
+ * A group holds no state of its own - picking its mode or intensity
+ * writes each member id, and the individual rows below can then move
+ * one side alone. Its row shows the members' common value, or "Mixed"
+ * when they differ.
+ */
+enum class LightGroup(val key: String, val label: String,
+                      val ids: List<LightId>) {
+    HAZARD("hazard", "Hazard lights", listOf(
+        LightId.TURN_FRONT_L, LightId.TURN_FRONT_R,
+        LightId.TURN_REAR_L, LightId.TURN_REAR_R)),
+    HIGH_BEAMS("high_beams", "High beams (left + right)",
+        listOf(LightId.HIGH_BEAM_L, LightId.HIGH_BEAM_R)),
+    LOW_BEAMS("low_beams", "Low beams (left + right)",
+        listOf(LightId.LOW_BEAM_L, LightId.LOW_BEAM_R)),
+    DRL("drl", "DRL (left + right)",
+        listOf(LightId.DRL_L, LightId.DRL_R)),
+    BRAKES("brakes", "Brake lights", listOf(
+        LightId.BRAKE_L, LightId.BRAKE_R, LightId.BRAKE_LIGHT_TRUNK)),
+    TAILS("tails", "Taillights (left + right)",
+        listOf(LightId.TAIL_L, LightId.TAIL_R)),
+    TURN_LEFT("turn_left", "Left indicators",
+        listOf(LightId.TURN_FRONT_L, LightId.TURN_REAR_L)),
+    TURN_RIGHT("turn_right", "Right indicators",
+        listOf(LightId.TURN_FRONT_R, LightId.TURN_REAR_R)),
 }
 
 enum class LightConfidence { HIGH, MEDIUM, LOW }
 
 /**
- * One function's materials in one model: which material indices wear it, how
+ * One id's materials in one model: which material indices wear it, how
  * sure the detection was, and whether a person set it by hand in the editor
  * (manual always wins over detection and is never overwritten by it).
  */
 data class LightAssignment(
-    val function: LightFunction,
+    val id: LightId,
     val materials: List<Int>,
     val confidence: LightConfidence = LightConfidence.HIGH,
     val manual: Boolean = false,
@@ -33,45 +131,68 @@ data class BreathingEffect(
     val durationSeconds: Double = 3.0,
     val minLevel: Float = 0.25f,
     val maxLevel: Float = 1.0f,
-    val sets: List<LightFunction> = listOf(LightFunction.HEADLIGHT, LightFunction.TAILLIGHT),
+    val sets: List<LightId> = listOf(LightId.LOW_BEAM_L, LightId.LOW_BEAM_R,
+        LightId.HIGH_BEAM_L, LightId.HIGH_BEAM_R,
+        LightId.TAIL_L, LightId.TAIL_R),
 )
 
 /**
- * A vehicle's lighting profile: the mapping from functions to this model's
- * materials plus the effects, as JSON, saved per model without ever touching
- * the GLB. A new vehicle needs a new profile - detected, then corrected by
- * hand if need be - and no new code.
+ * A vehicle's lighting profile: the mapping from the fifteen fixed ids
+ * to this model's materials plus the effects, as JSON, saved per model
+ * without ever touching the GLB. A new vehicle needs a new profile -
+ * detected, then corrected by hand if need be - and no new code. One
+ * material may wear several ids (the fused optics of imported models:
+ * one white guide is both DRLs), so assignments may overlap; paint
+ * never overlaps a light.
  *
- * {"model":"polo_mk6","lights":{"headlight":[8],"drl":[20],...},
- *  "confidence":{"headlight":"high",...},"manual":["fog"],
+ * {"model":"polo_mk6","lights":{"low_beam_l":[8],"drl_l":[20],...},
+ *  "confidence":{"low_beam_l":"high",...},"manual":["drl_l"],
  *  "effects":{"breathing":{"duration":3.0,"min":0.25,"max":1.0,
- *                          "sets":["headlight","taillight"]}}}
+ *                          "sets":["low_beam_l","tail_l"]}}}
+ *
+ * A profile saved before the fixed ids (headlight/drl/taillight/brake/
+ * fog/indicator_left/indicator_right keys) still loads: each old key
+ * expands to the ids it covered (see [LightId.expandLegacy]) and the
+ * next save writes only the fifteen ids.
  */
 data class VehicleLightingProfile(
     val model: String,
     val assignments: List<LightAssignment>,
     val breathing: BreathingEffect = BreathingEffect(),
 ) {
-    fun materialsOf(function: LightFunction): List<Int> =
-        assignments.firstOrNull { it.function == function }?.materials ?: emptyList()
+    fun materialsOf(id: LightId): List<Int> =
+        assignments.firstOrNull { it.id == id }?.materials ?: emptyList()
 
-    fun functionOf(material: Int): LightFunction =
-        assignments.firstOrNull { material in it.materials }?.function ?: LightFunction.NONE
+    fun idOf(material: Int): LightId =
+        assignments.firstOrNull { material in it.materials }?.id ?: LightId.NONE
 
-    fun confidenceOf(function: LightFunction): LightConfidence? =
-        assignments.firstOrNull { it.function == function }?.confidence
+    /** Every id one material wears (fused optics wear several). */
+    fun idsOf(material: Int): List<LightId> =
+        assignments.filter { material in it.materials }.map { it.id }
 
-    /** The same profile with one material moved to [function] by hand (editor). */
-    fun withMaterial(material: Int, function: LightFunction): VehicleLightingProfile {
+    fun confidenceOf(id: LightId): LightConfidence? =
+        assignments.firstOrNull { it.id == id }?.confidence
+
+    /**
+     * The same profile with one material assigned to [id] by hand
+     * (editor). Lights may share a material, so assigning one id keeps
+     * the others it already wears; paint never shares, so assigning
+     * paint takes the material off every light and assigning a light
+     * takes it off the paint. [LightId.NONE] unassigns it everywhere.
+     */
+    fun withMaterial(material: Int, id: LightId): VehicleLightingProfile {
         val next = assignments.map { a ->
-            a.copy(materials = a.materials - material)
+            val strip = id == LightId.NONE ||
+                (id == LightId.PAINT && a.id != LightId.PAINT) ||
+                (id != LightId.PAINT && a.id == LightId.PAINT)
+            if (strip) a.copy(materials = a.materials - material) else a
         }.filter { it.materials.isNotEmpty() }.toMutableList()
-        if (function != LightFunction.NONE) {
-            val i = next.indexOfFirst { it.function == function }
+        if (id != LightId.NONE) {
+            val i = next.indexOfFirst { it.id == id }
             if (i >= 0) next[i] = next[i].copy(
-                materials = (next[i].materials + material).sorted(),
+                materials = (next[i].materials + material).distinct().sorted(),
                 confidence = LightConfidence.HIGH, manual = true)
-            else next.add(LightAssignment(function, listOf(material), manual = true))
+            else next.add(LightAssignment(id, listOf(material), manual = true))
         }
         return copy(assignments = next)
     }
@@ -81,9 +202,9 @@ data class VehicleLightingProfile(
         val confidence = JSONObject()
         val manual = JSONArray()
         for (a in assignments) {
-            lights.put(a.function.key, JSONArray(a.materials))
-            confidence.put(a.function.key, a.confidence.name.lowercase())
-            if (a.manual) manual.put(a.function.key)
+            lights.put(a.id.key, JSONArray(a.materials))
+            confidence.put(a.id.key, a.confidence.name.lowercase())
+            if (a.manual) manual.put(a.id.key)
         }
         val breathingJson = JSONObject()
             .put("duration", breathing.durationSeconds)
@@ -108,6 +229,20 @@ data class VehicleLightingProfile(
 
     companion object {
         /**
+         * The blank template the editor offers for download: the fifteen
+         * fixed ids with no materials yet, ready to fill with a model's
+         * material indices and import back as a profile.
+         */
+        fun templateJson(): String {
+            val lights = JSONObject()
+            for (id in LightId.ALL) lights.put(id.key, JSONArray())
+            return JSONObject()
+                .put("model", "nome_do_modelo")
+                .put("lights", lights)
+                .toString()
+        }
+
+        /**
          * The descriptive profile the GLB processor writes
          * (docs/vehicle-glb-processor.md): components with a semantic, a
          * status and the material they wear, plus the pendências it could
@@ -120,10 +255,12 @@ data class VehicleLightingProfile(
          *
          * A component the processor left as manual mapping is skipped, never
          * guessed; a candidate enters at the confidence its status earns.
-         * One material wears one function: when two semantics claim the
-         * same piece, the surer status wins, then the function that stays
-         * lit in ordinary use (position over brake, DRL over headlight),
-         * because the controller writes one emissive per material.
+         * A semantic names fixed ids (sided when it says a side, the pair
+         * when it doesn't), and one material may wear several ids - the
+         * fused guide that is DRL and low beam at once keeps both, the
+         * controller arbitrating the shared emissive by the strongest
+         * lit id. Paint alone never shares: a piece claimed as paint and
+         * as a light keeps whichever claim was surer, the light on a tie.
          *
          * Null when the file is not a processor profile at all; a profile
          * with no assignments when it is one but nothing in it is mapped
@@ -146,8 +283,10 @@ data class VehicleLightingProfile(
                     it.has("lowBeam") || it.has("drl") || it.has("fog")
                 } == true
             if (!recognised) null else {
-                // material index -> the claim that won it so far
-                val claims = HashMap<Int, Triple<LightFunction, LightConfidence, Int>>()
+                // material index -> the ids claimed for it so far, each
+                // with the surest confidence and rank that claimed it
+                val claims = HashMap<Int,
+                    MutableMap<LightId, Pair<LightConfidence, Int>>>()
                 // a profile describing a model with another material count
                 // was prepared for another car, however generic its names
                 val sceneMaterials = root.optJSONObject("scene")
@@ -174,20 +313,18 @@ data class VehicleLightingProfile(
                 // a paint claim naming one is the config contradicting
                 // itself, so it is dropped rather than obeyed
                 val paintBlocked = HashSet<Int>()
-                fun claim(function: LightFunction, confidence: LightConfidence,
+                fun claim(id: LightId, confidence: LightConfidence,
                           rank: Int, material: Int) {
-                    if (function == LightFunction.PAINT &&
-                        material in paintBlocked) return
-                    val old = claims[material]
-                    val wins = old == null || rank > old.third ||
-                        rank == old.third &&
-                        basePriority(function) > basePriority(old.first)
-                    if (wins) claims[material] = Triple(function, confidence, rank)
+                    if (id == LightId.PAINT && material in paintBlocked) return
+                    val mine = claims.getOrPut(material) { HashMap() }
+                    val old = mine[id]
+                    if (old == null || rank > old.second)
+                        mine[id] = confidence to rank
                 }
 
                 fun addComponent(semantic: String, status: String, confidenceText: String,
                                  refs: List<Pair<String, Int>>) {
-                    val function = functionOfSemantic(semantic) ?: return
+                    val ids = idsOfSemantic(semantic).ifEmpty { return }
                     val st = status.lowercase()
                     if ("manual_mapping" in st || st == "manual" || "pending" in st ||
                         "not_found" in st || "rejected" in st || "unmapped" in st ||
@@ -213,7 +350,9 @@ data class VehicleLightingProfile(
                         LightConfidence.LOW -> 0
                     }
                     for ((name, index) in refs)
-                        resolve(name, index)?.let { claim(function, confidence, rank, it) }
+                        resolve(name, index)?.let { material ->
+                            for (id in ids) claim(id, confidence, rank, material)
+                        }
                 }
 
                 fun refsOf(obj: JSONObject): List<Pair<String, Int>> {
@@ -258,7 +397,7 @@ data class VehicleLightingProfile(
                     }
                     paintBlocked.addAll(namedMaterials("wheelMaterials"))
                     for (material in namedMaterials("bodyPaintMaterials"))
-                        claim(LightFunction.PAINT, LightConfidence.HIGH, 2, material)
+                        claim(LightId.PAINT, LightConfidence.HIGH, 2, material)
                 }
                 val configLighting = root.optJSONObject("lighting")
                 if (configLighting != null) {
@@ -277,13 +416,21 @@ data class VehicleLightingProfile(
                         }
                         return out
                     }
+                    val drlConfig = configLighting.optJSONObject("drl")
+                    for (material in nodeMaterials(drlConfig, "leftNodes"))
+                        claim(LightId.DRL_L, LightConfidence.HIGH, 2, material)
+                    for (material in nodeMaterials(drlConfig, "rightNodes"))
+                        claim(LightId.DRL_R, LightConfidence.HIGH, 2, material)
+                    for (material in nodeMaterials(drlConfig, "nodes")) {
+                        claim(LightId.DRL_L, LightConfidence.HIGH, 2, material)
+                        claim(LightId.DRL_R, LightConfidence.HIGH, 2, material)
+                    }
+                    // the fog pieces fold into the low beams, as everywhere
                     for (material in nodeMaterials(
-                            configLighting.optJSONObject("drl"),
-                            "leftNodes", "rightNodes", "nodes"))
-                        claim(LightFunction.DRL, LightConfidence.HIGH, 2, material)
-                    for (material in nodeMaterials(
-                            configLighting.optJSONObject("fog"), "nodes"))
-                        claim(LightFunction.FOG, LightConfidence.HIGH, 2, material)
+                            configLighting.optJSONObject("fog"), "nodes")) {
+                        claim(LightId.LOW_BEAM_L, LightConfidence.HIGH, 2, material)
+                        claim(LightId.LOW_BEAM_R, LightConfidence.HIGH, 2, material)
+                    }
                 }
 
                 val components = root.optJSONArray("components")
@@ -324,12 +471,26 @@ data class VehicleLightingProfile(
                     }
                 }
 
-                val byFunction = claims.entries.groupBy({ it.value.first }, { it.key })
-                val assignments = byFunction.map { (function, mats) ->
-                    LightAssignment(function, mats.sorted(),
-                        mats.mapNotNull { claims[it]?.second }
+                // paint never shares a piece with a light: the surer
+                // claim keeps it, the light on a tie
+                for ((_, mine) in claims) {
+                    val paint = mine[LightId.PAINT] ?: continue
+                    val lightRank = mine.entries
+                        .filter { it.key != LightId.PAINT }
+                        .maxOfOrNull { it.value.second } ?: continue
+                    if (paint.second > lightRank)
+                        mine.keys.retainAll(setOf(LightId.PAINT))
+                    else mine.remove(LightId.PAINT)
+                }
+                val byId = HashMap<LightId, MutableList<Int>>()
+                for ((material, mine) in claims)
+                    for (id in mine.keys)
+                        byId.getOrPut(id) { ArrayList() }.add(material)
+                val assignments = byId.map { (id, mats) ->
+                    LightAssignment(id, mats.sorted(),
+                        mats.mapNotNull { claims[it]?.get(id)?.first }
                             .maxByOrNull { it.ordinal } ?: LightConfidence.MEDIUM)
-                }.sortedBy { it.function.ordinal }
+                }.sortedBy { it.id.ordinal }
                 val vehicle = root.optJSONObject("vehicle")
                 val title = vehicle?.optString("title", "")?.takeIf { it.isNotBlank() }
                     ?: vehicle?.optString("name", "")?.takeIf { it.isNotBlank() }
@@ -347,44 +508,64 @@ data class VehicleLightingProfile(
             null
         }
 
-        /** The processor's semantic names, in the app's functions. */
-        private fun functionOfSemantic(semantic: String): LightFunction? {
+        /**
+         * The processor's semantic names as fixed ids: sided when the
+         * name says a side, the pair (or the four, for indicators and
+         * generic headlights) when it doesn't. Empty for a semantic
+         * with no id - reverse above all - which stays unmapped for
+         * the editor rather than guessed onto a lamp it isn't.
+         */
+        private fun idsOfSemantic(semantic: String): List<LightId> {
             val s = semantic.lowercase().replace('-', '_').replace(' ', '_')
             val left = "left" in s || "esquerda" in s || s.endsWith("_l")
             val right = "right" in s || "direita" in s || s.endsWith("_r")
-            return when {
-                "brake" in s || "freio" in s || "stop_light" in s -> LightFunction.BRAKE
-                "reverse" in s || "marcha_atras" in s -> LightFunction.REVERSE
-                "fog" in s || "neblina" in s || "milha" in s -> LightFunction.FOG
-                "drl" in s || "daytime" in s || "running_light" in s -> LightFunction.DRL
-                "indicator" in s || "turn" in s || "blinker" in s || "seta" in s ||
-                    "pisca" in s -> when {
-                        left && !right -> LightFunction.INDICATOR_LEFT
-                        right && !left -> LightFunction.INDICATOR_RIGHT
-                        else -> null // an unsided pair is the editor's to split
-                    }
-                "taillight" in s || "tail" in s || "position" in s ||
-                    "lanterna" in s || "rear" in s -> LightFunction.TAILLIGHT
-                "headlight" in s || "headlamp" in s || "low_beam" in s ||
-                    "high_beam" in s || "farol" in s || "projector" in s ->
-                    LightFunction.HEADLIGHT
-                "paint" in s || "pintura" in s || "body_colour" in s ||
-                    "body_color" in s -> LightFunction.PAINT
-                else -> LightFunction.of(s).takeIf { it != LightFunction.NONE }
+            fun pair(l: LightId, r: LightId): List<LightId> = when {
+                left && !right -> listOf(l)
+                right && !left -> listOf(r)
+                else -> listOf(l, r)
             }
-        }
-
-        /** Which function keeps a shared material, all else equal. */
-        private fun basePriority(function: LightFunction): Int = when (function) {
-            LightFunction.TAILLIGHT -> 7
-            LightFunction.DRL -> 6
-            LightFunction.HEADLIGHT -> 5
-            LightFunction.FOG -> 4
-            LightFunction.INDICATOR_LEFT, LightFunction.INDICATOR_RIGHT -> 3
-            LightFunction.REVERSE -> 2
-            LightFunction.BRAKE -> 1
-            LightFunction.PAINT -> 0
-            LightFunction.NONE -> -1
+            return when {
+                "trunk" in s || "third_brake" in s || "high_mount" in s ||
+                    "brake_light_trunk" in s -> listOf(LightId.BRAKE_LIGHT_TRUNK)
+                "brake" in s || "freio" in s || "stop_light" in s ->
+                    pair(LightId.BRAKE_L, LightId.BRAKE_R)
+                "reverse" in s || "marcha_atras" in s -> emptyList()
+                "fog" in s || "neblina" in s || "milha" in s ->
+                    pair(LightId.LOW_BEAM_L, LightId.LOW_BEAM_R)
+                "drl" in s || "daytime" in s || "running_light" in s ->
+                    pair(LightId.DRL_L, LightId.DRL_R)
+                "indicator" in s || "turn" in s || "blinker" in s ||
+                    "seta" in s || "pisca" in s -> when {
+                        "front" in s || "dianteir" in s ->
+                            pair(LightId.TURN_FRONT_L, LightId.TURN_FRONT_R)
+                        "rear" in s || "traseir" in s ->
+                            pair(LightId.TURN_REAR_L, LightId.TURN_REAR_R)
+                        left && !right -> listOf(
+                            LightId.TURN_FRONT_L, LightId.TURN_REAR_L)
+                        right && !left -> listOf(
+                            LightId.TURN_FRONT_R, LightId.TURN_REAR_R)
+                        else -> LightGroup.HAZARD.ids
+                    }
+                "high_beam" in s || "farol_alto" in s ->
+                    pair(LightId.HIGH_BEAM_L, LightId.HIGH_BEAM_R)
+                "low_beam" in s || "farol_baixo" in s ->
+                    pair(LightId.LOW_BEAM_L, LightId.LOW_BEAM_R)
+                "taillight" in s || "tail" in s || "position" in s ||
+                    "lanterna" in s || "rear" in s ->
+                    pair(LightId.TAIL_L, LightId.TAIL_R)
+                "headlight" in s || "headlamp" in s || "farol" in s ||
+                    "projector" in s -> when {
+                        left && !right -> listOf(
+                            LightId.HIGH_BEAM_L, LightId.LOW_BEAM_L)
+                        right && !left -> listOf(
+                            LightId.HIGH_BEAM_R, LightId.LOW_BEAM_R)
+                        else -> listOf(LightId.HIGH_BEAM_L, LightId.HIGH_BEAM_R,
+                            LightId.LOW_BEAM_L, LightId.LOW_BEAM_R)
+                    }
+                "paint" in s || "pintura" in s || "body_colour" in s ||
+                    "body_color" in s -> listOf(LightId.PAINT)
+                else -> LightId.expandLegacy(s)
+            }
         }
 
         /** The breathing shape the processor suggested, kept in sane bounds. */
@@ -408,7 +589,7 @@ data class VehicleLightingProfile(
             val setsJson = b.optJSONArray("sets") ?: b.optJSONArray("functions")
             val sets = if (setsJson == null) BreathingEffect().sets
                 else (0 until setsJson.length())
-                    .mapNotNull { functionOfSemantic(setsJson.optString(it)) }
+                    .flatMap { idsOfSemantic(setsJson.optString(it)) }
                     .distinct().ifEmpty { BreathingEffect().sets }
             return BreathingEffect(
                 number("suggestedCycleSeconds", "cycleSeconds", "durationSeconds",
@@ -423,22 +604,30 @@ data class VehicleLightingProfile(
             val confidence = root.optJSONObject("confidence") ?: JSONObject()
             val manual = root.optJSONArray("manual") ?: JSONArray()
             val manualKeys = (0 until manual.length()).map { manual.optString(it) }.toSet()
-            val assignments = lights.keys().asSequence().mapNotNull { key ->
-                val function = LightFunction.of(key)
-                if (function == LightFunction.NONE) null else {
-                    val arr = lights.optJSONArray(key) ?: JSONArray()
-                    LightAssignment(
-                        function,
-                        (0 until arr.length()).map { arr.optInt(it) },
-                        when (confidence.optString(key)) {
-                            "medium" -> LightConfidence.MEDIUM
-                            "low" -> LightConfidence.LOW
-                            else -> LightConfidence.HIGH
-                        },
-                        key in manualKeys,
-                    )
+            // a key is a fixed id, or a pre-ids function expanding to
+            // the ids it covered; ids reached twice (an old fog beside
+            // a new low_beam_l) merge, materials unioned
+            val expanded = ArrayList<LightAssignment>()
+            for (key in lights.keys()) {
+                val arr = lights.optJSONArray(key) ?: continue
+                val mats = (0 until arr.length()).map { arr.optInt(it) }
+                if (mats.isEmpty()) continue
+                val conf = when (confidence.optString(key)) {
+                    "medium" -> LightConfidence.MEDIUM
+                    "low" -> LightConfidence.LOW
+                    else -> LightConfidence.HIGH
                 }
-            }.filter { it.materials.isNotEmpty() }.toList()
+                for (id in LightId.expandLegacy(key))
+                    expanded.add(LightAssignment(id, mats, conf,
+                        key in manualKeys || id.key in manualKeys))
+            }
+            val assignments = expanded.groupBy { it.id }
+                .map { (id, group) ->
+                    LightAssignment(id,
+                        group.flatMap { it.materials }.distinct().sorted(),
+                        group.maxByOrNull { it.confidence.ordinal }!!.confidence,
+                        group.any { it.manual })
+                }.sortedBy { it.id.ordinal }
             val b = root.optJSONObject("effects")?.optJSONObject("breathing")
             val sets = b?.optJSONArray("sets")
             VehicleLightingProfile(
@@ -449,7 +638,9 @@ data class VehicleLightingProfile(
                     (b?.optDouble("min", 0.25) ?: 0.25).toFloat(),
                     (b?.optDouble("max", 1.0) ?: 1.0).toFloat(),
                     if (sets == null) BreathingEffect().sets
-                    else (0 until sets.length()).map { LightFunction.of(sets.optString(it)) },
+                    else (0 until sets.length())
+                        .flatMap { LightId.expandLegacy(sets.optString(it)) }
+                        .distinct().ifEmpty { BreathingEffect().sets },
                 ),
             )
         } catch (e: Throwable) {

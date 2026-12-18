@@ -20,28 +20,50 @@ import kotlin.math.abs
  */
 object VehicleLightDetector {
 
-    private val keywords: Map<LightFunction, List<String>> = mapOf(
-        LightFunction.HEADLIGHT to listOf(
-            "headlight", "headlamp", "head_light", "projector", "farol", "scheinwerfer",
-            "phare", "faro", "lowbeam", "low_beam", "highbeam", "high_beam"),
-        LightFunction.DRL to listOf(
-            "drl", "daytime", "running_light", "luz_diurna", "tagfahrlicht", "led_guide",
-            "light_guide", "guia_de_luz"),
-        LightFunction.TAILLIGHT to listOf(
-            "taillight", "tail_light", "tail_lamp", "tail_position", "lanterna",
-            "rucklicht", "feu_arriere", "piloto_trasero", "position_light", "posicao"),
-        LightFunction.BRAKE to listOf(
-            "brake", "freio", "travão", "brems", "stop_light", "stoplight", "high_brake"),
-        LightFunction.REVERSE to listOf(
-            "reverse", "reversing", "marcha_atras", "marcha-atrás", "luz_de_re", "ruckfahr"),
-        LightFunction.FOG to listOf(
-            "fog", "neblina", "milha", "nevoeiro", "nebelscheinwerfer", "antibrouillard"),
-        LightFunction.INDICATOR_LEFT to listOf(
-            "indicator_left", "left_indicator", "seta_esquerda", "blinker_links"),
-        LightFunction.INDICATOR_RIGHT to listOf(
-            "indicator_right", "right_indicator", "seta_direita", "blinker_rechts"),
-        LightFunction.PAINT to listOf(
-            "carpaint", "car_paint", "paint", "pintura", "lack", "body_colour", "body_color"),
+    // name semantics per fixed id. The generic headlight words sit in
+    // both beams: a lamp that only says "farol" scores for high and
+    // low alike and wears both, until the editor splits it. The fog
+    // words sit in the low beam, where the bumper lamp now lives.
+    private val headlightWords = listOf(
+        "headlight", "headlamp", "head_light", "projector", "farol",
+        "scheinwerfer", "phare", "faro")
+    private val keywords: Map<LightId, List<String>> = mapOf(
+        LightId.HIGH_BEAM_L to headlightWords + listOf(
+            "highbeam", "high_beam", "farol_alto", "fernlicht"),
+        LightId.HIGH_BEAM_R to headlightWords + listOf(
+            "highbeam", "high_beam", "farol_alto", "fernlicht"),
+        LightId.LOW_BEAM_L to headlightWords + listOf(
+            "lowbeam", "low_beam", "farol_baixo", "abblendlicht",
+            "fog", "neblina", "milha", "nevoeiro", "nebelscheinwerfer",
+            "antibrouillard"),
+        LightId.LOW_BEAM_R to headlightWords + listOf(
+            "lowbeam", "low_beam", "farol_baixo", "abblendlicht",
+            "fog", "neblina", "milha", "nevoeiro", "nebelscheinwerfer",
+            "antibrouillard"),
+        LightId.DRL_L to listOf(
+            "drl", "daytime", "running_light", "luz_diurna", "tagfahrlicht",
+            "led_guide", "light_guide", "guia_de_luz"),
+        LightId.DRL_R to listOf(
+            "drl", "daytime", "running_light", "luz_diurna", "tagfahrlicht",
+            "led_guide", "light_guide", "guia_de_luz"),
+        LightId.TAIL_L to listOf(
+            "taillight", "tail_light", "tail_lamp", "tail_position",
+            "lanterna", "rucklicht", "feu_arriere", "piloto_trasero",
+            "position_light", "posicao"),
+        LightId.TAIL_R to listOf(
+            "taillight", "tail_light", "tail_lamp", "tail_position",
+            "lanterna", "rucklicht", "feu_arriere", "piloto_trasero",
+            "position_light", "posicao"),
+        LightId.BRAKE_L to listOf(
+            "brake", "freio", "travão", "brems", "stop_light", "stoplight"),
+        LightId.BRAKE_R to listOf(
+            "brake", "freio", "travão", "brems", "stop_light", "stoplight"),
+        LightId.BRAKE_LIGHT_TRUNK to listOf(
+            "brake_light_trunk", "third_brake", "high_brake", "trunk_brake",
+            "high_mount", "break_light"),
+        LightId.PAINT to listOf(
+            "carpaint", "car_paint", "paint", "pintura", "lack",
+            "body_colour", "body_color"),
     )
 
     private val indicatorWords = listOf(
@@ -98,16 +120,16 @@ object VehicleLightDetector {
 
     /** The material names itself paint, in so many words. */
     private fun saysPaint(material: ModelMaterial): Boolean =
-        named(tokenise(material.name), keywords[LightFunction.PAINT] ?: emptyList())
+        named(tokenise(material.name), keywords[LightId.PAINT] ?: emptyList())
 
     /** Trim/interior/glass/rubber by its own name: never the body paint. */
     private fun neverPaint(material: ModelMaterial): Boolean =
         material.colourLocked ||
             (!saysPaint(material) && named(tokenise(material.name), notPaintWords))
 
-    /** Score one material against one function; higher is surer. */
+    /** Score one material against one fixed id; higher is surer. */
     private fun score(info: VehicleModelInfo, material: ModelMaterial,
-                      function: LightFunction): Int {
+                      id: LightId): Int {
         val bounds = info.bounds[material.index] ?: return 0
         if (bounds.triangles == 0) return 0
         var score = 0
@@ -119,9 +141,9 @@ object VehicleLightDetector {
         if ("_old" in material.name.lowercase()) return 0
         // plastic, chrome, leather and friends are not paint, even when a
         // node above them mentions the painted panel they sit on
-        if (function == LightFunction.PAINT && neverPaint(material)) return 0
+        if (id == LightId.PAINT && neverPaint(material)) return 0
         // lamp furniture with no emissive of its own is not the emitter
-        if (function != LightFunction.PAINT &&
+        if (id != LightId.PAINT &&
             material.emissive?.any { it > 0.02f } != true &&
             named(tokenise(material.name), notLampWords)) return 0
         // a declared emissive colour that cannot be this function vetoes
@@ -130,19 +152,23 @@ object VehicleLightDetector {
         // not the taillight. Colour alone never assigns (below), but a
         // colour that contradicts the function disqualifies it
         val declared = material.emissive
-        if (function != LightFunction.PAINT && declared != null &&
-            declared.any { it > 0.02f } && !colourFits(function, declared))
+        if (id != LightId.PAINT && declared != null &&
+            declared.any { it > 0.02f } && !colourFits(id, declared))
+            return 0
+        // a piece that names itself the trunk brake light is that id
+        // alone, not the pair beside it
+        if ((id == LightId.BRAKE_L || id == LightId.BRAKE_R) &&
+            named(nameWords, keywords[LightId.BRAKE_LIGHT_TRUNK] ?: emptyList()))
             return 0
         // name semantics: the strongest single signal, still not enough alone
-        val named = named(nameWords, keywords[function] ?: emptyList()) ||
-            (function == LightFunction.INDICATOR_LEFT || function == LightFunction.INDICATOR_RIGHT) &&
-            named(nameWords, indicatorWords)
+        val named = named(nameWords, keywords[id] ?: emptyList()) ||
+            id.isTurn && named(nameWords, indicatorWords)
         if (named) { score += 40; kinds++ }
         // emissive colour: a light that declares it glows, in the function's colour
         val emissive = material.emissive
         if (emissive != null && emissive.any { it > 0.02f }) {
             score += 15; kinds++
-            if (colourFits(function, emissive)) score += 15
+            if (colourFits(id, emissive)) score += 15
         } else if (material.hasEmissiveTexture) {
             score += 8; kinds++
         }
@@ -150,107 +176,112 @@ object VehicleLightDetector {
         val front = (bounds.centreZ - info.minZ) / info.length.coerceAtLeast(0.001f)
         val height = (bounds.centreY - info.minY) / info.height.coerceAtLeast(0.001f)
         val side = abs(bounds.centreX) / (info.width / 2.0f).coerceAtLeast(0.001f)
-        val place = when (function) {
-            LightFunction.HEADLIGHT, LightFunction.DRL ->
-                front > 0.78f && height in 0.25f..0.75f
-            LightFunction.FOG -> front > 0.78f && height < 0.45f
-            LightFunction.TAILLIGHT, LightFunction.BRAKE, LightFunction.REVERSE ->
+        val place = when {
+            id in LightId.FRONT && !id.isTurn ->
+                front > 0.78f && height in 0.2f..0.8f
+            id == LightId.TURN_FRONT_L || id == LightId.TURN_FRONT_R ->
+                front > 0.78f && (side > 0.35f ||
+                    (bounds.minX < -0.05f && bounds.maxX > 0.05f))
+            id == LightId.TURN_REAR_L || id == LightId.TURN_REAR_R ->
+                front < 0.22f && (side > 0.35f ||
+                    (bounds.minX < -0.05f && bounds.maxX > 0.05f))
+            id == LightId.BRAKE_LIGHT_TRUNK ->
+                front < 0.22f && height > 0.55f && side < 0.45f
+            id in LightId.REAR ->
                 front < 0.22f && height in 0.25f..0.95f
-            LightFunction.INDICATOR_LEFT, LightFunction.INDICATOR_RIGHT ->
-                (front > 0.78f || front < 0.22f) && side > 0.35f
             // body paint covers the car: many triangles, or a span that
             // runs the car's length or width. Triangles alone missed the
             // Polo's second paint (the black roof, 1,996 of them) by four
-            LightFunction.PAINT -> bounds.triangles > 2000 ||
+            id == LightId.PAINT -> bounds.triangles > 2000 ||
                 bounds.maxZ - bounds.minZ >= info.length * 0.4f ||
                 bounds.maxX - bounds.minX >= info.width * 0.7f
-            LightFunction.NONE -> false
+            else -> false
         }
         if (place) { score += 25; kinds++ }
         // a named paint that is opaque, unlit and carries its own colour is
         // paint even in a small piece (a mirror cap, a spoiler): the
         // material itself is the second kind of evidence
-        if (function == LightFunction.PAINT && named && material.baseColour != null &&
+        if (id == LightId.PAINT && named && material.baseColour != null &&
             !material.alphaBlend &&
             material.emissive?.any { it > 0.02f } != true) {
             score += 10; kinds++
         }
-        // the side an indicator claims must be the side it sits on (left is +X);
-        // a material spanning both sides is a pair, and pairs belong to hazard
-        // duty through both channels only when split - unsplit, it scores for
-        // neither side and the editor decides
-        if (function == LightFunction.INDICATOR_LEFT && bounds.maxX <= 0.0f) return 0
-        if (function == LightFunction.INDICATOR_RIGHT && bounds.minX >= 0.0f) return 0
-        if ((function == LightFunction.INDICATOR_LEFT ||
-                function == LightFunction.INDICATOR_RIGHT) &&
-            bounds.minX < -0.05f && bounds.maxX > 0.05f && !named) score -= 20
+        // the side an id claims must be the side the piece sits on
+        // (left is +X); a piece spanning both sides is a fused pair
+        // and scores for both, wearing both ids
+        if (id.isLeft && bounds.maxX <= 0.0f) return 0
+        if (id.isRight && bounds.minX >= 0.0f) return 0
+        if (id.isTurn && bounds.minX < -0.05f && bounds.maxX > 0.05f &&
+            !named) score -= 20
         // small, lamp-sized geometry; a whole body panel is not a lamp
         val span = maxOf(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY,
             bounds.maxZ - bounds.minZ)
-        if (function != LightFunction.PAINT && span < info.length * 0.45f) score += 5
+        if (id != LightId.PAINT && span < info.length * 0.45f) score += 5
         // colour alone, or name alone, never assigns: two kinds or nothing
         return if (kinds >= 2) score else 0
     }
 
-    private fun colourFits(function: LightFunction, rgb: FloatArray): Boolean {
+    private fun colourFits(id: LightId, rgb: FloatArray): Boolean {
         val (r, g, b) = Triple(rgb[0], rgb[1], rgb[2])
-        return when (function) {
-            LightFunction.HEADLIGHT, LightFunction.DRL, LightFunction.REVERSE,
-            LightFunction.FOG -> r > 0.4f && g > 0.4f && b > 0.3f
-            LightFunction.TAILLIGHT, LightFunction.BRAKE -> r > 0.4f && g < r * 0.35f
-            LightFunction.INDICATOR_LEFT, LightFunction.INDICATOR_RIGHT ->
+        return when {
+            id in LightId.FRONT && !id.isTurn ->
+                r > 0.4f && g > 0.4f && b > 0.3f
+            id == LightId.TAIL_L || id == LightId.TAIL_R ||
+                id == LightId.BRAKE_L || id == LightId.BRAKE_R ||
+                id == LightId.BRAKE_LIGHT_TRUNK ->
+                r > 0.4f && g < r * 0.35f
+            id.isTurn ->
                 r > 0.4f && g in r * 0.15f..r * 0.65f && b < r * 0.3f
             else -> false
         }
     }
 
     /**
-     * Detect a whole profile: each material goes to its best-scoring function
+     * Detect a whole profile: each material goes to its best-scoring ids
      * when the score clears the bar, confidence from the score. Materials that
      * clear nothing stay unassigned - the editor lists them as candidates.
      */
     fun detect(model: String, info: VehicleModelInfo): VehicleLightingProfile {
-        val byFunction = HashMap<LightFunction, MutableList<Int>>()
-        val confidence = HashMap<LightFunction, LightConfidence>()
+        val byId = HashMap<LightId, MutableList<Int>>()
+        val confidence = HashMap<LightId, LightConfidence>()
         for (material in info.materials) {
-            val scores = LightFunction.entries
-                .filter { it != LightFunction.NONE }
+            val scores = (LightId.ALL + LightId.PAINT)
                 .map { it to score(info, material, it) }
                 .filter { it.second >= 45 }
             val bestScore = scores.maxOfOrNull { it.second } ?: continue
-            // One material often wears several functions in a fused model:
-            // the white guide is DRL and fog emitter at once, the red
-            // guide is taillight and brake, the amber bar blinks both
-            // sides. Assigning only the best left the other controls
-            // dead on exactly the models that fuse their optics, so every
-            // function that scores near the best shares the material -
+            // One material often wears several ids in a fused model:
+            // the white guide is both DRLs and both low beams at once,
+            // the red guide is taillight and brake, the amber bar
+            // blinks both sides. Assigning only the best left the other
+            // controls dead on exactly the models that fuse their
+            // optics, so every id that scores near the best shares it -
             // the controller arbitrates the shared emissive by whichever
             // channel is lit strongest. Paint never shares: a piece is
             // bodywork or it is a lamp.
             val paintScore = scores.firstOrNull {
-                it.first == LightFunction.PAINT }?.second ?: 0
+                it.first == LightId.PAINT }?.second ?: 0
             val assigned = if (paintScore >= bestScore)
-                scores.filter { it.first == LightFunction.PAINT }
+                scores.filter { it.first == LightId.PAINT }
             else scores.filter {
-                it.first != LightFunction.PAINT &&
+                it.first != LightId.PAINT &&
                     it.second >= 55 && it.second >= bestScore - 15
             }
-            for ((function, s) in assigned) {
-                byFunction.getOrPut(function) { ArrayList() }.add(material.index)
+            for ((id, s) in assigned) {
+                byId.getOrPut(id) { ArrayList() }.add(material.index)
                 val c = when {
                     s >= 75 -> LightConfidence.HIGH
                     s >= 58 -> LightConfidence.MEDIUM
                     else -> LightConfidence.LOW
                 }
-                val old = confidence[function]
-                if (old == null || c.ordinal > old.ordinal) confidence[function] = c
+                val old = confidence[id]
+                if (old == null || c.ordinal > old.ordinal) confidence[id] = c
             }
         }
         return VehicleLightingProfile(
             model,
-            byFunction.map { (function, materials) ->
-                LightAssignment(function, materials.sorted(),
-                    confidence[function] ?: LightConfidence.LOW)
+            byId.map { (id, materials) ->
+                LightAssignment(id, materials.sorted(),
+                    confidence[id] ?: LightConfidence.LOW)
             },
         )
     }
@@ -265,7 +296,7 @@ object VehicleLightDetector {
     fun cleanPaint(profile: VehicleLightingProfile,
                    info: VehicleModelInfo): VehicleLightingProfile {
         val paint = profile.assignments.firstOrNull {
-            it.function == LightFunction.PAINT } ?: return profile
+            it.id == LightId.PAINT } ?: return profile
         // the rolling gear leaves the paint set even from a hand-mapped
         // profile: no mapping the driver made on purpose paints the
         // wheels with the body, so a wheel in there is a leftover from
@@ -283,7 +314,7 @@ object VehicleLightDetector {
         if (kept == paint.materials) return profile
         return profile.copy(assignments = profile.assignments.mapNotNull { a ->
             when {
-                a.function != LightFunction.PAINT -> a
+                a.id != LightId.PAINT -> a
                 kept.isEmpty() -> null
                 else -> a.copy(materials = kept)
             }
@@ -294,7 +325,7 @@ object VehicleLightDetector {
     fun candidates(info: VehicleModelInfo, profile: VehicleLightingProfile): List<ModelMaterial> =
         info.materials.filter { material ->
             val bounds = info.bounds[material.index]
-            profile.functionOf(material.index) != LightFunction.NONE ||
+            profile.idOf(material.index) != LightId.NONE ||
                 material.emissive?.any { it > 0.02f } == true ||
                 (bounds != null && bounds.triangles in 1..4000 &&
                     ((bounds.centreZ - info.minZ) / info.length.coerceAtLeast(0.001f))

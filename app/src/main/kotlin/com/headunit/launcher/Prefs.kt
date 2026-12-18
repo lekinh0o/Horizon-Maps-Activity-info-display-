@@ -710,6 +710,12 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_POLO_LIGHT_PROFILE = "clusterarrowpololightprofile"
     const val CLUSTER_ARROW_POLO_LIGHT_TEST = "clusterarrowpololighttest"
     const val CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT = "clusterarrowpololighthighlight"
+    /** The fifteen fixed lighting ids' modes and intensities, as JSON
+     *  objects keyed by id ("drl_l" to "auto", "low_beam_r" to 120).
+     *  The pre-ids keys above are read once as the migration source
+     *  and never written again. */
+    const val CLUSTER_VEHICLE_LIGHT_MODES = "clustervehiclelightmodes"
+    const val CLUSTER_VEHICLE_LIGHT_PCTS = "clustervehiclelightpcts"
     /** A vehicle GLB the driver imported (Import vehicle GLB): "stamp|size|name",
      *  empty when none was ever imported; whether it is the model in force
      *  instead of the built-in Polo; and its own saved lighting profile JSON
@@ -1134,6 +1140,91 @@ class Prefs(ctx: Context) {
             "off" -> false
             else -> night || drl
         }
+    /**
+     * The fifteen fixed lighting ids' modes ("auto"/"on"/"off"/
+     * "breath"/"blink"), keyed by id. Until an id is picked in the
+     * new menus its mode is the old setting it came from - the old
+     * headlight feeds both beams, the old indicator its side's two
+     * lamps blinking, the old brake switch the three brake ids - so
+     * updating moves nothing the driver had set. Automatic is the
+     * old rule per id (see the lighting controller).
+     */
+    fun vehicleLightModes(): Map<String, String> {
+        val head = clusterArrowPoloLight(
+            PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT)
+        val drl = clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL)
+        val tail = clusterArrowPoloLight(
+            PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT)
+        val brake = if (b(PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, false))
+            "on" else "off"
+        val indicator = clusterArrowPoloIndicator()
+        fun turn(side: String) =
+            if (indicator == side || indicator == "hazard") "blink" else "off"
+        val modes = mutableMapOf(
+            "drl_l" to drl, "drl_r" to drl,
+            "high_beam_l" to head, "high_beam_r" to head,
+            "low_beam_l" to head, "low_beam_r" to head,
+            "turn_front_l" to turn("left"), "turn_rear_l" to turn("left"),
+            "turn_front_r" to turn("right"), "turn_rear_r" to turn("right"),
+            "brake_l" to brake, "brake_r" to brake,
+            "brake_light_trunk" to brake,
+            "tail_l" to tail, "tail_r" to tail,
+        )
+        try {
+            val saved = JSONObject(
+                s(PreferenceKeys.CLUSTER_VEHICLE_LIGHT_MODES, ""))
+            for (key in saved.keys()) {
+                val mode = saved.optString(key)
+                if (key in modes && mode in
+                    setOf("auto", "on", "off", "breath", "blink"))
+                    modes[key] = mode
+            }
+        } catch (e: Throwable) { }
+        return modes
+    }
+
+    /** The fifteen ids' intensities in percent, migrated like the modes. */
+    fun vehicleLightPcts(): Map<String, Int> {
+        val head = clusterArrowPoloLightPct(
+            PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT)
+        val drl = clusterArrowPoloLightPct(
+            PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT)
+        val tail = clusterArrowPoloLightPct(
+            PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT)
+        val pcts = mutableMapOf(
+            "drl_l" to drl, "drl_r" to drl,
+            "high_beam_l" to head, "high_beam_r" to head,
+            "low_beam_l" to head, "low_beam_r" to head,
+            "turn_front_l" to 100, "turn_front_r" to 100,
+            "turn_rear_l" to 100, "turn_rear_r" to 100,
+            "brake_l" to 100, "brake_r" to 100, "brake_light_trunk" to 100,
+            "tail_l" to tail, "tail_r" to tail,
+        )
+        try {
+            val saved = JSONObject(
+                s(PreferenceKeys.CLUSTER_VEHICLE_LIGHT_PCTS, ""))
+            for (key in saved.keys())
+                if (key in pcts)
+                    pcts[key] = saved.optInt(key, 100).coerceIn(0, 200)
+        } catch (e: Throwable) { }
+        return pcts
+    }
+
+    /** Set one id's mode, or every id of a conjugated group at once. */
+    fun putVehicleLightModes(ids: Collection<String>, mode: String) {
+        val modes = vehicleLightModes().toMutableMap()
+        for (id in ids) if (id in modes) modes[id] = mode
+        put(PreferenceKeys.CLUSTER_VEHICLE_LIGHT_MODES,
+            JSONObject(modes as Map<*, *>).toString())
+    }
+
+    /** Set one id's intensity, or a whole group's at once. */
+    fun putVehicleLightPcts(ids: Collection<String>, pct: Int) {
+        val pcts = vehicleLightPcts().toMutableMap()
+        for (id in ids) if (id in pcts) pcts[id] = pct.coerceIn(0, 200)
+        put(PreferenceKeys.CLUSTER_VEHICLE_LIGHT_PCTS,
+            JSONObject(pcts as Map<*, *>).toString())
+    }
     /** The Immersive HUD profile's own width/height for the shared elements: until first
      *  moved there, each reads as Classic's current value, so opening the HUD jumps
      *  nothing; moving one writes only the HUD key, leaving Classic exactly as it was. */

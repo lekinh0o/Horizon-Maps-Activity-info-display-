@@ -47,6 +47,11 @@ import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.carSpeedSpot
 import com.headunit.launcher.setCarSpeedSpot
 import com.headunit.launcher.car.CarLayout
+import com.headunit.launcher.ui.lighting.LightGroup
+import com.headunit.launcher.ui.lighting.LightId
+import com.headunit.launcher.ui.lighting.VehicleLightDetector
+import com.headunit.launcher.ui.lighting.VehicleLightingProfile
+import com.headunit.launcher.ui.lighting.VehicleModelAnalyzer
 
 /**
  * The car's quick settings as a card over the map (on cars that pass taps on to the app): four pages down the side (Driving, Map, Panel, Vehicle), with
@@ -85,6 +90,24 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
     }
     LaunchedEffect(page) { listState.scrollToItem(0) }
     val guiding = engine.route != null && !engine.previewing
+    // which of the fifteen fixed lighting ids this model wears, so the
+    // Vehicle page shows no dead light: the saved profile when there
+    // is one, else this model's own detection, read once per model
+    val carCtx = androidx.compose.ui.platform.LocalContext.current
+    val carVehicleId = ImportedVehicle.modelId(prefs)
+    val carSavedProfile = prefs.s(
+        PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, "")
+    val availableLightIds = remember(carVehicleId, carSavedProfile) {
+        if (carVehicleId == null) emptyList() else {
+            val saved = VehicleLightingProfile.fromJson(carSavedProfile)
+                ?.takeIf { it.model == carVehicleId }
+            val profile = saved ?: ImportedVehicle.bytes(carCtx, prefs)
+                ?.let { VehicleModelAnalyzer.analyze(it) }
+                ?.let { VehicleLightDetector.detect(carVehicleId, it) }
+            LightId.ALL.filter {
+                profile?.materialsOf(it)?.isNotEmpty() == true }
+        }
+    }
     val reroute = { engine.rerouteForSettings() }
     // (solid even with glass panels on: it's a list to read, over most of the map)
     Column(modifier.panel(12.dp, Look.PanelShape, c.surface.copy(alpha = 1f)).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1052,74 +1075,85 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 Text(L.t("The lights of the vehicle while it waits with no route"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        if (hasVehicle) item {
-                            SetChoice("st-cluarrowpolohead", L.t("Vehicle headlight"),
-                                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
-                                    "breath" to L.t("Breathing")),
-                                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT),
-                                L.t("Automatic lights every light by night and only the DRL by day")) {
-                                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, it) }
-                        }
-                        if (hasVehicle && prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) != "off") item {
-                            val v = prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT)
-                            SetStepper("st-cluarrowpoloheadpct", L.t("Vehicle headlight intensity"), "$v%",
-                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT, (v - 10).coerceAtLeast(0)) },
-                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT, (v + 10).coerceAtMost(200)) })
-                        }
-                        if (hasVehicle) item {
-                            SetChoice("st-cluarrowpolodrl", L.t("Vehicle DRL"),
-                                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
-                                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL),
-                                L.t("The daytime running light, independent of the headlight")) {
-                                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL, it) }
-                        }
-                        if (hasVehicle && prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL) != "off") item {
-                            val v = prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT)
-                            SetStepper("st-cluarrowpolodrlpct", L.t("Vehicle DRL intensity"), "$v%",
-                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT, (v - 10).coerceAtLeast(0)) },
-                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT, (v + 10).coerceAtMost(200)) })
-                        }
-                        if (hasVehicle) item {
-                            SetChoice("st-cluarrowpolotail", L.t("Vehicle taillight"),
-                                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
-                                    "breath" to L.t("Breathing")),
-                                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT),
-                                L.t("Automatic lights every light by night and only the DRL by day")) {
-                                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, it) }
-                        }
-                        if (hasVehicle && prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) != "off") item {
-                            val v = prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT)
-                            SetStepper("st-cluarrowpolotailpct", L.t("Vehicle taillight intensity"), "$v%",
-                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT, (v - 10).coerceAtLeast(0)) },
-                                { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT, (v + 10).coerceAtMost(200)) })
-                        }
-                        if (hasVehicle && (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) == "breath" ||
-                                prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) == "breath")) item {
-                            SetSwitch("st-cluarrowpololightbreath", L.t("Vehicle lights breathing"),
-                                L.t("The lights in breathing mode rise and fall; off, they hold steady"),
-                                prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true)) {
-                                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, it) }
-                        }
-                        if (hasVehicle) item {
-                            SetChoice("st-cluarrowpolofog", L.t("Vehicle fog light"),
-                                listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
-                                prefs.clusterArrowPoloFog(),
-                                L.t("The fog light in the bumper; automatic lights it by night")) {
-                                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_FOG, it) }
-                        }
-                        if (hasVehicle) item {
-                            SetChoice("st-cluarrowpoloind", L.t("Vehicle indicators"),
-                                listOf("left" to L.t("Left"), "right" to L.t("Right"),
-                                    "hazard" to L.t("Hazard"), "off" to L.t("Off")),
-                                prefs.clusterArrowPoloIndicator(),
-                                L.t("Front and rear indicators together, as a car blinks them")) {
-                                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_INDICATOR, it) }
-                        }
-                        if (hasVehicle) item {
-                            SetSwitch("st-cluarrowpolobrake", L.t("Vehicle brake light"),
-                                L.t("The brake light at full red, over the taillight"),
-                                prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, false)) {
-                                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, it) }
+                        // the fifteen fixed ids, conjugated first and
+                        // then one row per id, the same preferences as
+                        // the phone; an id with no material on this
+                        // model is left out rather than shown dead
+                        if (hasVehicle) {
+                            val modes = prefs.vehicleLightModes()
+                            val pcts = prefs.vehicleLightPcts()
+                            fun modeOptions(turn: Boolean) = if (turn) listOf(
+                                "auto" to L.t("Automatic"),
+                                "blink" to L.t("Blinking"),
+                                "on" to L.t("On"), "off" to L.t("Off"))
+                            else listOf(
+                                "auto" to L.t("Automatic"),
+                                "on" to L.t("On"), "off" to L.t("Off"),
+                                "breath" to L.t("Breathing"))
+                            for (group in LightGroup.entries) {
+                                val members = group.ids.filter {
+                                    it in availableLightIds }
+                                if (members.isEmpty()) continue
+                                val memberModes = members.map {
+                                    modes[it.key] ?: "auto" }
+                                val common = memberModes.distinct()
+                                    .singleOrNull() ?: "mixed"
+                                item {
+                                    SetChoice("st-light-" + group.key,
+                                        L.t(group.label),
+                                        (if (common == "mixed") listOf(
+                                            "mixed" to L.t("Mixed"))
+                                        else emptyList()) +
+                                            modeOptions(members.all { it.isTurn }),
+                                        common,
+                                        L.t("Sets every light in the set at once")) {
+                                        if (it != "mixed")
+                                            prefs.putVehicleLightModes(
+                                                members.map { id -> id.key }, it) }
+                                }
+                                if (memberModes.any { it != "off" }) item {
+                                    val v = members.sumOf {
+                                        pcts[it.key] ?: 100 } / members.size
+                                    SetStepper("st-lightpct-" + group.key,
+                                        L.t(group.label) + " · " +
+                                            L.t("Intensity"), "$v%",
+                                        { prefs.putVehicleLightPcts(
+                                            members.map { id -> id.key },
+                                            (v - 10).coerceAtLeast(0)) },
+                                        { prefs.putVehicleLightPcts(
+                                            members.map { id -> id.key },
+                                            (v + 10).coerceAtMost(200)) })
+                                }
+                            }
+                            for (id in availableLightIds) {
+                                item {
+                                    SetChoice("st-light-" + id.key,
+                                        L.t(id.label), modeOptions(id.isTurn),
+                                        modes[id.key] ?: "auto",
+                                        L.t("Automatic lights every light by night and only the DRL by day")) {
+                                        prefs.putVehicleLightModes(
+                                            listOf(id.key), it) }
+                                }
+                                if ((modes[id.key] ?: "auto") != "off") item {
+                                    val v = pcts[id.key] ?: 100
+                                    SetStepper("st-lightpct-" + id.key,
+                                        L.t(id.label) + " · " +
+                                            L.t("Intensity"), "$v%",
+                                        { prefs.putVehicleLightPcts(
+                                            listOf(id.key),
+                                            (v - 10).coerceAtLeast(0)) },
+                                        { prefs.putVehicleLightPcts(
+                                            listOf(id.key),
+                                            (v + 10).coerceAtMost(200)) })
+                                }
+                            }
+                            if (modes.values.any { it == "breath" }) item {
+                                SetSwitch("st-cluarrowpololightbreath",
+                                    L.t("Vehicle lights breathing"),
+                                    L.t("The lights in breathing mode rise and fall; off, they hold steady"),
+                                    prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true)) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, it) }
+                            }
                         }
                         if (hasVehicle) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
