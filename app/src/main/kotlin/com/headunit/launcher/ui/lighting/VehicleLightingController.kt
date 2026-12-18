@@ -165,6 +165,12 @@ class VehicleLightingController {
         else -> if (autoLit) 1.0f else 0.0f
     }
 
+    // materials whose ubershader variant has no emissiveFactor to write (a
+    // clear lens or a chrome reflector the detector took for the headlight,
+    // say): remembered so the write is not retried, and thrown, every frame
+    private val unwritable = java.util.Collections.newSetFromMap(
+        java.util.IdentityHashMap<MaterialInstance, Boolean>())
+
     /** Write a channel's emissive, only when it moved enough to see. */
     private fun apply(channel: Channel?, level: Float, force: Boolean = false) {
         if (channel == null) return
@@ -172,7 +178,15 @@ class VehicleLightingController {
         if (!force && kotlin.math.abs(v - channel.last) < 0.004f) return
         channel.last = v
         for (mat in channel.mats) {
-            mat.setParameter("emissiveFactor", channel.r * v, channel.g * v, channel.b * v)
+            if (mat in unwritable) continue
+            // a lamp that cannot be lit this way stays as the model made
+            // it; it must never take the whole render down with it
+            try {
+                mat.setParameter("emissiveFactor",
+                    channel.r * v, channel.g * v, channel.b * v)
+            } catch (e: Throwable) {
+                unwritable.add(mat)
+            }
         }
     }
 

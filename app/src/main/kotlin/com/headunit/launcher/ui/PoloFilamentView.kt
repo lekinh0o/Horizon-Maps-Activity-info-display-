@@ -62,6 +62,17 @@ import kotlin.math.tan
  * then the model, the loaders and the Engine, in the order Filament's own
  * ModelViewer destroys them. While the preview shows the guiding face the view
  * stays composed but inactive ([active] false): no frames are rendered.
+ *
+ * Only one of these views may hold an Engine at a time. Filament allows a
+ * single Engine instance in the process (a second create comes back empty,
+ * and both loaders would share the global EntityManager besides), so the
+ * import confirmation - which opens over a Vehicle page whose pinned
+ * preview may already be rendering the imported model - used to fail on
+ * the spot with "couldn't show the model" for a perfectly sound GLB. A new
+ * view therefore retires the previous one whole, synchronously, before its
+ * own Engine is created; the retired view reports nothing (it was not an
+ * error) and the caller recomposes a fresh preview when the confirmation
+ * closes (see VehicleConfirmGate in SettingsScreen).
  */
 class PoloFilamentView(
     context: Context,
@@ -71,10 +82,14 @@ class PoloFilamentView(
     private var vehicleKey: String,
 ) : TextureView(context), Choreographer.FrameCallback {
 
-    /** Fired once if Filament or the model fails; the caller says so, no fallback car. */
     /** Drag to turn, pinch to dolly (the import confirmation); off in the preview. */
     var interactive = false
-    var onFailed: (() -> Unit)? = null
+    /**
+     * Fired once if Filament or the model fails, with the stage and the
+     * error itself, so the caller can say why instead of a bare "couldn't
+     * show it"; no fallback car either way.
+     */
+    var onFailed: ((String) -> Unit)? = null
 
     // the vehicle's values, as the preview reads them from the settings
     private var active = false
@@ -100,6 +115,8 @@ class PoloFilamentView(
     private var fitZ = 0.0f
 
     private var failed = false
+    private var superseded = false
+    private var bloomRetried = false
     private var destroyed = false
     private var engine: Engine? = null
     private var renderer: Renderer? = null
@@ -141,16 +158,28 @@ class PoloFilamentView(
 
     init {
         isOpaque = true
+        // one Engine in the process: retire whoever holds it (the preview
+        // behind the import confirmation, say) before creating ours
+        live?.takeIf { it !== this }?.supersede()
+        live = this
         try {
             setup()
         } catch (e: Throwable) {
-            fail()
+            fail("engine/model load", e)
         }
+    }
+
+    /** Retired by a newer view taking the process's one Engine; not an error. */
+    private fun supersede() {
+        superseded = true
+        Choreographer.getInstance().removeFrameCallback(this)
+        destroy()
     }
 
     private fun setup() {
         Filament.init()
         val eng = Engine.create()
+            ?: throw IllegalStateException("Filament would not create an Engine")
         engine = eng
         renderer = eng.createRenderer()
         val sc = eng.createScene()
@@ -302,7 +331,11 @@ class PoloFilamentView(
         val r = srgbToLinear(((colour shr 16) and 0xFF) / 255.0f)
         val g = srgbToLinear(((colour shr 8) and 0xFF) / 255.0f)
         val b = srgbToLinear((colour and 0xFF) / 255.0f)
-        for (mat in paint) mat.setParameter("baseColorFactor", r, g, b, 1.0f)
+        // a material variant without the parameter (an unlit paint, say)
+        // keeps its own colour; it must not take the whole model down
+        for (mat in paint) try {
+            mat.setParameter("baseColorFactor", r, g, b, 1.0f)
+        } catch (e: Throwable) { }
     }
 
     private fun srgbToLinear(c: Float): Float =
@@ -382,7 +415,7 @@ class PoloFilamentView(
         lighting.setState(headlightMode, drlMode, taillightMode, fogMode,
             indicatorMode, brake, reverse, lightsBreathing, night,
             headlightPct, drlPct, taillightPct)
-        if (failed || destroyed) return
+        if (failed || destroyed || superseded) return
         try {
             // a different vehicle was imported: swap the model whole; its
             // profile rides in lightProfileJson
@@ -415,7 +448,7 @@ class PoloFilamentView(
             }
             placeCamera()
         } catch (e: Throwable) {
-            fail()
+            fail("settings", e)
         }
     }
 
@@ -440,7 +473,8 @@ class PoloFilamentView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!failed && !destroyed) Choreographer.getInstance().postFrameCallback(this)
+        if (!failed && !destroyed && !superseded)
+            Choreographer.getInstance().postFrameCallback(this)
     }
 
     override fun onDetachedFromWindow() {
@@ -450,7 +484,7 @@ class PoloFilamentView(
     }
 
     override fun doFrame(frameTimeNanos: Long) {
-        if (destroyed || failed) return
+        if (destroyed || failed || superseded) return
         Choreographer.getInstance().postFrameCallback(this)
         if (!active) return
         // the breathing is slow: 30 fps is plenty and halves the GPU work
@@ -471,7 +505,15 @@ class PoloFilamentView(
                 rend.endFrame()
             }
         } catch (e: Throwable) {
-            fail()
+            // bloom is decoration: if the first frame dies with it on (a
+            // fullscreen viewport on a weaker GPU, say), drop it and keep
+            // rendering rather than declaring the model unshowable
+            if (!bloomRetried) {
+                bloomRetried = true
+                try {
+                    view?.bloomOptions = view!!.bloomOptions.apply { enabled = false }
+                } catch (ignored: Throwable) { fail("frame", e) }
+            } else fail("frame", e)
         }
     }
 
@@ -495,17 +537,21 @@ class PoloFilamentView(
         tcm.setTransform(tcm.getInstance(model.root), m)
     }
 
-    private fun fail() {
-        if (failed) return
+    private fun fail(stage: String, e: Throwable) {
+        if (failed || superseded) return
         failed = true
         Choreographer.getInstance().removeFrameCallback(this)
         destroy()
-        // after the current composition, so the preview swaps to the sprite cleanly
-        post { onFailed?.invoke() }
+        android.util.Log.e("PoloFilamentView", "vehicle render failed at " + stage, e)
+        val reason = stage + ": " + e.javaClass.simpleName +
+            (e.message?.takeIf { it.isNotBlank() }?.let { " - " + it.take(140) } ?: "")
+        // after the current composition, so the caller swaps cleanly
+        post { onFailed?.invoke(reason) }
     }
 
     /** Let everything go, in Filament's own order; safe to call twice. */
     private fun destroy() {
+        if (live === this) live = null
         if (destroyed) return
         destroyed = true
         val eng = engine
@@ -514,33 +560,39 @@ class PoloFilamentView(
         } catch (e: Throwable) { }
         uiHelper = null
         if (eng != null) {
-            try {
+            // step by step, each on its own: one throwing step must not
+            // leak the Engine itself, or every later attempt to render a
+            // vehicle starts with a dead Engine still holding the process
+            fun step(block: () -> Unit) {
+                try { block() } catch (e: Throwable) { }
+            }
+            step {
                 asset?.let { model ->
                     scene?.removeEntities(model.entities)
                     assetLoader?.destroyAsset(model)
                 }
-                asset = null
-                assetLoader?.destroy()
-                materialProvider?.destroyMaterials()
-                materialProvider?.destroy()
-                resourceLoader?.destroy()
-                indirectLight?.let { eng.destroyIndirectLight(it) }
-                skybox?.let { eng.destroySkybox(it) }
-                if (lightEntity != 0) {
-                    eng.destroyEntity(lightEntity)
-                    EntityManager.get().destroy(lightEntity)
-                    lightEntity = 0
-                }
-                renderer?.let { eng.destroyRenderer(it) }
-                view?.let { eng.destroyView(it) }
-                scene?.let { eng.destroyScene(it) }
-                if (cameraEntity != 0) {
-                    eng.destroyCameraComponent(cameraEntity)
-                    EntityManager.get().destroy(cameraEntity)
-                    cameraEntity = 0
-                }
-                eng.destroy()
-            } catch (e: Throwable) { }
+            }
+            asset = null
+            step { assetLoader?.destroy() }
+            step { materialProvider?.destroyMaterials() }
+            step { materialProvider?.destroy() }
+            step { resourceLoader?.destroy() }
+            step { indirectLight?.let { eng.destroyIndirectLight(it) } }
+            step { skybox?.let { eng.destroySkybox(it) } }
+            if (lightEntity != 0) {
+                step { eng.destroyEntity(lightEntity) }
+                step { EntityManager.get().destroy(lightEntity) }
+                lightEntity = 0
+            }
+            step { renderer?.let { eng.destroyRenderer(it) } }
+            step { view?.let { eng.destroyView(it) } }
+            step { scene?.let { eng.destroyScene(it) } }
+            if (cameraEntity != 0) {
+                step { eng.destroyCameraComponent(cameraEntity) }
+                step { EntityManager.get().destroy(cameraEntity) }
+                cameraEntity = 0
+            }
+            step { eng.destroy() }
         }
         engine = null
         renderer = null
@@ -556,6 +608,8 @@ class PoloFilamentView(
     }
 
     private companion object {
+        // the one view holding the process's Filament Engine, if any
+        private var live: PoloFilamentView? = null
         // ambient and key light, day and night (the exposure is the sunny f/16 one)
         const val DAY_AMBIENT = 26000.0f
         const val NIGHT_AMBIENT = 9000.0f

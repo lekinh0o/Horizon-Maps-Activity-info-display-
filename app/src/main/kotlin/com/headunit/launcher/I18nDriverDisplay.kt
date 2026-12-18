@@ -416,6 +416,7 @@ internal object I18nDriverDisplay {
         "Confirm import",
         "Drag to turn it, pinch to zoom",
         "Couldn't show the imported model",
+        "Try again",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -829,6 +830,7 @@ internal object I18nDriverDisplay {
         "Confirmar a importação",
         "Arraste para rodar, belisque para aproximar",
         "Não foi possível mostrar o modelo importado",
+        "Tentar novamente",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1240,6 +1242,7 @@ internal object I18nDriverDisplay {
         "Confirmar importação",
         "Arraste para girar, pinçe para dar zoom",
         "Não foi possível mostrar o modelo importado",
+        "Tentar novamente",
     ),
     )
 

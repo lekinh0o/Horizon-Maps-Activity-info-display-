@@ -61,6 +61,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.togetherWith
@@ -2132,6 +2133,19 @@ private fun VehicleSection(prefs: Prefs) {
 
 
 /**
+ * The import confirmation and the pinned preview must never render at the
+ * same time: Filament allows one Engine in the process, and the preview
+ * behind the confirmation already holds it whenever a vehicle is imported.
+ * While the confirmation is open the preview's 3D view is not composed at
+ * all, and [generation] moving on close makes the preview build a fresh
+ * view (and Engine) instead of reviving the retired one.
+ */
+private object VehicleConfirmGate {
+    var open by mutableStateOf(false)
+    var generation by mutableIntStateOf(0)
+}
+
+/**
  * The picked GLB full screen, before anything is saved: the model itself
  * (drag to turn it, pinch to dolly), what the lighting detection found in
  * it, and Confirm/Cancel. Confirming is the only way the file is saved;
@@ -2141,7 +2155,25 @@ private fun VehicleSection(prefs: Prefs) {
 @Composable
 private fun VehicleImportConfirm(prefs: Prefs, pending: ImportedVehicle.Pending,
                                  onCancel: () -> Unit, onConfirm: () -> Unit) {
-    var failed by remember(pending) { mutableStateOf(false) }
+    var failReason by remember(pending) { mutableStateOf<String?>(null) }
+    var attempt by remember(pending) { mutableIntStateOf(0) }
+    // a beat before the trial render, so the preview behind this dialog
+    // has let its Engine go whole (detach and teardown included) before
+    // the confirmation creates the process's next one
+    var renderReady by remember(pending, attempt) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(pending, attempt) {
+        kotlinx.coroutines.delay(150)
+        renderReady = true
+    }
+    // hold the process's one Filament Engine for the confirmation alone:
+    // the preview behind it stands down, and is rebuilt fresh on close
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        VehicleConfirmGate.open = true
+        onDispose {
+            VehicleConfirmGate.open = false
+            VehicleConfirmGate.generation++
+        }
+    }
     val colour = android.graphics.Color.parseColor(
         prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7"))
     androidx.compose.ui.window.Dialog(
@@ -2150,11 +2182,12 @@ private fun VehicleImportConfirm(prefs: Prefs, pending: ImportedVehicle.Pending,
             usePlatformDefaultWidth = false),
     ) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (!failed) androidx.compose.ui.viewinterop.AndroidView(
+            if (failReason == null && renderReady) key(attempt) {
+                androidx.compose.ui.viewinterop.AndroidView(
                 factory = { vctx ->
                     PoloFilamentView(vctx, pending.bytes, "pending").apply {
                         interactive = true
-                        onFailed = { failed = true }
+                        onFailed = { failReason = it }
                     }
                 },
                 update = { v ->
@@ -2172,7 +2205,8 @@ private fun VehicleImportConfirm(prefs: Prefs, pending: ImportedVehicle.Pending,
                     )
                 },
                 modifier = Modifier.fillMaxSize(),
-            )
+                )
+            }
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Text(pending.name, color = Color.White, fontSize = 20.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1,
@@ -2188,7 +2222,8 @@ private fun VehicleImportConfirm(prefs: Prefs, pending: ImportedVehicle.Pending,
                 Text(L.t("Vehicle lighting detection") + " — " +
                     if (found.isBlank()) L.t("not found") else found,
                     color = Color(0xFFB9BEC8), fontSize = 14.sp)
-                if (failed) Text(L.t("Couldn't show the imported model"),
+                if (failReason != null) Text(
+                    L.t("Couldn't show the imported model") + " (" + failReason + ")",
                     color = Color(0xFFFFB4A2), fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold)
                 else Text(L.t("Drag to turn it, pinch to zoom"),
@@ -2198,7 +2233,13 @@ private fun VehicleImportConfirm(prefs: Prefs, pending: ImportedVehicle.Pending,
                 .padding(20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 SButton(L.t("Cancel")) { onCancel() }
-                if (!failed) SButton(L.t("Confirm import"), primary = true) { onConfirm() }
+                if (failReason != null) SButton(L.t("Try again")) {
+                    // a fresh view and Engine, in case the failure was the
+                    // moment (the preview's Engine still standing down, a
+                    // GPU hiccup) and not the model
+                    failReason = null
+                    attempt++
+                } else SButton(L.t("Confirm import"), primary = true) { onConfirm() }
             }
         }
     }
@@ -3769,12 +3810,16 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             // model imported there is no Filament view at all and the neon
             // message is the face; if the model fails to render, that is
             // said over the message instead of another car appearing
-            var filamentFailed by remember(vehicleId) { mutableStateOf(false) }
-            if (vehicleId != null && vehicleBytes != null && !filamentFailed)
+            val confirmGeneration = VehicleConfirmGate.generation
+            var filamentReason by remember(vehicleId, confirmGeneration) {
+                mutableStateOf<String?>(null) }
+            if (vehicleId != null && vehicleBytes != null &&
+                filamentReason == null && !VehicleConfirmGate.open)
+                key(vehicleId, confirmGeneration) {
                 androidx.compose.ui.viewinterop.AndroidView(
                 factory = { vctx ->
                     PoloFilamentView(vctx, vehicleBytes, vehicleId).apply {
-                        onFailed = { filamentFailed = true }
+                        onFailed = { filamentReason = it }
                     }
                 },
                 update = { v ->
@@ -3808,12 +3853,14 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 },
                 modifier = Modifier.fillMaxSize()
                     .graphicsLayer { alpha = if (poloPreview) 1f else 0f },
-            )
+                )
+                }
             if (vehicleId != null && poloPreview &&
-                (vehicleBytes == null || filamentFailed)) Box(
+                (vehicleBytes == null || filamentReason != null)) Box(
                 Modifier.fillMaxSize().padding(bottom = 8.dp),
                 contentAlignment = Alignment.BottomCenter) {
-                Text(L.t("Couldn't show the imported model"),
+                Text(L.t("Couldn't show the imported model") +
+                    (filamentReason?.let { " (" + it + ")" } ?: ""),
                     color = Color(0xFFFFB4A2), fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold)
             }
