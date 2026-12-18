@@ -9,7 +9,6 @@ import android.view.TextureView
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
-import com.google.android.filament.Filament
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.MaterialInstance
@@ -22,6 +21,7 @@ import com.google.android.filament.Viewport
 import com.google.android.filament.android.UiHelper
 import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
+import com.google.android.filament.gltfio.Gltfio
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
 import com.headunit.launcher.ui.lighting.LightFunction
@@ -177,7 +177,12 @@ class PoloFilamentView(
     }
 
     private fun setup() {
-        Filament.init()
+        // Gltfio.init(), not Filament.init(): it loads libgltfio-jni (and
+        // calls Filament.init() itself). With only Filament.init() the
+        // engine came up but the first gltfio call - UbershaderProvider -
+        // died with UnsatisfiedLinkError, for every model, in the preview
+        // and in the import confirmation alike. Once per process.
+        ensureNativesLoaded()
         val eng = Engine.create()
             ?: throw IllegalStateException("Filament would not create an Engine")
         engine = eng
@@ -610,6 +615,17 @@ class PoloFilamentView(
     private companion object {
         // the one view holding the process's Filament Engine, if any
         private var live: PoloFilamentView? = null
+        // Filament + gltfio native libraries, loaded once per process,
+        // before any Engine or gltfio use (preview, confirmation, and the
+        // cluster surface when it comes all build this view first)
+        @Volatile private var nativesLoaded = false
+
+        @Synchronized
+        fun ensureNativesLoaded() {
+            if (nativesLoaded) return
+            Gltfio.init()
+            nativesLoaded = true
+        }
         // ambient and key light, day and night (the exposure is the sunny f/16 one)
         const val DAY_AMBIENT = 26000.0f
         const val NIGHT_AMBIENT = 9000.0f
