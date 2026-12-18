@@ -1873,11 +1873,15 @@ private fun VehicleSection(prefs: Prefs) {
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         when (why) {
                             null -> toast(L.t("Lighting profile imported"))
+                            "converted" -> toast(L.t(
+                                "Processor profile converted and imported"))
                             "bad index" -> toast(L.t(
                                 "That profile names materials this model doesn't have"))
                             "no model" -> toast(L.t("Import the vehicle GLB first"))
+                            "no mapping" -> toast(L.t(
+                                "That processor profile has no mapped lights yet; map them in the lighting editor"))
                             "not a profile" -> toast(L.t(
-                                "That file isn't a lighting profile in the app's format"))
+                                "That file isn't a lighting profile in the app's or the processor's format"))
                             else -> toast(L.t("Couldn't read that file"))
                         }
                     }
@@ -1918,7 +1922,7 @@ private fun VehicleSection(prefs: Prefs) {
             }
             if (imported != null) {
                 SItem(L.t("Import lighting profile"),
-                    L.t("The vehicle_lighting_profile.json prepared with the model, in the app's format")) {
+                    L.t("The vehicle_lighting_profile.json prepared with the model, in the app's or the processor's format")) {
                     SButton(L.t("Import")) { choose(pickProfile) }
                 }
                 if (importedActive) SItem(L.t("Use built-in Polo"),

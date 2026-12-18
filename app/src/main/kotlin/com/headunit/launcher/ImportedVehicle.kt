@@ -2,6 +2,8 @@ package com.headunit.launcher
 
 import android.content.Context
 import android.net.Uri
+import com.headunit.launcher.ui.lighting.LightAssignment
+import com.headunit.launcher.ui.lighting.VehicleLightDetector
 import com.headunit.launcher.ui.lighting.VehicleLightingProfile
 import com.headunit.launcher.ui.lighting.VehicleModelAnalyzer
 import java.io.File
@@ -115,11 +117,17 @@ object ImportedVehicle {
     }
 
     /**
-     * Saves a picked lighting profile (the app's own JSON format: function ->
-     * material indices) for the imported model. Returns null when it worked,
-     * or a short reason ("no model", "not a profile", "bad index",
-     * "unreadable"). The profile's model id is rewritten to this import's, so
-     * a profile prepared elsewhere still binds to the model it was picked for.
+     * Saves a picked lighting profile for the imported model, in either
+     * format the guide produces: the app's own JSON (function -> material
+     * indices), taken as it stands, or the GLB processor's descriptive
+     * profile (components, status, pendências), converted against this
+     * model's materials. Returns null when an app profile worked,
+     * "converted" when a processor profile did, or a short reason
+     * ("no model", "not a profile", "no mapping", "bad index",
+     * "unreadable"). Nothing is saved unless the whole file checks out, so
+     * a bad pick leaves the profile in force exactly as it was. The
+     * profile's model id is rewritten to this import's, so a profile
+     * prepared elsewhere still binds to the model it was picked for.
      */
     fun saveProfile(ctx: Context, src: Uri, prefs: Prefs): String? {
         val info = info(prefs) ?: return "no model"
@@ -133,17 +141,54 @@ object ImportedVehicle {
         } catch (e: Exception) {
             return "unreadable"
         }
-        val profile = VehicleLightingProfile.fromJson(text) ?: return "not a profile"
-        if (profile.assignments.isEmpty()) return "not a profile"
         val model = bytes(ctx, prefs) ?: return "no model"
         val analysis = VehicleModelAnalyzer.analyze(model) ?: return "no model"
         val count = analysis.materials.size
-        val indices = profile.assignments.flatMap { it.materials }
-        if (indices.any { it !in 0 until count }) return "bad index"
-        prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE,
-            profile.copy(model = info.modelId).toJson())
+
+        val appProfile = VehicleLightingProfile.fromJson(text)
+            ?.takeIf { it.assignments.isNotEmpty() }
+        if (appProfile != null) {
+            val indices = appProfile.assignments.flatMap { it.materials }
+            if (indices.any { it !in 0 until count }) return "bad index"
+            prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE,
+                appProfile.copy(model = info.modelId).toJson())
+            prefs.put(PreferenceKeys.CLUSTER_VEHICLE_USE_IMPORTED, true)
+            return null
+        }
+
+        val converted = VehicleLightingProfile.fromProcessorJson(text, analysis.materials)
+            ?: return "not a profile"
+        if (converted.badMaterial) return "bad index"
+        if (converted.profile.assignments.isEmpty()) return "no mapping"
+        // the descriptive profile is partial by design, so detection fills
+        // only the materials it did not claim (the paint, above all) and
+        // never overrides a piece the processor named; what neither maps
+        // stays the editor's. One assignment per function in the end: the
+        // saved JSON is keyed by function, so a second DRL assignment
+        // would silently overwrite the converted one
+        val claimed = converted.profile.assignments.flatMap { it.materials }.toSet()
+        val detected = VehicleLightDetector.detect(info.modelId, analysis)
+        val filled = detected.assignments.mapNotNull { a ->
+            val rest = a.materials.filter { it !in claimed }
+            if (rest.isEmpty()) null else a.copy(materials = rest)
+        }
+        val coalesced = (converted.profile.assignments + filled)
+            .groupBy { it.function }
+            .map { (function, group) ->
+                LightAssignment(
+                    function,
+                    group.flatMap { it.materials }.distinct().sorted(),
+                    group.maxByOrNull { it.confidence.ordinal }!!.confidence,
+                    group.any { it.manual },
+                )
+            }
+        val merged = converted.profile.copy(
+            model = info.modelId,
+            assignments = coalesced,
+        )
+        prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, merged.toJson())
         prefs.put(PreferenceKeys.CLUSTER_VEHICLE_USE_IMPORTED, true)
-        return null
+        return "converted"
     }
 
     /** Back to the built-in Polo; the import and its profile stay saved. */

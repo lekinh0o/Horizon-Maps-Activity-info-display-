@@ -55,8 +55,9 @@ IA antes de importar.
 Formato esperado:
 
 - `vehicle_ready_filament.glb` (GLB 2.0, texturas incorporadas, até 20 MB);
-- opcionalmente o perfil JSON, no formato que o app lê (ver
-  [Dois formatos de perfil](#dois-formatos-de-perfil-não-confundir)).
+- opcionalmente o perfil JSON — o app aceita os dois formatos, o dele e o
+  descritivo do processador, que ele converte na importação (ver
+  [Dois formatos de perfil](#dois-formatos-de-perfil-o-app-lê-os-dois)).
 
 Fluxo real, no celular:
 
@@ -69,9 +70,12 @@ Fluxo real, no celular:
    com mensagem, sem trocar o modelo em uso; acima de 8 MB importa com
    aviso de modelo pesado.
 3. Se tiver o perfil preparado, toque em **Importar perfil de iluminação**
-   e escolha o `vehicle_lighting_profile.json` (formato do app). Ele é
-   conferido contra os materiais do modelo importado e passa a valer na
-   hora; perfil que nomeia material inexistente é recusado.
+   e escolha o `vehicle_lighting_profile.json` — tanto faz se é o
+   descritivo que a IA do passo 2 gerou ou um já no formato do app. O
+   descritivo é convertido na hora (o app avisa "Perfil do processador
+   convertido e importado"), conferido contra os materiais do modelo
+   importado e passa a valer de imediato; perfil que nomeia material que
+   este modelo não tem é recusado, sem trocar o perfil em uso.
 4. Para voltar, **Usar o Polo embutido** — o modelo importado e o perfil
    dele ficam salvos, e **Usar o modelo importado** traz ele de volta. No
    painel do carro, **Modelo 3D do veículo** reflete a escolha e troca
@@ -103,11 +107,42 @@ Fluxo real, no celular:
 - Se trocar de modelo, repita do passo 1: cada veículo tem o seu perfil,
   nenhum código novo é necessário.
 
-## Dois formatos de perfil (não confundir)
+## Dois formatos de perfil (o app lê os dois)
 
 O perfil que a IA do processador gera é **descritivo** (componentes,
-status, pendências). O perfil que o **app** lê é enxuto: função → índices
-de material do GLB. Exemplo do formato do app:
+status, pendências). O perfil que o **app** guarda é enxuto: função →
+índices de material do GLB. Na importação o app aceita os dois: o dele
+vale como está; o descritivo é convertido, assim:
+
+- cada componente com material vira a função da semântica dele
+  (`drl_left`/`drl_right` → DRL, `brake_lights`/`third_brake_light` →
+  freio, `turn_signals_left` → seta esquerda, e assim por diante;
+  farol baixo e alto caem os dois em farol, que é o canal que o app tem);
+- o material é achado **pelo nome** (`materialName`) nos materiais do
+  modelo importado — o `materialIndex` só desempata nomes repetidos —,
+  então um perfil preparado contra um GLB com os materiais em outra ordem
+  continua ligando nas peças certas; nome que este modelo não tem recusa
+  o arquivo inteiro;
+- componente em "mapeamento manual" é pendência, não mapeamento: ele não
+  entra convertido nem é chutado pelo conversor. Candidato entra com a
+  confiança que o status merece, visível no editor;
+- um material veste uma função só: se duas semânticas disputam a mesma
+  peça, vence o status mais seguro e, no empate, a função que fica acesa
+  no uso normal (posição antes do freio, DRL antes do farol);
+- a respiração sugerida (ciclo, mínimo, máximo) é aproveitada quando o
+  perfil a declara ligada; desligada, vale o padrão do app. As
+  intensidades sugeridas não entram — intensidade é ajuste do app, por
+  conjunto;
+- o que o descritivo não nomeou, a detecção automática preenche nos
+  materiais não nomeados (a pintura, principalmente), sem nunca
+  sobrescrever peça que o processador nomeou — inclusive função que ele
+  deixou como pendência, se a detecção achar material para ela; o que
+  nem um nem outro mapeia continua para o editor manual (passo 4);
+- descritivo sem nenhuma luz mapeada é recusado com mensagem própria
+  ("ainda não tem luzes mapeadas"), e arquivo que não é nenhum dos dois
+  formatos continua recusado como inválido.
+
+Exemplo do formato do app, para quem preparar um à mão:
 
 ```json
 {"model":"polo_mk6","lights":{"headlight":[8],"drl":[20],"taillight":[23]},
@@ -295,7 +330,10 @@ Entregar:
 - `vehicle_lighting_profile.json` — identificação do veículo, componentes
   encontrados, meshes associados, materiais associados, funções de
   iluminação, componentes pendentes, intensidades sugeridas,
-  configurações de respiração.
+  configurações de respiração. Cada componente identificado deve trazer
+  `semantic`, `status`, `materialName` e `materialIndex` do GLB entregue:
+  é por esses campos que o aplicativo converte o perfil descritivo na
+  importação, achando cada material pelo nome no modelo importado.
 - `vehicle_processing_report.md` — características do arquivo original,
   alterações realizadas, melhorias de materiais, componentes
   identificados, componentes não identificados, otimizações, tamanho

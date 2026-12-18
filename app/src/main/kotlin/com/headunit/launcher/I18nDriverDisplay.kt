@@ -402,6 +402,10 @@ internal object I18nDriverDisplay {
         "Car screen",
         "Overall size, speedometer, clock and buttons on the car screen",
         "Vehicle for the route",
+        "The vehicle_lighting_profile.json prepared with the model, in the app's or the processor's format",
+        "Processor profile converted and imported",
+        "That processor profile has no mapped lights yet; map them in the lighting editor",
+        "That file isn't a lighting profile in the app's or the processor's format",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -801,6 +805,10 @@ internal object I18nDriverDisplay {
         "Ecrã do carro",
         "Tamanho geral, velocímetro, relógio e botões no ecrã do carro",
         "Veículo da rota",
+        "O vehicle_lighting_profile.json preparado com o modelo, no formato da app ou do processador",
+        "Perfil do processador convertido e importado",
+        "Esse perfil do processador ainda não tem luzes mapeadas; mapeie-as no editor de iluminação",
+        "Esse ficheiro não é um perfil de iluminação no formato da app nem do processador",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1198,6 +1206,10 @@ internal object I18nDriverDisplay {
         "Tela do carro",
         "Tamanho geral, velocímetro, relógio e botões na tela do carro",
         "Veículo da rota",
+        "O vehicle_lighting_profile.json preparado com o modelo, no formato do app ou do processador",
+        "Perfil do processador convertido e importado",
+        "Esse perfil do processador ainda não tem luzes mapeadas; mapeie no editor de iluminação",
+        "Esse arquivo não é um perfil de iluminação no formato do app nem do processador",
     ),
     )
 

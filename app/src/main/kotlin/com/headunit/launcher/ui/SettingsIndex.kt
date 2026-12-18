@@ -353,7 +353,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Address width", "Scales it sideways; it still wraps its content", "Arrow", 19),
     SettingRef("Address height", "Scales it up and down; it still wraps its content", "Arrow", 19),
     SettingRef("Import vehicle GLB", "Your own vehicle model for the breathing face, checked and detected on import", "Model", 20),
-    SettingRef("Import lighting profile", "The vehicle_lighting_profile.json prepared with the model, in the app's format", "Model", 20),
+    SettingRef("Import lighting profile", "The vehicle_lighting_profile.json prepared with the model, in the app's or the processor's format", "Model", 20),
     SettingRef("Use built-in Polo", "The imported model and its profile stay saved", "Model", 20),
     SettingRef("Use imported model", "The vehicle GLB you imported, with its own lighting profile", "Model", 20),
     SettingRef("Vehicle size", "The vehicle breathing on the driver's display while no route guides", "No route (Arrow HUD)", 20),
