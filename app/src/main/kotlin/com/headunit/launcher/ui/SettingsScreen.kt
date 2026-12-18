@@ -91,7 +91,6 @@ import com.headunit.launcher.OfflinePlaces
 import com.headunit.launcher.PiperVoice
 import com.headunit.launcher.ImportedVehicle
 import com.headunit.launcher.OwnModel
-import com.headunit.launcher.PoloAssets
 import com.headunit.launcher.ui.lighting.LightFunction
 import com.headunit.launcher.ui.lighting.VehicleLightDetector
 import com.headunit.launcher.ui.lighting.VehicleLightingEditor
@@ -1827,14 +1826,37 @@ private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
  */
 @Composable
 private fun VehicleSection(prefs: Prefs) {
-    SGroup(L.t("Model"), footer = L.t("The built-in Polo or your imported GLB")) {
-        // the vehicle itself: the built-in Polo, or a GLB the driver imported
-        // (checked, analysed and detected on import; its lighting profile is
-        // its own, and the Polo's stays saved for the way back)
+    // a picked GLB waiting for the driver's word, shown full screen first;
+    // nothing is saved until it is confirmed there
+    var pending by remember { mutableStateOf<ImportedVehicle.Pending?>(null) }
+    val sectionCtx = LocalContext.current
+    val hasVehicle = ImportedVehicle.info(prefs) != null
+    pending?.let { picked ->
+        VehicleImportConfirm(prefs, picked,
+            onCancel = { pending = null },
+            onConfirm = {
+                val app = sectionCtx.applicationContext
+                pending = null
+                Thread {
+                    val ok = ImportedVehicle.confirm(app, prefs, picked)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(app, L.t(
+                            if (!ok) "Couldn't read that file"
+                            else if (picked.heavy)
+                                "Vehicle imported. It is a heavy model, so it may stutter on slower units"
+                            else "Vehicle imported"),
+                            android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }.start()
+            })
+    }
+    SGroup(L.t("Model"), footer = L.t("Your imported GLB, or the waiting message")) {
+        // the vehicle itself: a GLB the driver imported, or none - then the
+        // waiting message is the face (checked and detected on import, shown
+        // full screen to confirm, its lighting profile its own)
         run {
             val vctx = LocalContext.current
             val imported = ImportedVehicle.info(prefs)
-            val importedActive = ImportedVehicle.active(prefs)
             fun toast(text: String) = android.widget.Toast.makeText(
                 vctx, text, android.widget.Toast.LENGTH_LONG).show()
             val pickGlb = rememberLauncherForActivityResult(
@@ -1843,16 +1865,14 @@ private fun VehicleSection(prefs: Prefs) {
                     ?: return@rememberLauncherForActivityResult
                 val app = vctx.applicationContext
                 Thread {
-                    val why = try { ImportedVehicle.saveGlb(app, uri, prefs) }
-                        catch (e: Throwable) { "unreadable" }
+                    // read and check only: the model is shown full screen
+                    // and saved solely if the driver confirms it there
+                    val picked = try { ImportedVehicle.readPicked(app, uri) }
+                        catch (e: Throwable) {
+                            ImportedVehicle.Picked(null, "unreadable") }
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        when (why) {
-                            null -> {
-                                val info = ImportedVehicle.info(prefs)
-                                toast(if (info?.heavy == true)
-                                    L.t("Vehicle imported. It is a heavy model, so it may stutter on slower units")
-                                else L.t("Vehicle imported"))
-                            }
+                        when (picked.error) {
+                            null -> pending = picked.pending
                             "too big" -> toast(L.t(
                                 "That model is over 20 MB. Optimise it first (see the vehicle GLB guide) and try again"))
                             "not a glb" -> toast(L.t(
@@ -1907,15 +1927,11 @@ private fun VehicleSection(prefs: Prefs) {
                     "No app on this unit can pick a file (try installing a file manager)"))
             }
             SItem(L.t("Import vehicle GLB"),
-                when {
-                    importedActive && imported != null -> imported.name + " · " +
-                        String.format(java.util.Locale.UK, "%.1f MB",
-                            imported.size / (1024.0 * 1024.0)) +
-                        if (imported.heavy) " · " + L.t("heavy model") else ""
-                    imported != null -> L.t("Built-in Polo") + " · " +
-                        L.t("imported model saved")
-                    else -> L.t("Built-in Polo")
-                }) {
+                if (imported != null) imported.name + " · " +
+                    String.format(java.util.Locale.UK, "%.1f MB",
+                        imported.size / (1024.0 * 1024.0)) +
+                    if (imported.heavy) " · " + L.t("heavy model") else ""
+                else L.t("No vehicle imported yet")) {
                 SButton(L.t(if (imported == null) "Import" else "Change")) {
                     choose(pickGlb)
                 }
@@ -1925,14 +1941,16 @@ private fun VehicleSection(prefs: Prefs) {
                     L.t("The vehicle_lighting_profile.json prepared with the model, in the app's or the processor's format")) {
                     SButton(L.t("Import")) { choose(pickProfile) }
                 }
-                if (importedActive) SItem(L.t("Use built-in Polo"),
-                    L.t("The imported model and its profile stay saved")) {
-                    SButton(L.t("Use")) { ImportedVehicle.useBuiltIn(prefs) }
-                } else SItem(L.t("Use imported model"), imported.name) {
-                    SButton(L.t("Use")) { ImportedVehicle.useImported(prefs) }
+                SItem(L.t("Remove imported vehicle"),
+                    L.t("The waiting message takes its place")) {
+                    SButton(L.t("Remove")) {
+                        ImportedVehicle.remove(vctx.applicationContext, prefs)
+                    }
                 }
             }
         }
+        if (!hasVehicle) SItem(L.t("No vehicle imported yet"),
+            L.t("Import your GLB and it breathes here while no route guides; until then the display shows the waiting message"))
         SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
             L.t("Show your car instead of the arrow"))
         if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
@@ -1957,10 +1975,10 @@ private fun VehicleSection(prefs: Prefs) {
         SSlider(L.t("Vehicle breathing size"), prefs.clusterArrowPoloBreath().toFloat(), 0f..200f, "%",
             sub = L.t("How much the vehicle rises, falls and shines while it waits; 0 is still"),
             steps = 39, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, it) }
-        SSlider(L.t("Vehicle view angle"), prefs.clusterArrowPoloAngle().toFloat(), 0f..350f, "°",
+        if (hasVehicle) SSlider(L.t("Vehicle view angle"), prefs.clusterArrowPoloAngle().toFloat(), 0f..350f, "°",
             sub = L.t("40° is the front three-quarter, 0° the side, 220° the rear three-quarter"),
             steps = 34, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, it) }
-        SChoice(L.t("Vehicle camera height"),
+        if (hasVehicle) SChoice(L.t("Vehicle camera height"),
             listOf("0" to L.t("Low"), "1" to L.t("Usual"), "2" to L.t("High")),
             prefs.clusterArrowPoloCam().toString(),
             L.t("How high the camera looks at the breathing vehicle")) {
@@ -1995,7 +2013,7 @@ private fun VehicleSection(prefs: Prefs) {
         SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
         SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
     }
-    SGroup(L.t("Lighting"), footer = L.t("The lights of the vehicle while it waits with no route")) {
+    if (hasVehicle) SGroup(L.t("Lighting"), footer = L.t("The lights of the vehicle while it waits with no route")) {
         SChoice(L.t("Vehicle headlight"),
             listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
                 "breath" to L.t("Breathing")),
@@ -2052,17 +2070,14 @@ private fun VehicleSection(prefs: Prefs) {
     // profile, the GLB untouched. Selecting a material highlights it in the
     // preview; assigning a function rebinds the preview straight away
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    // the vehicle in force, read here so importing or switching
-    // recomposes the editor onto that model (remember keyed by it)
+    // the imported vehicle, read here so importing or removing it
+    // recomposes the editor onto that model (remember keyed by it); with
+    // none imported there is no editor, only the waiting message
     val vehicleId = ImportedVehicle.modelId(prefs)
-    val profileKey = if (ImportedVehicle.active(prefs))
-        PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE
-    else PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE
+    val profileKey = PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE
     val editor = remember(vehicleId) {
-        val bytes = if (vehicleId == "polo_mk6")
-            PoloAssets.filamentModelBytes(ctx)
-        else ImportedVehicle.bytes(ctx, prefs)
-        bytes?.let { VehicleModelAnalyzer.analyze(it) }
+        if (vehicleId == null) null else ImportedVehicle.bytes(ctx, prefs)
+            ?.let { VehicleModelAnalyzer.analyze(it) }
             ?.let { info ->
                 VehicleLightingEditor(info,
                     VehicleLightDetector.detect(vehicleId, info), null)
@@ -2110,6 +2125,80 @@ private fun VehicleSection(prefs: Prefs) {
                 prefs.put(profileKey, "")
                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
+            }
+        }
+    }
+}
+
+
+/**
+ * The picked GLB full screen, before anything is saved: the model itself
+ * (drag to turn it, pinch to dolly), what the lighting detection found in
+ * it, and Confirm/Cancel. Confirming is the only way the file is saved;
+ * cancelling leaves the vehicle in force exactly as it was. A model the
+ * engine cannot render says so here and cannot be confirmed.
+ */
+@Composable
+private fun VehicleImportConfirm(prefs: Prefs, pending: ImportedVehicle.Pending,
+                                 onCancel: () -> Unit, onConfirm: () -> Unit) {
+    var failed by remember(pending) { mutableStateOf(false) }
+    val colour = android.graphics.Color.parseColor(
+        prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7"))
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onCancel,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false),
+    ) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            if (!failed) androidx.compose.ui.viewinterop.AndroidView(
+                factory = { vctx ->
+                    PoloFilamentView(vctx, pending.bytes, "pending").apply {
+                        interactive = true
+                        onFailed = { failed = true }
+                    }
+                },
+                update = { v ->
+                    v.setState(
+                        active = true, colour = colour, angleDeg = 40,
+                        camHeight = 1, sizePct = 100, px = 0, py = 0,
+                        breathPct = 100,
+                        headlightMode = "auto", drlMode = "auto",
+                        taillightMode = "auto", fogMode = "auto",
+                        indicatorMode = "off", brake = false, reverse = false,
+                        lightsBreathing = true,
+                        headlightPct = 100, drlPct = 100, taillightPct = 100,
+                        lightProfileJson = pending.detection.toJson(),
+                        lightTest = "", lightHighlight = -1, night = true,
+                    )
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                Text(pending.name, color = Color.White, fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Text(String.format(java.util.Locale.UK, "%.1f MB",
+                        pending.size / (1024.0 * 1024.0)) +
+                    if (pending.heavy) " · " + L.t("heavy model") else "",
+                    color = Color(0xFFB9BEC8), fontSize = 14.sp)
+                val found = pending.detection.assignments
+                    .filter { it.function != LightFunction.PAINT }
+                    .joinToString(" · ") {
+                        it.function.key + ": " + it.confidence.name.lowercase() }
+                Text(L.t("Vehicle lighting detection") + " — " +
+                    if (found.isBlank()) L.t("not found") else found,
+                    color = Color(0xFFB9BEC8), fontSize = 14.sp)
+                if (failed) Text(L.t("Couldn't show the imported model"),
+                    color = Color(0xFFFFB4A2), fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold)
+                else Text(L.t("Drag to turn it, pinch to zoom"),
+                    color = Color(0xFFB9BEC8), fontSize = 14.sp)
+            }
+            Row(Modifier.fillMaxWidth().align(Alignment.BottomCenter)
+                .padding(20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                SButton(L.t("Cancel")) { onCancel() }
+                if (!failed) SButton(L.t("Confirm import"), primary = true) { onConfirm() }
             }
         }
     }
@@ -3535,12 +3624,6 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             val poloAngle = prefs.clusterArrowPoloAngle()
             val poloCam = prefs.clusterArrowPoloCam()
             val poloBreath = prefs.clusterArrowPoloBreath()
-            val poloHeadlight = prefs.clusterArrowPoloLightOn(
-                PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, night, drl = false)
-            val poloDrl = prefs.clusterArrowPoloLightOn(
-                PreferenceKeys.CLUSTER_ARROW_POLO_DRL, night, drl = true)
-            val poloTaillight = prefs.clusterArrowPoloLightOn(
-                PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, night, drl = false)
             // the full lighting for the 3D model, read here for the same reason
             val poloHeadMode = prefs.clusterArrowPoloLight(
                 PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT)
@@ -3561,13 +3644,17 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT)
             val poloTailPct = prefs.clusterArrowPoloLightPct(
                 PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT)
-            // the vehicle in force and its own profile, read here so importing
-            // or switching models recomposes the preview onto it
+            // the imported vehicle and its own profile, read here so
+            // importing or removing it recomposes the preview onto it; the
+            // bytes are read once per model, not on every recomposition
             val vehicleId = ImportedVehicle.modelId(prefs)
+            val previewCtx = LocalContext.current
+            val vehicleBytes = remember(vehicleId) {
+                if (vehicleId == null) null
+                else ImportedVehicle.bytes(previewCtx, prefs)
+            }
             val poloLightProfile = prefs.s(
-                if (ImportedVehicle.active(prefs))
-                    PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE
-                else PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_PROFILE, "")
+                PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, "")
             val poloLightTest = prefs.s(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
             val poloLightHighlight = prefs.i(
                 PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
@@ -3660,16 +3747,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         // display (none while no lane data is active); parked with the
                         // faces swapped, an example four-lane junction, so the lanes'
                         // size, place and tilt show while adjusting
+                        waitingText = L.t("Start your journey"),
                         poloSize = poloSize,
                         poloPx = poloPx,
                         poloPy = poloPy,
-                        poloColour = poloColour,
-                        poloAngle = poloAngle,
-                        poloCam = poloCam,
                         poloBreath = poloBreath,
-                        poloHeadlight = poloHeadlight,
-                        poloDrl = poloDrl,
-                        poloTaillight = poloTaillight,
                         lanes = realLanes ?: if (guiding || poloPreview) emptyList() else listOf(
                             listOf("STRAIGHT" to false) to false,
                             listOf("STRAIGHT" to false) to false,
@@ -3680,17 +3762,18 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 },
                 modifier = Modifier.fillMaxSize(),
             )
-            // Spike, stage 1 of the real-3D Polo: the waiting face rendered by
-            // Filament from the model's own GLB, over the sprite (which still
-            // draws underneath and on the real display). It stays composed while
-            // this Arrow preview is up - hidden and not rendering on the guiding
-            // face - and is let go whole when the page or the style leaves. If
-            // the engine or the model fails, it reports once and the sprite
-            // underneath is the preview again, exactly as before the spike
+            // The imported vehicle in real 3D, over the waiting message the
+            // view underneath draws. It stays composed while this Arrow
+            // preview is up - hidden and not rendering on the guiding face -
+            // and is let go whole when the page or the style leaves. With no
+            // model imported there is no Filament view at all and the neon
+            // message is the face; if the model fails to render, that is
+            // said over the message instead of another car appearing
             var filamentFailed by remember(vehicleId) { mutableStateOf(false) }
-            if (!filamentFailed) androidx.compose.ui.viewinterop.AndroidView(
+            if (vehicleId != null && vehicleBytes != null && !filamentFailed)
+                androidx.compose.ui.viewinterop.AndroidView(
                 factory = { vctx ->
-                    PoloFilamentView(vctx, vehicleId).apply {
+                    PoloFilamentView(vctx, vehicleBytes, vehicleId).apply {
                         onFailed = { filamentFailed = true }
                     }
                 },
@@ -3719,12 +3802,21 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         lightTest = poloLightTest,
                         lightHighlight = poloLightHighlight,
                         night = night,
+                        modelBytes = vehicleBytes,
                         vehicleKey = vehicleId,
                     )
                 },
                 modifier = Modifier.fillMaxSize()
                     .graphicsLayer { alpha = if (poloPreview) 1f else 0f },
             )
+            if (vehicleId != null && poloPreview &&
+                (vehicleBytes == null || filamentFailed)) Box(
+                Modifier.fillMaxSize().padding(bottom = 8.dp),
+                contentAlignment = Alignment.BottomCenter) {
+                Text(L.t("Couldn't show the imported model"),
+                    color = Color(0xFFFFB4A2), fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold)
+            }
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
         } else if (prefs.b(PreferenceKeys.CLUSTER_MAP, true)) {

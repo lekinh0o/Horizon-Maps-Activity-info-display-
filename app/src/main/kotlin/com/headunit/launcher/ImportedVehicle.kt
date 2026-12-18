@@ -6,14 +6,18 @@ import com.headunit.launcher.ui.lighting.LightAssignment
 import com.headunit.launcher.ui.lighting.VehicleLightDetector
 import com.headunit.launcher.ui.lighting.VehicleLightingProfile
 import com.headunit.launcher.ui.lighting.VehicleModelAnalyzer
+import com.headunit.launcher.ui.lighting.VehicleModelInfo
 import java.io.File
 
 /**
- * A vehicle GLB the driver imported themselves (driver's display > Arrow HUD >
- * Import vehicle GLB), kept in the app's own storage next to its lighting
- * profile. The built-in Polo is never touched: switching back to it is one
- * preference, and the imported model and its profile stay saved for when it
- * is picked again. A new import replaces the old file and starts from
+ * The vehicle GLB the driver imported themselves (Vehicle settings > Import
+ * vehicle GLB), kept in the app's own storage next to its lighting profile.
+ * There is no built-in model any more: with nothing imported the waiting
+ * face is the neon "Inicie sua viagem" message, and the imported model -
+ * when there is one - is simply the vehicle in force. Importing is two
+ * steps on purpose: the picked file is read and checked first and shown
+ * full screen for the driver to confirm, and only then saved; cancelling
+ * changes nothing. A new import replaces the old file and starts from
  * automatic detection again, so a profile is never worn by the wrong model.
  */
 object ImportedVehicle {
@@ -37,13 +41,11 @@ object ImportedVehicle {
         return Info(p[0], p[1].toLongOrNull() ?: 0L, p.drop(2).joinToString("|"))
     }
 
-    /** The imported model is the one in force (not the built-in Polo). */
-    fun active(prefs: Prefs): Boolean =
-        prefs.b(PreferenceKeys.CLUSTER_VEHICLE_USE_IMPORTED, false) && info(prefs) != null
+    /** An imported model is saved (and so is the vehicle in force). */
+    fun active(prefs: Prefs): Boolean = info(prefs) != null
 
-    /** The model id in force, for profiles and detection. */
-    fun modelId(prefs: Prefs): String =
-        if (active(prefs)) info(prefs)!!.modelId else "polo_mk6"
+    /** The model id in force, for profiles and detection; null with none imported. */
+    fun modelId(prefs: Prefs): String? = info(prefs)?.modelId
 
     private fun file(ctx: Context, info: Info): File =
         File(ctx.filesDir, "$PREFIX${info.stamp}.glb")
@@ -59,61 +61,102 @@ object ImportedVehicle {
     }
 
     /**
-     * Checks and saves the picked GLB. Returns null when it worked, or a short
-     * reason it didn't ("unreadable", "too big", "not a glb"). Runs off the
-     * main thread. Nothing changes unless the whole file checks out, so a bad
-     * pick leaves the model in force exactly as it was.
+     * A picked GLB, read and checked but not saved yet: its bytes, its name,
+     * the universal analysis and the lighting detection over it - everything
+     * the full-screen confirmation shows before the driver decides.
      */
-    fun saveGlb(ctx: Context, src: Uri, prefs: Prefs): String? {
+    class Pending(
+        val name: String,
+        val bytes: ByteArray,
+        val analysis: VehicleModelInfo,
+        val detection: VehicleLightingProfile,
+    ) {
+        val size: Long get() = bytes.size.toLong()
+        val heavy: Boolean get() = size > HEAVY_BYTES
+    }
+
+    /** Reading a pick: the pending model, or a short reason it was refused. */
+    class Picked(val pending: Pending?, val error: String?)
+
+    /**
+     * Reads and checks the picked GLB without saving anything. Runs off the
+     * main thread. The refusal reasons are "unreadable", "too big" and
+     * "not a glb"; a refused or cancelled pick leaves the model in force
+     * exactly as it was.
+     */
+    fun readPicked(ctx: Context, src: Uri): Picked {
         val cr = ctx.contentResolver
         val name = try {
             cr.query(src, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
                 null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
         } catch (e: Exception) { null } ?: "vehicle.glb"
-        val tmp = File(ctx.filesDir, "vehicle_imported.tmp")
-        var total = 0L
-        try {
-            (cr.openInputStream(src) ?: return "unreadable").use { input ->
-                tmp.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        total += n
-                        if (total > MAX_BYTES) return "too big"
-                        out.write(buf, 0, n)
-                    }
+        return try {
+            val input = cr.openInputStream(src) ?: return Picked(null, "unreadable")
+            val bytes = input.use { stream ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = stream.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > MAX_BYTES) return Picked(null, "too big")
+                    out.write(buf, 0, n)
                 }
+                out.toByteArray()
             }
-            if (total == 0L) return "not a glb"
-            val bytes = tmp.readBytes()
-            if (!isSoundGlb(bytes)) return "not a glb"
+            if (bytes.isEmpty() || !isSoundGlb(bytes)) return Picked(null, "not a glb")
             // the universal analysis must read it too: materials and bounds
-            // the detector and the editor can work with
-            val info = VehicleModelAnalyzer.analyze(bytes) ?: return "not a glb"
-            if (info.materials.isEmpty() || info.length <= 0f || info.width <= 0f)
-                return "not a glb"
-            val stamp = System.currentTimeMillis().toString()
-            val dest = File(ctx.filesDir, "$PREFIX$stamp.glb")
-            if (!tmp.renameTo(dest)) { tmp.copyTo(dest, true); tmp.delete() }
-            // the older imports go; each import is one vehicle
-            ctx.filesDir.listFiles()
-                ?.filter { it.name.startsWith(PREFIX) && it.name.endsWith(".glb") && it != dest }
-                ?.forEach { it.delete() }
-            prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED,
-                "$stamp|$total|${name.replace('|', ' ')}")
-            prefs.put(PreferenceKeys.CLUSTER_VEHICLE_USE_IMPORTED, true)
-            // a new model starts from its own detection: the old profile,
-            // test and highlight belonged to the old model's materials
-            prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, "")
-            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
-            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
-            return null
+            // the detector, the editor and the confirmation can work with
+            val analysis = VehicleModelAnalyzer.analyze(bytes)
+                ?: return Picked(null, "not a glb")
+            if (analysis.materials.isEmpty() || analysis.length <= 0f ||
+                analysis.width <= 0f) return Picked(null, "not a glb")
+            Picked(Pending(name, bytes, analysis,
+                VehicleLightDetector.detect("pending", analysis)), null)
         } catch (e: Exception) {
-            return "unreadable"
-        } finally {
-            try { tmp.delete() } catch (e: Exception) { }
+            Picked(null, "unreadable")
         }
+    }
+
+    /**
+     * Saves a confirmed pick as the vehicle in force. Returns false when the
+     * write failed, with the previous model still in force. Runs off the
+     * main thread.
+     */
+    fun confirm(ctx: Context, prefs: Prefs, pending: Pending): Boolean = try {
+        val stamp = System.currentTimeMillis().toString()
+        val dest = File(ctx.filesDir, "$PREFIX$stamp.glb")
+        val tmp = File(ctx.filesDir, "vehicle_imported.tmp")
+        tmp.writeBytes(pending.bytes)
+        if (!tmp.renameTo(dest)) { tmp.copyTo(dest, true); tmp.delete() }
+        // the older imports go; each import is one vehicle
+        ctx.filesDir.listFiles()
+            ?.filter { it.name.startsWith(PREFIX) && it.name.endsWith(".glb") && it != dest }
+            ?.forEach { it.delete() }
+        prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED,
+            "$stamp|${pending.size}|${pending.name.replace('|', ' ')}")
+        // a new model starts from its own detection: the old profile,
+        // test and highlight belonged to the old model's materials
+        prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, "")
+        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
+        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Removes the imported model whole; the waiting message takes its place. */
+    fun remove(ctx: Context, prefs: Prefs) {
+        try {
+            ctx.filesDir.listFiles()
+                ?.filter { it.name.startsWith(PREFIX) && it.name.endsWith(".glb") }
+                ?.forEach { it.delete() }
+        } catch (e: Exception) { }
+        prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED, "")
+        prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, "")
+        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
+        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
     }
 
     /**
@@ -152,7 +195,6 @@ object ImportedVehicle {
             if (indices.any { it !in 0 until count }) return "bad index"
             prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE,
                 appProfile.copy(model = info.modelId).toJson())
-            prefs.put(PreferenceKeys.CLUSTER_VEHICLE_USE_IMPORTED, true)
             return null
         }
 
@@ -187,23 +229,7 @@ object ImportedVehicle {
             assignments = coalesced,
         )
         prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, merged.toJson())
-        prefs.put(PreferenceKeys.CLUSTER_VEHICLE_USE_IMPORTED, true)
         return "converted"
-    }
-
-    /** Back to the built-in Polo; the import and its profile stay saved. */
-    fun useBuiltIn(prefs: Prefs) {
-        prefs.put(PreferenceKeys.CLUSTER_VEHICLE_USE_IMPORTED, false)
-        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
-        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
-    }
-
-    /** The imported model again, when one is saved. */
-    fun useImported(prefs: Prefs) {
-        if (info(prefs) == null) return
-        prefs.put(PreferenceKeys.CLUSTER_VEHICLE_USE_IMPORTED, true)
-        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
-        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
     }
 
     /**

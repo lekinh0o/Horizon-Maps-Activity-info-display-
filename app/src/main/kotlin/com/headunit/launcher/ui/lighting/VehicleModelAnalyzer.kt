@@ -42,10 +42,12 @@ data class VehicleModelInfo(
  * nothing else: no geometry is decoded, the model is never modified. Bounds
  * come from the POSITION accessors' declared min/max, gathered per material
  * across every primitive that wears it, with the names of the nodes above
- * those primitives. Node transforms are not applied (the models this serves
- * bake their geometry in model space, as the Polo does); a model that hides
- * its optics behind node transforms will read with low confidence and fall
- * back to the manual editor, which is the honest outcome.
+ * those primitives - and with every node's world transform applied, scene
+ * root to leaf. That last part is load-bearing: Sketchfab-style exports (the
+ * Virtus the driver imported, for one) keep centimetre geometry under a
+ * 0.01 root scale, so the raw accessor bounds read a hundred times the
+ * model's real size; fitting the camera to those bounds shrank the imported
+ * car to a speck and the preview looked like the import had done nothing.
  */
 object VehicleModelAnalyzer {
 
@@ -74,38 +76,81 @@ object VehicleModelAnalyzer {
         }
         val accessors = json.optJSONArray("accessors")
         val meshes = json.optJSONArray("meshes")
-        // mesh index -> the node names that place it
-        val meshNodes = HashMap<Int, MutableList<String>>()
         val nodes = json.optJSONArray("nodes")
-        if (nodes != null) for (i in 0 until nodes.length()) {
-            val n = nodes.optJSONObject(i) ?: continue
-            if (n.has("mesh")) meshNodes.getOrPut(n.optInt("mesh")) { ArrayList() }
-                .add(n.optString("name", ""))
-        }
         val acc = HashMap<Int, Acc>()
         var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
         var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
-        if (meshes != null && accessors != null) for (mi in 0 until meshes.length()) {
-            val prims = meshes.optJSONObject(mi)?.optJSONArray("primitives") ?: continue
+
+        // one primitive's accessor box, carried into model space by the world
+        // matrix of the node that places it (its eight corners, since a
+        // rotation can move any of them to an extreme)
+        fun growPrimitive(meshIndex: Int, world: FloatArray, names: List<String>) {
+            val prims = meshes?.optJSONObject(meshIndex)?.optJSONArray("primitives") ?: return
             for (pi in 0 until prims.length()) {
                 val prim = prims.optJSONObject(pi) ?: continue
                 val posIndex = prim.optJSONObject("attributes")?.optInt("POSITION", -1) ?: -1
-                val pos = if (posIndex >= 0) accessors.optJSONObject(posIndex) else null
+                val pos = if (posIndex >= 0) accessors?.optJSONObject(posIndex) else null
                 val lo = pos?.optJSONArray("min"); val hi = pos?.optJSONArray("max")
                 if (lo == null || hi == null) continue
-                val x0 = lo.optDouble(0).toFloat(); val y0 = lo.optDouble(1).toFloat()
-                val z0 = lo.optDouble(2).toFloat()
-                val x1 = hi.optDouble(0).toFloat(); val y1 = hi.optDouble(1).toFloat()
-                val z1 = hi.optDouble(2).toFloat()
+                var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var z0 = Float.MAX_VALUE
+                var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE; var z1 = -Float.MAX_VALUE
+                for (cx in floatArrayOf(lo.optDouble(0).toFloat(), hi.optDouble(0).toFloat()))
+                    for (cy in floatArrayOf(lo.optDouble(1).toFloat(), hi.optDouble(1).toFloat()))
+                        for (cz in floatArrayOf(lo.optDouble(2).toFloat(), hi.optDouble(2).toFloat())) {
+                            val x = world[0] * cx + world[4] * cy + world[8] * cz + world[12]
+                            val y = world[1] * cx + world[5] * cy + world[9] * cz + world[13]
+                            val z = world[2] * cx + world[6] * cy + world[10] * cz + world[14]
+                            if (x < x0) x0 = x; if (y < y0) y0 = y; if (z < z0) z0 = z
+                            if (x > x1) x1 = x; if (y > y1) y1 = y; if (z > z1) z1 = z
+                        }
                 if (x0 < minX) minX = x0; if (y0 < minY) minY = y0; if (z0 < minZ) minZ = z0
                 if (x1 > maxX) maxX = x1; if (y1 > maxY) maxY = y1; if (z1 > maxZ) maxZ = z1
                 if (!prim.has("material")) continue
-                val material = prim.optInt("material")
-                val idx = accessors.optJSONObject(prim.optInt("indices", -1))
-                val a = acc.getOrPut(material) { Acc() }
+                val idx = accessors?.optJSONObject(prim.optInt("indices", -1))
+                val a = acc.getOrPut(prim.optInt("material")) { Acc() }
                 a.grow(x0, y0, z0, x1, y1, z1)
                 a.triangles += (idx?.optInt("count", 0) ?: 0) / 3
-                meshNodes[mi]?.let { a.nodeNames.addAll(it) }
+                a.nodeNames.addAll(names)
+            }
+        }
+
+        if (meshes != null && accessors != null) {
+            // walk the scene as the renderer does: roots from the scene, each
+            // node's matrix (or translation/rotation/scale) composed onto its
+            // parent's, so bounds land where the model is actually drawn
+            val identity = floatArrayOf(
+                1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f,
+                0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
+            fun walk(nodeIndex: Int, parent: FloatArray, names: List<String>, depth: Int) {
+                if (depth > 64) return
+                val n = nodes?.optJSONObject(nodeIndex) ?: return
+                val world = multiply(parent, nodeMatrix(n))
+                val here = names + n.optString("name", "")
+                if (n.has("mesh")) growPrimitive(n.optInt("mesh"), world, here)
+                val children = n.optJSONArray("children") ?: return
+                for (i in 0 until children.length())
+                    walk(children.optInt(i, -1), world, here, depth + 1)
+            }
+            val scenes = json.optJSONArray("scenes")
+            val scene = scenes?.optJSONObject(json.optInt("scene", 0))
+            val roots = scene?.optJSONArray("nodes")
+            if (nodes != null && roots != null && roots.length() > 0) {
+                for (i in 0 until roots.length())
+                    walk(roots.optInt(i, -1), identity, emptyList(), 0)
+            } else if (nodes != null && nodes.length() > 0) {
+                // no scene declared: the roots are the nodes nobody parents
+                val parented = HashSet<Int>()
+                for (i in 0 until nodes.length()) {
+                    val children = nodes.optJSONObject(i)?.optJSONArray("children")
+                    if (children != null) for (j in 0 until children.length())
+                        parented.add(children.optInt(j, -1))
+                }
+                for (i in 0 until nodes.length())
+                    if (i !in parented) walk(i, identity, emptyList(), 0)
+            }
+            if (minX == Float.MAX_VALUE) {
+                // nothing placed by nodes at all: the meshes as they stand
+                for (mi in 0 until meshes.length()) growPrimitive(mi, identity, emptyList())
             }
         }
         if (materials.isEmpty() || minX == Float.MAX_VALUE) null
@@ -119,6 +164,47 @@ object VehicleModelAnalyzer {
         )
     } catch (e: Throwable) {
         null
+    }
+
+    /** Column-major 4x4 product, as glTF stores matrices: [a] after [b]. */
+    private fun multiply(a: FloatArray, b: FloatArray): FloatArray {
+        val out = FloatArray(16)
+        for (col in 0..3) for (row in 0..3) {
+            var sum = 0f
+            for (k in 0..3) sum += a[k * 4 + row] * b[col * 4 + k]
+            out[col * 4 + row] = sum
+        }
+        return out
+    }
+
+    /** One node's local matrix: its declared matrix, or T * R * S. */
+    private fun nodeMatrix(n: JSONObject): FloatArray {
+        n.optJSONArray("matrix")?.let { m ->
+            if (m.length() == 16)
+                return FloatArray(16) { m.optDouble(it).toFloat() }
+        }
+        val t = n.optJSONArray("translation")
+        val s = n.optJSONArray("scale")
+        val q = n.optJSONArray("rotation")
+        val tx = t?.optDouble(0)?.toFloat() ?: 0f
+        val ty = t?.optDouble(1)?.toFloat() ?: 0f
+        val tz = t?.optDouble(2)?.toFloat() ?: 0f
+        val sx = s?.optDouble(0)?.toFloat() ?: 1f
+        val sy = s?.optDouble(1)?.toFloat() ?: 1f
+        val sz = s?.optDouble(2)?.toFloat() ?: 1f
+        val x = q?.optDouble(0)?.toFloat() ?: 0f
+        val y = q?.optDouble(1)?.toFloat() ?: 0f
+        val z = q?.optDouble(2)?.toFloat() ?: 0f
+        val w = q?.optDouble(3)?.toFloat() ?: 1f
+        return floatArrayOf(
+            (1f - 2f * (y * y + z * z)) * sx, (2f * (x * y + z * w)) * sx,
+            (2f * (x * z - y * w)) * sx, 0f,
+            (2f * (x * y - z * w)) * sy, (1f - 2f * (x * x + z * z)) * sy,
+            (2f * (y * z + x * w)) * sy, 0f,
+            (2f * (x * z + y * w)) * sz, (2f * (y * z - x * w)) * sz,
+            (1f - 2f * (x * x + y * y)) * sz, 0f,
+            tx, ty, tz, 1f,
+        )
     }
 
     private class Acc {

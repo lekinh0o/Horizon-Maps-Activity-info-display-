@@ -6,12 +6,13 @@ para a iluminação dinâmica do app (Filament 1.75.1 + gltfio, módulo
 IA antes de importar.
 
 > **Estado atual:** o importador existe no celular — Veículo →
-> **Importar GLB do veículo**. O app valida o arquivo,
-> analisa, detecta os conjuntos ópticos e mostra o preview respirando com o
-> modelo importado; o Polo embutido continua a um toque (**Usar o Polo
-> embutido**), com o perfil dele intacto. O painel do carro reflete o modelo
-> escolhido e permite trocar entre embutido e importado; importar é só no
-> celular.
+> **Importar GLB do veículo**. Não há modelo embutido: sem GLB importado,
+> a face de espera é a mensagem neon **"Inicie sua viagem"**. Ao escolher
+> o arquivo, o app valida, analisa, detecta os conjuntos ópticos e mostra
+> o modelo **em tela cheia para confirmar** (arrastar gira, pinçar dá
+> zoom); só depois de **Confirmar importação** ele é salvo e passa a
+> respirar no preview. Cancelar não muda nada. O painel do carro reflete
+> o modelo importado; importar e remover é só no celular.
 
 ## Passo a passo para o usuário
 
@@ -26,7 +27,7 @@ IA antes de importar.
 - Prefira modelos com os conjuntos ópticos nomeados ou separados
   (farol, DRL, lanterna, neblina, setas). Quanto mais separado, melhor a
   detecção automática.
-- Tamanho importa: o modelo embutido atual tem ~6 MB. O importador aceita
+- Tamanho importa: o importador aceita
   até **20 MB**; acima de ~8 MB ele importa com aviso de modelo pesado
   (pode travar em centrais mais lentas). Se passar disso, peça otimização
   no passo 2.
@@ -64,11 +65,13 @@ Fluxo real, no celular:
 1. **Configurações → Veículo**.
 2. Toque em **Importar GLB do veículo → Importar** e escolha o `.glb` no
    seletor de arquivos do Android. O app confere se é um GLB 2.0 íntegro,
-   analisa os materiais, roda a detecção universal e já mostra o modelo
-   importado respirando no preview, com o status de confiança de cada
-   conjunto no editor abaixo. Arquivo inválido ou acima de 20 MB é recusado
-   com mensagem, sem trocar o modelo em uso; acima de 8 MB importa com
-   aviso de modelo pesado.
+   analisa os materiais, roda a detecção universal e mostra o modelo
+   **em tela cheia** — nome, tamanho, luzes detectadas — para você girar,
+   conferir e tocar **Confirmar importação**. Só aí ele é salvo e passa a
+   respirar no preview; **Cancelar** descarta sem tocar no modelo em uso.
+   Se o modelo não renderizar, a tela de confirmação avisa e não deixa
+   confirmar. Arquivo inválido ou acima de 20 MB é recusado com mensagem;
+   acima de 8 MB importa com aviso de modelo pesado.
 3. Se tiver o perfil preparado, toque em **Importar perfil de iluminação**
    e escolha o `vehicle_lighting_profile.json` — tanto faz se é o
    descritivo que a IA do passo 2 gerou ou um já no formato do app. O
@@ -76,12 +79,13 @@ Fluxo real, no celular:
    convertido e importado"), conferido contra os materiais do modelo
    importado e passa a valer de imediato; perfil que nomeia material que
    este modelo não tem é recusado, sem trocar o perfil em uso.
-4. Para voltar, **Usar o Polo embutido** — o modelo importado e o perfil
-   dele ficam salvos, e **Usar o modelo importado** traz ele de volta. No
-   painel do carro, **Modelo 3D do veículo** reflete a escolha e troca
-   entre os dois; importar arquivo é só no celular.
-5. Se o modelo importado falhar ao renderizar, o preview volta sozinho ao
-   Polo embutido (e, se nem ele renderizar, ao sprite, como sempre).
+4. Para tirar o modelo, **Remover o veículo importado** — a mensagem
+   "Inicie sua viagem" volta a ser a face de espera. No painel do carro a
+   página Veículo reflete o modelo importado (ou a ausência dele);
+   importar e remover arquivo é só no celular.
+5. Se o modelo importado falhar ao renderizar no preview, o app avisa
+   ("Não foi possível mostrar o modelo importado") sobre a mensagem de
+   espera — nenhum outro carro aparece no lugar.
 
 ### 4. Conferir a detecção e corrigir no editor manual
 
@@ -99,8 +103,8 @@ Fluxo real, no celular:
 
 ### 5. Salvar o perfil
 
-- Cada atribuição no editor já salva o perfil do veículo em uso (importado
-  ou Polo embutido, cada um o seu), sem alterar o GLB original. **Redefinir**
+- Cada atribuição no editor já salva o perfil do veículo importado, sem
+  alterar o GLB original. **Redefinir**
   volta à detecção automática daquele modelo.
 - Guarde junto os 3 entregáveis do passo 2 (GLB processado, perfil,
   relatório) — são a fonte para reimportar ou auditar depois.
@@ -145,7 +149,7 @@ vale como está; o descritivo é convertido, assim:
 Exemplo do formato do app, para quem preparar um à mão:
 
 ```json
-{"model":"polo_mk6","lights":{"headlight":[8],"drl":[20],"taillight":[23]},
+{"model":"meu_carro","lights":{"headlight":[8],"drl":[20],"taillight":[23]},
  "confidence":{"headlight":"high","drl":"high","taillight":"high"},
  "manual":[],
  "effects":{"breathing":{"duration":3.0,"min":0.25,"max":1.0,

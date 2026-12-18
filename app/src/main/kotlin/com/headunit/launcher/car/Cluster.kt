@@ -29,7 +29,6 @@ import com.headunit.launcher.MapBinding
 import com.headunit.launcher.Overpass
 import com.headunit.launcher.MapboxRest
 import com.headunit.launcher.NavEngine
-import com.headunit.launcher.PoloAssets
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.Prefs
 import kotlin.math.roundToInt
@@ -98,7 +97,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private val prefs: Prefs by lazy { Prefs(carContext.applicationContext) }
 
     /** Immersive HUD is what shows: picked itself. Arrow HUD is its own face in both
-     *  states - the waiting Polo breathing with no route guiding, the big arrow while
+     *  states - the waiting message with no route guiding, the big arrow while
      *  guiding - and never borrows the Immersive map. Guiding is the engine's own word
      *  for it (a route, not previewing, with a destination), so a route preview or an
      *  ended route never flips the display. */
@@ -772,9 +771,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // style, camera, route or places to keep up, only the next turn and the alerts.
         // The map and its overlays are hidden, not torn down, so switching style brings
         // the map straight back exactly as it was left, with no style reload while
-        // nothing else changed. With no route guiding the waiting Polo turns in a loop
+        // nothing else changed. With no route guiding the waiting message breathes
         // on the black screen (updateArrowHud's waiting face); a route starting swaps it
-        // for the big arrow, and ending the route hands back to the Polo
+        // for the big arrow, and ending the route hands back to the message
         if (effArrow()) {
             updateArrowHud(e, night)
             updateAlert(e)
@@ -1096,10 +1095,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     }
 
     /** Arrow HUD's picture, from the main screen's engine: the next turn's big neon arrow, its
-     *  distance and road, and the trip figures apart at their chosen place. Only called
-     *  while guiding; with no route guiding the waiting Polo breathes instead
-     *  (the view's waiting face, in the car colour picked). Only redrawn when what it
-     *  shows changes, apart from the Polo's own breathing tick while it waits. */
+     *  distance and road, and the trip figures apart at their chosen place. With no
+     *  route guiding the waiting message glows instead (the view's waiting face).
+     *  Only redrawn when what it shows changes, apart from the message's own
+     *  breathing tick while it waits. */
     private fun updateArrowHud(e: NavEngine?, night: Boolean) {
         val v = arrowHudView ?: return
         if (!arrowModeSet) {
@@ -1203,22 +1202,15 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             addrW = prefs.clusterArrowAddrWH().first,
             addrH = prefs.clusterArrowAddrWH().second,
             lanes = lanes,
+            // no route: the waiting message in the arrows' neon, sized and
+            // placed by the waiting face's own controls (the imported 3D
+            // vehicle shows in the phone preview; on this display the
+            // message stands until the Filament cluster stage lands)
+            waitingText = com.headunit.launcher.L.t("Start your journey"),
             poloSize = prefs.clusterArrowPoloSize(),
             poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0).coerceIn(-2000, 2000),
             poloPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0).coerceIn(-2000, 2000),
-            // the colour picked, white included: white used to be swapped for the
-            // model's own yellow here, so picking Branco showed a brown-gold car
-            poloColour = android.graphics.Color.parseColor(
-                prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")),
-            poloAngle = prefs.clusterArrowPoloAngle(),
-            poloCam = prefs.clusterArrowPoloCam(),
             poloBreath = prefs.clusterArrowPoloBreath(),
-            poloHeadlight = prefs.clusterArrowPoloLightOn(
-                PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, night, drl = false),
-            poloDrl = prefs.clusterArrowPoloLightOn(
-                PreferenceKeys.CLUSTER_ARROW_POLO_DRL, night, drl = true),
-            poloTaillight = prefs.clusterArrowPoloLightOn(
-                PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, night, drl = false),
         )
     }
 
@@ -1636,8 +1628,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
  * have it), its distance large beside it with the road under, and the trip figures apart in
  * their own pill at the place picked in the menus. Black day and night alike - it is a HUD -
  * with the glow held back a little by day so it reads in sun without glaring. No route: the
- * Polo breathing (frames rendered from its 3D model, the paint tinted by the car
- * colour picked), sized and placed as the menus say. Drawn in the cluster window's own units (about 1010x376
+ * waiting message ("Inicie sua viagem") in the same neon tube as the arrows - there is no
+ * built-in car any more; an imported GLB shows in the phone preview, and this message is
+ * the display's waiting face, sized and placed as the menus say. Drawn in the cluster window's own units (about 1010x376
  * visible) and scaled to whatever box it is given, so the phone preview shows it in miniature
  * exactly as the display does. Only redrawn when what it shows changes (setData).
  */
@@ -1684,19 +1677,14 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     // same size, place and tilt the driver picked for it - and the distance block stands
     // alone; with no lane data the big manoeuvre arrow shows as before
     private var lanes: List<Pair<List<Pair<String, Boolean>>, Boolean>> = emptyList()
-    // the waiting Polo (no route): its size and place, and the car colour its paint wears
+    // the waiting face (no route): the message, and its size, place and
+    // breathing, picked in the menus (the polo* names are the preferences'
+    // own, kept so nobody's settings move)
+    private var waitingText = "Start your journey"
     private var poloSize = 100
     private var poloPx = 0
     private var poloPy = 0
-    private var poloColour = 0xFFF4F5F7.toInt()
-    // the breathing Polo's view (angle, camera height, effect size) and which of
-    // its lights are lit, resolved by the caller from the menus' automatic/on/off
-    private var poloAngle = 40
-    private var poloCam = 1
     private var poloBreath = 100
-    private var poloHeadlight = true
-    private var poloDrl = true
-    private var poloTaillight = true
     private var sig = ""
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
@@ -1717,17 +1705,15 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 addrText: String = "", addrPx: Int = 0, addrPy: Int = 0,
                 addrW: Int = 100, addrH: Int = 100,
                 lanes: List<Pair<List<Pair<String, Boolean>>, Boolean>> = emptyList(),
+                waitingText: String = "Start your journey",
                 poloSize: Int = 100, poloPx: Int = 0, poloPy: Int = 0,
-                poloColour: Int = 0xFFF4F5F7.toInt(),
-                poloAngle: Int = 40, poloCam: Int = 1, poloBreath: Int = 100,
-                poloHeadlight: Boolean = true, poloDrl: Boolean = true,
-                poloTaillight: Boolean = true) {
+                poloBreath: Int = 100) {
         val s = "$maneuver|$distText|$roadText|$totalText|$totalPos|$accent|$night|$waiting|" +
             "$textScale|$exit|$clockwise|${if (exitAngle.isNaN()) "-" else Math.round(exitAngle)}|" +
             "${sides?.joinToString(",") { Math.round(it).toString() }}|$area|" +
             "$arrowSize|$arrowW|$arrowPx|$arrowPy|$arrowTilt|$distSize|$distW|$distPx|$distPy|$totalPx|$totalPy|$totalW|$totalH|" +
-            "$addrText|$addrPx|$addrPy|$addrW|$addrH|$poloSize|$poloPx|$poloPy|$poloColour|" +
-            "$poloAngle|$poloCam|$poloBreath|$poloHeadlight|$poloDrl|$poloTaillight|" +
+            "$addrText|$addrPx|$addrPy|$addrW|$addrH|$waitingText|$poloSize|$poloPx|$poloPy|" +
+            "$poloBreath|" +
             lanes.joinToString(";") { (d, on) -> d.joinToString(",") { "${it.first}${if (it.second) 1 else 0}" } + (if (on) "*" else "") }
         if (s == sig) return
         sig = s
@@ -1744,112 +1730,10 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         this.addrText = addrText; this.addrPx = addrPx; this.addrPy = addrPy
         this.addrW = addrW; this.addrH = addrH
         this.lanes = lanes
+        this.waitingText = waitingText
         this.poloSize = poloSize; this.poloPx = poloPx; this.poloPy = poloPy
-        this.poloColour = poloColour
-        this.poloAngle = poloAngle; this.poloCam = poloCam; this.poloBreath = poloBreath
-        this.poloHeadlight = poloHeadlight; this.poloDrl = poloDrl
-        this.poloTaillight = poloTaillight
+        this.poloBreath = poloBreath
         invalidate()
-    }
-
-    /** The breathing Polo's frame on show, decoded from the assets a frame at a
-     *  time (108 frames of the model rendered at 768x768 with supersampling:
-     *  36 view angles in each camera height's own sheets, 12x3 - grey paint
-     *  shading to tint, the parts in their colours with the paint's specular
-     *  glint over it, and each light on its own). Only the frame picked is
-     *  decoded, sampled down for the preview miniature, and the last few are
-     *  kept so turning the angle back and forth does not decode again. Null
-     *  if they won't load, and the dim waiting arrow shows instead. */
-    private val poloFramesCache = LinkedHashMap<String, List<android.graphics.Bitmap>>(4, 0.75f, true)
-    private fun poloFrames(cam: Int, frame: Int, sample: Int): List<android.graphics.Bitmap>? {
-        val key = "$cam|$frame|$sample"
-        poloFramesCache[key]?.let { return it.ifEmpty { null } }
-        val suffix = if (cam == 1) "" else cam.toString()
-        val frames = try {
-            listOf("polo_paint", "polo_parts", "polo_headlight", "polo_drl", "polo_taillight")
-                .map { PoloAssets.frame(context, "$it$suffix.webp", frame, sample) }
-        } catch (e: Throwable) { poloFramesCache[key] = emptyList(); return null }
-        if (frames.any { it == null }) { poloFramesCache[key] = emptyList(); return null }
-        val loaded = frames.filterNotNull()
-        poloFramesCache[key] = loaded
-        while (poloFramesCache.size > 3) poloFramesCache.remove(poloFramesCache.keys.first())
-        return loaded
-    }
-    private val poloSweepPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-
-    /** Where each frame's tyres meet the ground, as a fraction of the frame
-     *  (the paint+parts alpha bounds, measured off the rendered sheets), and
-     *  half the car's width in the frame the same way: [camera][angle]. The
-     *  ground base is anchored to these, so it stays under the tyres at every
-     *  angle and camera height instead of floating at one fixed height - the
-     *  old fixed ellipse sat well above the contact patch at some angles and
-     *  showed through the wheel arches and under the sills as a strong accent
-     *  blob that read as lying over the car. */
-    private val poloGroundY = arrayOf(
-        floatArrayOf(0.668f, 0.681f, 0.691f, 0.702f, 0.708f, 0.714f, 0.714f, 0.712f, 0.707f,
-            0.701f, 0.707f, 0.712f, 0.714f, 0.714f, 0.708f, 0.702f, 0.691f, 0.681f, 0.668f,
-            0.682f, 0.695f, 0.707f, 0.716f, 0.721f, 0.724f, 0.723f, 0.717f, 0.708f, 0.717f,
-            0.723f, 0.724f, 0.721f, 0.716f, 0.707f, 0.695f, 0.682f),
-        floatArrayOf(0.694f, 0.716f, 0.737f, 0.754f, 0.768f, 0.777f, 0.792f, 0.799f, 0.801f,
-            0.798f, 0.801f, 0.799f, 0.792f, 0.777f, 0.768f, 0.754f, 0.737f, 0.716f, 0.694f,
-            0.720f, 0.743f, 0.763f, 0.780f, 0.790f, 0.794f, 0.793f, 0.790f, 0.786f, 0.790f,
-            0.793f, 0.794f, 0.790f, 0.780f, 0.763f, 0.743f, 0.720f),
-        floatArrayOf(0.711f, 0.741f, 0.770f, 0.793f, 0.820f, 0.845f, 0.863f, 0.875f, 0.876f,
-            0.874f, 0.876f, 0.875f, 0.863f, 0.845f, 0.820f, 0.793f, 0.770f, 0.741f, 0.711f,
-            0.745f, 0.777f, 0.806f, 0.828f, 0.848f, 0.862f, 0.867f, 0.866f, 0.861f, 0.866f,
-            0.867f, 0.862f, 0.848f, 0.828f, 0.806f, 0.777f, 0.745f))
-    private val poloHalfWidth = arrayOf(
-        floatArrayOf(0.457f, 0.453f, 0.447f, 0.436f, 0.414f, 0.383f, 0.346f, 0.301f, 0.250f,
-            0.230f, 0.250f, 0.301f, 0.347f, 0.383f, 0.414f, 0.436f, 0.447f, 0.453f, 0.457f,
-            0.451f, 0.444f, 0.434f, 0.415f, 0.387f, 0.350f, 0.305f, 0.260f, 0.228f, 0.261f,
-            0.305f, 0.350f, 0.387f, 0.415f, 0.434f, 0.444f, 0.451f),
-        floatArrayOf(0.456f, 0.452f, 0.445f, 0.434f, 0.413f, 0.382f, 0.344f, 0.299f, 0.249f,
-            0.232f, 0.249f, 0.299f, 0.344f, 0.382f, 0.413f, 0.434f, 0.445f, 0.452f, 0.456f,
-            0.451f, 0.443f, 0.433f, 0.415f, 0.385f, 0.348f, 0.303f, 0.260f, 0.223f, 0.260f,
-            0.303f, 0.348f, 0.385f, 0.415f, 0.433f, 0.443f, 0.451f),
-        floatArrayOf(0.452f, 0.449f, 0.445f, 0.433f, 0.411f, 0.380f, 0.343f, 0.297f, 0.245f,
-            0.233f, 0.245f, 0.297f, 0.343f, 0.380f, 0.411f, 0.433f, 0.445f, 0.449f, 0.452f,
-            0.449f, 0.443f, 0.432f, 0.413f, 0.384f, 0.346f, 0.301f, 0.258f, 0.219f, 0.258f,
-            0.301f, 0.346f, 0.384f, 0.413f, 0.432f, 0.443f, 0.449f))
-
-    /** The paint sheet's grey shading worn in the colour picked. A plain multiply
-     *  (LightingColorFilter(colour, 0)) darkens every colour by the shading's own
-     *  level - its lit panels sit near 180 of 255, so white came out light grey and
-     *  silver a mid grey. Lifting as well as multiplying (out = colour x 1.05 x
-     *  shading + colour x 0.18) puts the lit panels on the colour picked, the
-     *  highlights a little over it and the shadows under it, hue untouched: white
-     *  reads white, silver silver, black stays black. */
-    private fun poloTint(c: Int): android.graphics.LightingColorFilter {
-        fun mul(v: Int) = minOf(255, Math.round(v * 1.05f))
-        fun add(v: Int) = Math.round(v * 0.18f)
-        val r = android.graphics.Color.red(c)
-        val g = android.graphics.Color.green(c)
-        val b = android.graphics.Color.blue(c)
-        return android.graphics.LightingColorFilter(
-            android.graphics.Color.rgb(mul(r), mul(g), mul(b)),
-            android.graphics.Color.rgb(add(r), add(g), add(b)))
-    }
-
-    /** The breathing shine's tint: the paint sheet again, but every channel
-     *  proportional to the colour picked, a step brighter than [poloTint]
-     *  (out = colour x (1.31 x shading + 0.22) against the paint's colour x
-     *  (1.05 x shading + 0.18)). Composited over the paint at any alpha the
-     *  result stays a scalar multiple of the colour picked, so the shine
-     *  only brightens - hue and saturation untouched at every breathing
-     *  size, day and night. The old shine drew the sheet in plain grey
-     *  (white multiply) at an alpha growing with the breathing size, which
-     *  washed the colour out as the size rose: at 200% a red Polo's
-     *  saturation fell by a fifth under the band and a white one darkened
-     *  towards grey, so the breathing size was changing the colour. */
-    private fun poloShine(c: Int): android.graphics.LightingColorFilter {
-        fun mul(v: Int) = minOf(255, Math.round(v * 1.31f))
-        fun add(v: Int) = Math.round(v * 0.22f)
-        val r = android.graphics.Color.red(c)
-        val g = android.graphics.Color.green(c)
-        val b = android.graphics.Color.blue(c)
-        return android.graphics.LightingColorFilter(
-            android.graphics.Color.rgb(mul(r), mul(g), mul(b)),
-            android.graphics.Color.rgb(add(r), add(g), add(b)))
     }
 
     /** [c] at alpha [a], its colour unchanged. */
@@ -1887,144 +1771,65 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         // one cluster unit in pixels: the window is about 1010x376, the preview a miniature of it
         val u = minOf(aw / 1010f, ah / 376f)
         if (waiting) {
-            // no route: the Polo breathing on the black, in the car colour
-            // picked, at the size and place picked in the menus, with no writing
-            // under it. The frames are rendered from the Polo's 3D model (Ddiaz Design,
-            // CC BY-NC-SA): the paint sheet is grey shading, tinted here by the car
-            // colour, and the parts sheet (glass, wheels, black roof) goes over it.
-            // Redrawn every 72 ms, asked for only while this view is on screen, so
-            // a hidden display (or the guiding arrow) costs nothing
-            // the frame the menus ask for: the view angle round the car (36
-            // frames, one every 10 degrees) at the camera height picked, the
-            // same frame breathing - a gentle rise and fall, a shine sweeping
-            // the paint and the ground ring pulsing, all as big as the
-            // breathing size picked (0 still)
-            val az = ((poloAngle % 360) + 360) % 360
+            // no route: the waiting message in the arrows' own neon tube -
+            // a blurred glow, a bright edge, a translucent body the black
+            // shows through and a bright filament - breathing gently at the
+            // size and place picked in the menus. There is no built-in car
+            // behind it any more: an imported GLB shows in the phone
+            // preview, and this message is the waiting face here and there
+            // alike (the preview's Filament view draws over it when a model
+            // is imported). Redrawn on the breathing tick, asked for only
+            // while this view is on screen
             val breath = poloBreath.coerceIn(0, 200) / 100f
             val t = android.os.SystemClock.uptimeMillis() / 4500.0 * 2.0 * Math.PI
-            val bob = (kotlin.math.sin(t) * 7.0 * breath).toFloat()
             val pulse = (0.5 + 0.5 * kotlin.math.sin(t)).toFloat()
-            val dstSize = 620f * u * poloSize.coerceIn(50, 200) / 100f *
-                (1f + 0.012f * breath * pulse)
-            // the frame decoded near the size it is drawn at: full 768 on the
-            // driver's display, sampled down for the preview miniature, whose
-            // bilinear shrink of the whole frame was what made it look jagged
-            var sample = 1
-            val drawnSize = 620f * u * poloSize.coerceIn(50, 200) / 100f
-            while (768 / sample > drawnSize * 1.6f && sample < 8) sample *= 2
-            val poloCamIdx = poloCam.coerceIn(0, 2)
-            val poloFrameIdx = (az + 5) / 10 % 36
-            val sheets = poloFrames(poloCamIdx, poloFrameIdx, sample)
-            if (sheets != null) {
-                val paintSheet = sheets[0]; val partsSheet = sheets[1]
-                val src = android.graphics.Rect(0, 0, paintSheet.width, paintSheet.height)
-                // the centre held inside by the car's reach, capped at half the
-                // window each way: at 100% the breathing pulse alone makes
-                // 0.6 * dstSize taller than the window, and an uncapped clamp
-                // there is an empty range (min > max), which crashed onDraw
-                val poloInsetX = minOf(dstSize * 0.3f, aw / 2f)
-                val poloInsetY = minOf(dstSize * 0.3f, ah / 2f)
-                val cx = (left + aw / 2f + poloPx * u).coerceIn(left + poloInsetX, right - poloInsetX)
-                val cy = (top + ah / 2f + poloPy * u + bob * u)
-                    .coerceIn(top + poloInsetY, bottom - poloInsetY)
-                val dst = android.graphics.RectF(
-                    cx - dstSize / 2f, cy - dstSize / 2f, cx + dstSize / 2f, cy + dstSize / 2f)
-                // the ground base under the car: a faint neutral pool of light
-                // and ring, anchored to where this frame's tyres meet the
-                // ground (poloGroundY/poloHalfWidth) and drawn before the
-                // paint and parts, so it is always behind and under the car,
-                // never over the bodywork. It does not ride the breathing
-                // bob - the car rises and settles over it, the base only
-                // swells and brightens a little as the car comes down. The
-                // colour is a muted blue-grey whatever accent or car colour
-                // is picked: the old accent glow (a strong red at the
-                // breathing size picked) invaded the sills and arches.
-                val basePulse = 0.85f + 0.30f * breath * pulse
-                val baseRx = poloHalfWidth[poloCamIdx][poloFrameIdx] * 0.86f *
-                    drawnSize * (1f + 0.02f * breath * (pulse - 0.5f))
-                val baseRy = 0.032f * drawnSize * (1f + 0.02f * breath * (pulse - 0.5f))
-                val baseCy = cy - bob * u +
-                    (poloGroundY[poloCamIdx][poloFrameIdx] - 0.522f) * drawnSize
-                val baseRect = android.graphics.RectF(
-                    cx - baseRx, baseCy - baseRy, cx + baseRx, baseCy + baseRy)
-                paint.style = android.graphics.Paint.Style.FILL
-                paint.maskFilter = android.graphics.BlurMaskFilter(
-                    9f * u, android.graphics.BlurMaskFilter.Blur.NORMAL)
-                paint.color = alpha(0xFF9AA4B5.toInt(),
-                    ((if (night) 30f else 22f) * basePulse).toInt().coerceIn(0, 255))
-                canvas.drawOval(baseRect, paint)
-                paint.maskFilter = null
-                paint.style = android.graphics.Paint.Style.STROKE
-                paint.strokeWidth = maxOf(1f, 2.2f * u)
-                paint.color = alpha(0xFFC7CEDA.toInt(),
-                    ((if (night) 32f else 24f) * basePulse).toInt().coerceIn(0, 255))
-                canvas.drawOval(baseRect, paint)
-                paint.style = android.graphics.Paint.Style.FILL
-                paint.isFilterBitmap = true
-                paint.isDither = true
-                // full alpha for the car itself: the ground ring above set
-                // paint.color with a faint alpha, and setColor carries that
-                // alpha into drawBitmap - the paint sheet was drawn at the
-                // ring's ~30/255, so the bodywork all but vanished and only
-                // the parts sheet (glass, black roof, wheels) showed: a black
-                // Polo in the preview whatever colour was picked
-                paint.alpha = 255
-                paint.color = android.graphics.Color.WHITE
-                paint.colorFilter = poloTint(poloColour)
-                canvas.drawBitmap(paintSheet, src, dst, paint)
-                // the shine sweeping the paint once a breath: the paint sheet again,
-                // in the colour picked a step brighter (poloShine), faint, in a
-                // feathered band crossing the car - brightness only, never hue:
-                // the breathing size moves and brightens the car, it must not
-                // change its colour
-                if (breath > 0f) {
-                    val sweep = ((t / (2.0 * Math.PI)) % 1.0).toFloat()
-                    val bandX = dst.left + sweep * dst.width()
-                    val layer = canvas.saveLayer(dst, null)
-                    paint.alpha = (30f * breath * kotlin.math.sin(sweep * Math.PI)).toInt()
-                        .coerceIn(0, 255)
-                    paint.colorFilter = poloShine(poloColour)
-                    canvas.drawBitmap(paintSheet, src, dst, paint)
-                    // the band's edges feathered by a gradient, not a hard clip
-                    poloSweepPaint.shader = android.graphics.LinearGradient(
-                        bandX - dst.width() * 0.16f, dst.top, bandX + dst.width() * 0.16f, dst.top,
-                        intArrayOf(0, 0xFFFFFFFF.toInt(), 0), floatArrayOf(0f, 0.5f, 1f),
-                        android.graphics.Shader.TileMode.CLAMP)
-                    poloSweepPaint.xfermode = android.graphics.PorterDuffXfermode(
-                        android.graphics.PorterDuff.Mode.DST_IN)
-                    canvas.drawRect(dst, poloSweepPaint)
-                    poloSweepPaint.xfermode = null
-                    poloSweepPaint.shader = null
-                    canvas.restoreToCount(layer)
-                    paint.alpha = 255
-                }
-                paint.colorFilter = null
-                canvas.drawBitmap(partsSheet, src, dst, paint)
-                // the lights, each its own sheet (the headlight, the DRL in the
-                // bumper, the taillight), drawn glowing only while lit: the
-                // headlight strong, the DRL discreet
-                fun light(sheet: android.graphics.Bitmap, colour: Int, strength: Float) {
-                    paint.colorFilter = android.graphics.PorterDuffColorFilter(
-                        colour, android.graphics.PorterDuff.Mode.SRC_IN)
-                    paint.maskFilter = android.graphics.BlurMaskFilter(
-                        10f * u, android.graphics.BlurMaskFilter.Blur.NORMAL)
-                    paint.alpha = (200f * strength).toInt().coerceIn(0, 255)
-                    canvas.drawBitmap(sheet, src, dst, paint)
-                    paint.maskFilter = null
-                    paint.alpha = (255f * strength).toInt().coerceIn(0, 255)
-                    canvas.drawBitmap(sheet, src, dst, paint)
-                    paint.colorFilter = null
-                    paint.alpha = 255
-                }
-                if (poloHeadlight) light(sheets[2], 0xFFFFF2D8.toInt(), 1f)
-                if (poloDrl) light(sheets[3], 0xFFD8E8FF.toInt(), 0.45f)
-                if (poloTaillight) light(sheets[4], 0xFFFF2028.toInt(), 0.8f)
-                paint.isFilterBitmap = false
-                paint.isDither = false
-                if (isShown) postInvalidateDelayed(72L)
-                return
+            val glowA = ((if (night) 165 else 95) * (0.75f + 0.25f * breath * pulse)).toInt()
+            val edge = lighten(accent, 0.35f)
+            val filament = lighten(accent, 0.65f)
+            paint.typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            paint.textAlign = android.graphics.Paint.Align.CENTER
+            // sized to the window, then by the waiting face's own percent,
+            // shrinking to fit rather than running off the glass
+            var textSize = 92f * u * poloSize.coerceIn(50, 200) / 100f *
+                (1f + 0.012f * breath * pulse) * textScale
+            paint.textSize = textSize
+            val maxW = aw * 0.92f
+            val measured = paint.measureText(waitingText)
+            if (measured > maxW && measured > 0f) {
+                textSize *= maxW / measured
+                paint.textSize = textSize
             }
-            // the sheets wouldn't load: fall through to the dim waiting arrow below
+            val cx = (left + aw / 2f + poloPx * u)
+                .coerceIn(left + aw * 0.1f, right - aw * 0.1f)
+            val bob = (kotlin.math.sin(t) * 7.0 * breath).toFloat()
+            val cy = (top + ah / 2f + poloPy * u + bob * u)
+                .coerceIn(top + ah * 0.15f, bottom - ah * 0.15f)
+            val baseline = cy - (paint.descent() + paint.ascent()) / 2f
+            paint.style = android.graphics.Paint.Style.FILL
+            // the glow round the tube
+            paint.maskFilter = android.graphics.BlurMaskFilter(
+                14f * u, android.graphics.BlurMaskFilter.Blur.NORMAL)
+            paint.color = alpha(accent, glowA)
+            canvas.drawText(waitingText, cx, baseline, paint)
+            canvas.drawText(waitingText, cx, baseline, paint)
+            paint.maskFilter = null
+            // the bright edge of the tube
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = maxOf(1f, 2.4f * u)
+            paint.color = alpha(edge, 255)
+            canvas.drawText(waitingText, cx, baseline, paint)
+            // the translucent body: the black shows through the colour
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = alpha(accent, if (night) 115 else 155)
+            canvas.drawText(waitingText, cx, baseline, paint)
+            // the bright filament down the middle
+            paint.color = alpha(filament, 235)
+            canvas.drawText(waitingText, cx, baseline, paint)
+            paint.typeface = android.graphics.Typeface.DEFAULT
+            paint.textAlign = android.graphics.Paint.Align.LEFT
+            if (isShown) postInvalidateDelayed(72L)
+            return
         }
         val dim = if (waiting) 0.35f else 1f
         val glowA = ((if (night) 165 else 95) * dim).toInt()

@@ -3,6 +3,8 @@ package com.headunit.launcher.ui
 import android.content.Context
 import android.view.Choreographer
 import android.view.Surface
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.TextureView
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
@@ -22,9 +24,6 @@ import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
-import com.headunit.launcher.ImportedVehicle
-import com.headunit.launcher.PoloAssets
-import com.headunit.launcher.Prefs
 import com.headunit.launcher.ui.lighting.LightFunction
 import com.headunit.launcher.ui.lighting.VehicleLightDetector
 import com.headunit.launcher.ui.lighting.VehicleLightingController
@@ -39,21 +38,24 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 /**
- * Spike (stage 1 of the real-3D Polo): the optimised Polo GLB rendered by Filament
- * (Google's PBR engine, gltfio loads the .glb as it is) in the driver-display
- * preview's waiting face, instead of the pre-rendered breathing sprite. The sprite
- * still draws underneath and on the real display; if anything here fails (no GL,
- * the model won't load), [onFailed] fires once and the preview falls back to the
- * sprite exactly as before.
+ * The imported vehicle GLB rendered by Filament (Google's PBR engine, gltfio
+ * loads the .glb as it is): in the driver-display preview's waiting face and,
+ * full screen, in the import confirmation before anything is saved. There is
+ * no built-in model and no silent fallback - the bytes handed in are the
+ * model shown, and if the engine or the model fails, [onFailed] fires once
+ * and the caller says so over the waiting message instead of quietly
+ * showing some other car (which is exactly how a broken import used to look
+ * like nothing had happened).
  *
- * The controls are the Polo's own, read as the sprite reads them: the picked colour
- * goes on the paint material (baseColorFactor), headlight/DRL/taillight switch the
- * emissive of their materials, view angle and camera height place the camera
- * (angle 0 is the side, 40 the front three-quarter, 220 the rear three-quarter, as
- * the sprite's frames are labelled; the model's nose is +Z), size dollies the
- * camera, the 20 px nudges shift the framing, and the breathing size is the rise
- * and fall of the whole car. Day/night only holds the ambient light back, as the
- * sprite's glow is held back by day.
+ * The controls are the vehicle's own, read as the menus set them: the picked
+ * colour goes on the paint material (baseColorFactor), headlight/DRL/
+ * taillight switch the emissive of their materials, view angle and camera
+ * height place the camera (angle 0 is the side, 40 the front three-quarter,
+ * 220 the rear three-quarter; the model's nose is +Z), size dollies the
+ * camera, the 20 px nudges shift the framing, and the breathing size is the
+ * rise and fall of the whole car. Day/night only holds the ambient light
+ * back. In the confirmation ([interactive]) a drag turns the car and a
+ * pinch dollies it, on top of the menu values.
  *
  * Everything lives on the main thread, as Filament asks (one thread per Engine),
  * and is let go whole when the view leaves the window: surface detached first,
@@ -63,15 +65,18 @@ import kotlin.math.tan
  */
 class PoloFilamentView(
     context: Context,
-    // which vehicle to wear first: the built-in Polo ("polo_mk6") or an
-    // imported GLB ("imported_<stamp>"); setState moves it live afterwards
-    private var vehicleKey: String = "polo_mk6",
+    // the model to wear first, as bytes: the saved import in the preview, the
+    // picked-but-unconfirmed file in the confirmation; setState can move it
+    private var modelBytes: ByteArray,
+    private var vehicleKey: String,
 ) : TextureView(context), Choreographer.FrameCallback {
 
-    /** Fired once if Filament or the model fails; the caller shows the sprite instead. */
+    /** Fired once if Filament or the model fails; the caller says so, no fallback car. */
+    /** Drag to turn, pinch to dolly (the import confirmation); off in the preview. */
+    var interactive = false
     var onFailed: (() -> Unit)? = null
 
-    // the Polo's values, as the preview reads them from the settings
+    // the vehicle's values, as the preview reads them from the settings
     private var active = false
     private var colour = 0xFFF4F5F7.toInt()
     private var angleDeg = 40
@@ -87,8 +92,8 @@ class PoloFilamentView(
     private val lighting = VehicleLightingController()
     private var profile: VehicleLightingProfile? = null
     private var detectedProfile: VehicleLightingProfile? = null
-    // an imported model at any scale is fitted to the Polo's footprint and
-    // centred, so the camera framing holds; the built-in Polo keeps identity
+    // a model at any scale is fitted to a car's footprint and centred on the
+    // ground, so the camera framing holds whatever units the GLB was in
     private var fitScale = 1.0f
     private var fitX = 0.0f
     private var fitY = 0.0f
@@ -112,6 +117,20 @@ class PoloFilamentView(
     private var swapChain: SwapChain? = null
     private var uiHelper: UiHelper? = null
     private var aspect = 1010.0 / 376.0
+    // the confirmation's own orbit, on top of the menu values
+    private var userAngle = 0f
+    private var userCam = 0f
+    private var userZoom = 1f
+    private var lastTouchX = 0f
+    private var lastTouchY = 0f
+    private val pinch = ScaleGestureDetector(context,
+        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                userZoom = (userZoom * detector.scaleFactor).coerceIn(0.4f, 3f)
+                placeCamera()
+                return true
+            }
+        })
     private var lastFrameNanos = 0L
     private var startNanos = 0L
 
@@ -174,7 +193,7 @@ class PoloFilamentView(
         materialProvider = provider
         assetLoader = AssetLoader(eng, provider, EntityManager.get())
         resourceLoader = ResourceLoader(eng, true)
-        loadModel(vehicleKey)
+        loadModel(modelBytes)
         placeCamera()
 
         val helper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
@@ -208,64 +227,35 @@ class PoloFilamentView(
     }
 
     /**
-     * The vehicle in force: an imported GLB when [key] names one, else the
-     * built-in Polo from its base64 asset. An imported model that won't load
-     * here falls back to the built-in Polo (and the key follows it, so the
-     * settings and the view agree); only the Polo failing too is fatal, and
-     * then the sprite underneath is the preview, as before.
+     * Loads [glb] as the vehicle, whole: the old model goes before the new
+     * one arrives. Any failure throws to the caller, which reports it -
+     * there is no other car to fall back to, by design.
      */
-    private fun loadModel(key: String) {
+    private fun loadModel(glb: ByteArray) {
         val eng = engine ?: throw IllegalStateException("no engine")
         val sc = scene ?: throw IllegalStateException("no scene")
         val loader = assetLoader ?: throw IllegalStateException("no loader")
         val resources = resourceLoader ?: throw IllegalStateException("no resources")
-        // the old model goes whole before the new one arrives
         asset?.let { old ->
             sc.removeEntities(old.entities)
             loader.destroyAsset(old)
         }
         asset = null
         paint.clear()
-        val prefs = Prefs(context)
-        val imported = key != MODEL_ID && ImportedVehicle.active(prefs) &&
-            ImportedVehicle.modelId(prefs) == key
-        val bytes = if (imported) ImportedVehicle.bytes(context, prefs) else null
-        if (bytes == null && key != MODEL_ID) {
-            // the import is gone or unreadable: the built-in Polo wears the face
-            vehicleKey = MODEL_ID
-            loadModel(MODEL_ID)
-            return
-        }
-        val glb = bytes ?: PoloAssets.filamentModelBytes(context)
-            ?: throw IllegalStateException("Polo GLB asset missing")
-        try {
-            val buffer = ByteBuffer.allocateDirect(glb.size).order(ByteOrder.nativeOrder())
-            buffer.put(glb)
-            buffer.flip()
-            val model = loader.createAsset(buffer)
-                ?: throw IllegalStateException("vehicle GLB would not load")
-            asset = model
-            // loadResources hands back the loader itself in the Java API (the
-            // native success flag is not exposed), so it is called for its
-            // effect alone; anything it throws lands in the fallback below
-            resources.loadResources(model)
-            model.releaseSourceData()
-            sc.addEntities(model.entities)
-            collectMaterials(model, glb)
-            applyMaterials()
-        } catch (e: Throwable) {
-            if (key == MODEL_ID) throw e
-            // the imported model failed in the engine: back to the Polo
-            asset?.let { broken ->
-                try {
-                    sc.removeEntities(broken.entities)
-                    loader.destroyAsset(broken)
-                } catch (ignored: Throwable) { }
-            }
-            asset = null
-            vehicleKey = MODEL_ID
-            loadModel(MODEL_ID)
-        }
+        val buffer = ByteBuffer.allocateDirect(glb.size).order(ByteOrder.nativeOrder())
+        buffer.put(glb)
+        buffer.flip()
+        val model = loader.createAsset(buffer)
+            ?: throw IllegalStateException("vehicle GLB would not load")
+        asset = model
+        // loadResources hands back the loader itself in the Java API (the
+        // native success flag is not exposed), so it is called for its
+        // effect alone; anything it throws lands in the caller's failure
+        resources.loadResources(model)
+        model.releaseSourceData()
+        sc.addEntities(model.entities)
+        collectMaterials(model, glb)
+        applyMaterials()
     }
 
     private fun collectMaterials(model: FilamentAsset, glb: ByteArray) {
@@ -275,17 +265,14 @@ class PoloFilamentView(
         // its own detection and its own profile, with no code change
         val info = VehicleModelAnalyzer.analyze(glb)
             ?: throw IllegalStateException("vehicle GLB would not analyse")
-        // fit an imported model to the Polo's footprint, centred on the
-        // ground; the built-in Polo keeps identity, exactly as approved
-        if (vehicleKey == MODEL_ID) {
-            fitScale = 1.0f; fitX = 0.0f; fitY = 0.0f; fitZ = 0.0f
-        } else {
-            val span = maxOf(info.width, info.length)
-            fitScale = if (span > 0f) (4.05f / span).coerceIn(0.001f, 1000f) else 1.0f
-            fitX = -(info.minX + info.maxX) / 2.0f * fitScale
-            fitY = -info.minY * fitScale
-            fitZ = -(info.minZ + info.maxZ) / 2.0f * fitScale
-        }
+        // fit the model to a car's footprint, centred on the ground, from
+        // its world bounds (the analyser applies node transforms, so a
+        // centimetre model under a 0.01 root scale still frames as a car)
+        val span = maxOf(info.width, info.length)
+        fitScale = if (span > 0f) (4.05f / span).coerceIn(0.0001f, 10000f) else 1.0f
+        fitX = -(info.minX + info.maxX) / 2.0f * fitScale
+        fitY = -info.minY * fitScale
+        fitZ = -(info.minZ + info.maxZ) / 2.0f * fitScale
         val detected = VehicleLightDetector.detect(vehicleKey, info)
         val saved = VehicleLightingProfile.fromJson(lightProfileJson)
             ?.takeIf { it.model == vehicleKey }
@@ -334,11 +321,10 @@ class PoloFilamentView(
         val top = tan(Math.toRadians(fov / 2.0)) * near
         cam.setProjection(Camera.Projection.PERSPECTIVE,
             -aspect * top, aspect * top, -top, top, near, 60.0)
-        val a = Math.toRadians(angleDeg.toDouble())
-        val dist = 7.6 * 100.0 / sizePct.coerceIn(50, 200)
-        val eyeY = when (camHeight.coerceIn(0, 2)) {
-            0 -> 0.55; 2 -> 2.4; else -> 1.35
-        }
+        val a = Math.toRadians(angleDeg + userAngle.toDouble())
+        val dist = 7.6 * 100.0 / (sizePct.coerceIn(50, 200) * userZoom)
+        val camT = (camHeight + userCam).coerceIn(0f, 2f)
+        val eyeY = if (camT < 1f) 0.55 + 0.8 * camT else 1.35 + 1.05 * (camT - 1f)
         var eyeX = cos(a) * dist
         var eyeZ = sin(a) * dist
         var centreX = 0.0
@@ -359,7 +345,7 @@ class PoloFilamentView(
         cam.lookAt(eyeX, eyeY + dy, eyeZ, centreX, centreY, centreZ, 0.0, 1.0, 0.0)
     }
 
-    /** The Polo's values from the settings, applied straight away. */
+    /** The vehicle's values from the settings, applied straight away. */
     fun setState(active: Boolean, colour: Int, angleDeg: Int, camHeight: Int,
                  sizePct: Int, px: Int, py: Int, breathPct: Int,
                  headlightMode: String, drlMode: String, taillightMode: String,
@@ -367,9 +353,15 @@ class PoloFilamentView(
                  reverse: Boolean, lightsBreathing: Boolean,
                  headlightPct: Int, drlPct: Int, taillightPct: Int,
                  lightProfileJson: String, lightTest: String, lightHighlight: Int,
-                 night: Boolean, vehicleKey: String = MODEL_ID) {
-        val vehicleChanged = vehicleKey != this.vehicleKey
-        if (vehicleChanged) this.vehicleKey = vehicleKey
+                 night: Boolean, modelBytes: ByteArray? = null,
+                 vehicleKey: String? = null) {
+        val vehicleChanged = vehicleKey != null && vehicleKey != this.vehicleKey &&
+            modelBytes != null
+        if (vehicleChanged) {
+            this.vehicleKey = vehicleKey!!
+            this.modelBytes = modelBytes!!
+            userAngle = 0f; userCam = 0f; userZoom = 1f
+        }
         val colourChanged = colour != this.colour
         val nightChanged = night != this.night
         val profileChanged = lightProfileJson != this.lightProfileJson
@@ -392,9 +384,9 @@ class PoloFilamentView(
             headlightPct, drlPct, taillightPct)
         if (failed || destroyed) return
         try {
-            // a different vehicle was picked (imported, or back to the Polo):
-            // swap the model whole; its profile rides in lightProfileJson
-            if (vehicleChanged) loadModel(this.vehicleKey)
+            // a different vehicle was imported: swap the model whole; its
+            // profile rides in lightProfileJson
+            if (vehicleChanged) loadModel(this.modelBytes)
             if (profileChanged && !vehicleChanged) asset?.let { model ->
                 // a manual mapping was saved (or reset): rebind the channels
                 // in place - reset falls back to this model's own detection;
@@ -425,6 +417,25 @@ class PoloFilamentView(
         } catch (e: Throwable) {
             fail()
         }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!interactive) return super.onTouchEvent(event)
+        pinch.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                lastTouchX = event.x; lastTouchY = event.y
+            }
+            MotionEvent.ACTION_MOVE -> if (event.pointerCount == 1 &&
+                !pinch.isInProgress) {
+                userAngle += (event.x - lastTouchX) * 0.35f
+                userCam = (userCam + (lastTouchY - event.y) * 0.004f)
+                    .coerceIn(-1f, 1f)
+                lastTouchX = event.x; lastTouchY = event.y
+                placeCamera()
+            }
+        }
+        return true
     }
 
     override fun onAttachedToWindow() {
@@ -545,7 +556,6 @@ class PoloFilamentView(
     }
 
     private companion object {
-        const val MODEL_ID = "polo_mk6"
         // ambient and key light, day and night (the exposure is the sunny f/16 one)
         const val DAY_AMBIENT = 26000.0f
         const val NIGHT_AMBIENT = 9000.0f

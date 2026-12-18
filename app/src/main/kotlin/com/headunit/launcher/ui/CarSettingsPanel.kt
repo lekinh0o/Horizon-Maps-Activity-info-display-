@@ -914,23 +914,26 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                         }
                         val hud = "hud" in prefs.clusterStylesInUse()
+                        val hasVehicle = ImportedVehicle.info(prefs) != null
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Model"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(L.t("The built-in Polo or your imported GLB"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Your imported GLB, or the waiting message"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        // the vehicle in force, reflected here: importing is
-                        // on the phone, switching back and forth works here
-                        if (ImportedVehicle.info(prefs) != null) item {
-                            SetChoice("st-cluvehiclemodel", L.t("Vehicle 3D model"),
-                                listOf("polo" to L.t("Built-in Polo"),
-                                    "imported" to (ImportedVehicle.info(prefs)?.name
-                                        ?: L.t("Imported model"))),
-                                if (ImportedVehicle.active(prefs)) "imported" else "polo",
-                                L.t("Import a vehicle GLB on the phone, in the Vehicle settings")) {
-                                if (it == "imported") ImportedVehicle.useImported(prefs)
-                                else ImportedVehicle.useBuiltIn(prefs)
+                        // the imported vehicle, reflected here: importing
+                        // and removing it are on the phone; with none, the
+                        // waiting message is the face and this says so
+                        val importedInfo = ImportedVehicle.info(prefs)
+                        item {
+                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                Text(importedInfo?.name ?: L.t("No vehicle imported yet"),
+                                    color = c.text, fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                                Text(L.t("Import a vehicle GLB on the phone, in the Vehicle settings"),
+                                    color = c.sub, fontSize = 13.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
                             }
                         }
                         item { SetSwitch("st-clucar", L.t("Car model"), L.t("Show your car instead of the arrow"),
@@ -970,13 +973,13 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, (v - 10).coerceAtLeast(0)) },
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, (v + 10).coerceAtMost(200)) })
                         }
-                        item {
+                        if (hasVehicle) item {
                             val v = prefs.clusterArrowPoloAngle()
                             SetStepper("st-cluarrowpoloangle", L.t("Vehicle view angle"), "$v°",
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, (v + 350) % 360) },
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, (v + 10) % 360) })
                         }
-                        item {
+                        if (hasVehicle) item {
                             SetChoice("st-cluarrowpolocam", L.t("Vehicle camera height"),
                                 listOf("0" to L.t("Low"), "1" to L.t("Usual"), "2" to L.t("High")),
                                 prefs.clusterArrowPoloCam().toString(),
@@ -1043,13 +1046,13 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             val v = prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200)
                             SetStepper("st-cluarr17", L.t("Very close · zoom 17 or more"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, (v - 5).coerceAtLeast(30)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, (v + 5).coerceAtMost(200)) })
                         }
-                        item {
+                        if (hasVehicle) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Lighting"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(L.t("The lights of the vehicle while it waits with no route"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        item {
+                        if (hasVehicle) item {
                             SetChoice("st-cluarrowpolohead", L.t("Vehicle headlight"),
                                 listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
                                     "breath" to L.t("Breathing")),
@@ -1057,26 +1060,26 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 L.t("Automatic lights every light by night and only the DRL by day")) {
                                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT, it) }
                         }
-                        if (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) != "off") item {
+                        if (hasVehicle && prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) != "off") item {
                             val v = prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT)
                             SetStepper("st-cluarrowpoloheadpct", L.t("Vehicle headlight intensity"), "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT, (v - 10).coerceAtLeast(0)) },
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_HEAD_PCT, (v + 10).coerceAtMost(200)) })
                         }
-                        item {
+                        if (hasVehicle) item {
                             SetChoice("st-cluarrowpolodrl", L.t("Vehicle DRL"),
                                 listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
                                 prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL),
                                 L.t("The daytime running light, independent of the headlight")) {
                                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL, it) }
                         }
-                        if (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL) != "off") item {
+                        if (hasVehicle && prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_DRL) != "off") item {
                             val v = prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT)
                             SetStepper("st-cluarrowpolodrlpct", L.t("Vehicle DRL intensity"), "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT, (v - 10).coerceAtLeast(0)) },
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_DRL_PCT, (v + 10).coerceAtMost(200)) })
                         }
-                        item {
+                        if (hasVehicle) item {
                             SetChoice("st-cluarrowpolotail", L.t("Vehicle taillight"),
                                 listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
                                     "breath" to L.t("Breathing")),
@@ -1084,27 +1087,27 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 L.t("Automatic lights every light by night and only the DRL by day")) {
                                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT, it) }
                         }
-                        if (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) != "off") item {
+                        if (hasVehicle && prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) != "off") item {
                             val v = prefs.clusterArrowPoloLightPct(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT)
                             SetStepper("st-cluarrowpolotailpct", L.t("Vehicle taillight intensity"), "$v%",
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT, (v - 10).coerceAtLeast(0)) },
                                 { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_TAIL_PCT, (v + 10).coerceAtMost(200)) })
                         }
-                        if ((prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) == "breath" ||
+                        if (hasVehicle && (prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_HEADLIGHT) == "breath" ||
                                 prefs.clusterArrowPoloLight(PreferenceKeys.CLUSTER_ARROW_POLO_TAILLIGHT) == "breath")) item {
                             SetSwitch("st-cluarrowpololightbreath", L.t("Vehicle lights breathing"),
                                 L.t("The lights in breathing mode rise and fall; off, they hold steady"),
                                 prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true)) {
                                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, it) }
                         }
-                        item {
+                        if (hasVehicle) item {
                             SetChoice("st-cluarrowpolofog", L.t("Vehicle fog light"),
                                 listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off")),
                                 prefs.clusterArrowPoloFog(),
                                 L.t("The fog light in the bumper; automatic lights it by night")) {
                                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_FOG, it) }
                         }
-                        item {
+                        if (hasVehicle) item {
                             SetChoice("st-cluarrowpoloind", L.t("Vehicle indicators"),
                                 listOf("left" to L.t("Left"), "right" to L.t("Right"),
                                     "hazard" to L.t("Hazard"), "off" to L.t("Off")),
@@ -1112,13 +1115,13 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 L.t("Front and rear indicators together, as a car blinks them")) {
                                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_INDICATOR, it) }
                         }
-                        item {
+                        if (hasVehicle) item {
                             SetSwitch("st-cluarrowpolobrake", L.t("Vehicle brake light"),
                                 L.t("The brake light at full red, over the taillight"),
                                 prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, false)) {
                                 prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BRAKE, it) }
                         }
-                        item {
+                        if (hasVehicle) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Lighting editor (advanced)"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(L.t("Only on the phone, in the Vehicle settings"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
