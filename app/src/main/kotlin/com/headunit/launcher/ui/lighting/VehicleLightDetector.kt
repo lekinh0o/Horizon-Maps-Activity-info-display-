@@ -47,6 +47,48 @@ object VehicleLightDetector {
     private val indicatorWords = listOf(
         "indicator", "blinker", "seta", "pisca", "turn_signal", "flasher", "clignotant")
 
+    // material names that are never body paint, whatever the nodes above
+    // them say: trim, glass, rubber and the whole interior. A material that
+    // names itself paint is exempt - "car_paint_c2" under a black-plastic
+    // node is the roof paint, not the plastic
+    private val notPaintWords = listOf(
+        "plastic", "plaslic", "chrome", "chrom", "leather", "couro", "glass",
+        "vidro", "tyre", "tire", "pneu", "rubber", "borracha", "carpet",
+        "tapete", "chair", "chairs", "seat", "seats", "inner", "interior",
+        "mirror", "chassis", "tecido")
+
+    /**
+     * A name as whole words: "13_car_top_black_plastic_car_paint_c2" is
+     * [13, car, top, black, plastic, car, paint, c2]. Keywords match whole
+     * words (or a word they head, "paintwork", "foglight"), never a bare
+     * substring - substring matching read the German paint word "lack"
+     * inside every "black" on the car and painted the plastic, the chrome
+     * and the leather seats along with the body.
+     */
+    private fun tokenise(text: String): List<String> =
+        text.lowercase().split(Regex("[^a-z0-9à-ÿ]+")).filter { it.isNotEmpty() }
+
+    private fun named(words: List<String>, keywords: List<String>): Boolean =
+        keywords.any { keyword ->
+            val parts = tokenise(keyword)
+            parts.isNotEmpty() && words.indices.any { at ->
+                at + parts.size <= words.size && parts.indices.all { k ->
+                    val word = words[at + k]
+                    word == parts[k] ||
+                        ((parts[k].length >= 4 || parts.size == 1) &&
+                        word.startsWith(parts[k]))
+                }
+            }
+        }
+
+    /** The material names itself paint, in so many words. */
+    private fun saysPaint(material: ModelMaterial): Boolean =
+        named(tokenise(material.name), keywords[LightFunction.PAINT] ?: emptyList())
+
+    /** Trim/interior/glass/rubber by its own name: never the body paint. */
+    private fun neverPaint(material: ModelMaterial): Boolean =
+        !saysPaint(material) && named(tokenise(material.name), notPaintWords)
+
     /** Score one material against one function; higher is surer. */
     private fun score(info: VehicleModelInfo, material: ModelMaterial,
                       function: LightFunction): Int {
@@ -54,14 +96,18 @@ object VehicleLightDetector {
         if (bounds.triangles == 0) return 0
         var score = 0
         var kinds = 0
-        val names = (listOf(material.name) + bounds.nodeNames).joinToString(" ").lowercase()
+        val nameWords = tokenise(
+            (listOf(material.name) + bounds.nodeNames).joinToString(" "))
         // a legacy lens kept for looks (the Polo's old fused atlas split) is not
         // the light itself; the editor can still assign it by hand
         if ("_old" in material.name.lowercase()) return 0
+        // plastic, chrome, leather and friends are not paint, even when a
+        // node above them mentions the painted panel they sit on
+        if (function == LightFunction.PAINT && neverPaint(material)) return 0
         // name semantics: the strongest single signal, still not enough alone
-        val named = keywords[function]?.any { it in names } == true ||
+        val named = named(nameWords, keywords[function] ?: emptyList()) ||
             (function == LightFunction.INDICATOR_LEFT || function == LightFunction.INDICATOR_RIGHT) &&
-            indicatorWords.any { it in names }
+            named(nameWords, indicatorWords)
         if (named) { score += 40; kinds++ }
         // emissive colour: a light that declares it glows, in the function's colour
         val emissive = material.emissive
@@ -83,10 +129,23 @@ object VehicleLightDetector {
                 front < 0.22f && height in 0.25f..0.95f
             LightFunction.INDICATOR_LEFT, LightFunction.INDICATOR_RIGHT ->
                 (front > 0.78f || front < 0.22f) && side > 0.35f
-            LightFunction.PAINT -> bounds.triangles > 2000
+            // body paint covers the car: many triangles, or a span that
+            // runs the car's length or width. Triangles alone missed the
+            // Polo's second paint (the black roof, 1,996 of them) by four
+            LightFunction.PAINT -> bounds.triangles > 2000 ||
+                bounds.maxZ - bounds.minZ >= info.length * 0.4f ||
+                bounds.maxX - bounds.minX >= info.width * 0.7f
             LightFunction.NONE -> false
         }
         if (place) { score += 25; kinds++ }
+        // a named paint that is opaque, unlit and carries its own colour is
+        // paint even in a small piece (a mirror cap, a spoiler): the
+        // material itself is the second kind of evidence
+        if (function == LightFunction.PAINT && named && material.baseColour != null &&
+            !material.alphaBlend &&
+            material.emissive?.any { it > 0.02f } != true) {
+            score += 10; kinds++
+        }
         // the side an indicator claims must be the side it sits on (left is +X);
         // a material spanning both sides is a pair, and pairs belong to hazard
         // duty through both channels only when split - unsplit, it scores for
@@ -149,6 +208,31 @@ object VehicleLightDetector {
                     confidence[function] ?: LightConfidence.LOW)
             },
         )
+    }
+
+    /**
+     * A saved profile with the paint detection's old mistakes taken out:
+     * materials that name themselves trim/interior/glass/rubber leave the
+     * paint set, so a profile saved while "lack" still matched inside
+     * "black" stops painting the seats without a reset. A paint set the
+     * driver mapped by hand is left exactly as they set it.
+     */
+    fun cleanPaint(profile: VehicleLightingProfile,
+                   info: VehicleModelInfo): VehicleLightingProfile {
+        val paint = profile.assignments.firstOrNull {
+            it.function == LightFunction.PAINT } ?: return profile
+        if (paint.manual) return profile
+        val kept = paint.materials.filter { index ->
+            info.materials.getOrNull(index)?.let { !neverPaint(it) } ?: false
+        }
+        if (kept == paint.materials) return profile
+        return profile.copy(assignments = profile.assignments.mapNotNull { a ->
+            when {
+                a.function != LightFunction.PAINT -> a
+                kept.isEmpty() -> null
+                else -> a.copy(materials = kept)
+            }
+        })
     }
 
     /** Materials worth offering in the editor: detected, emissive, or lamp-sized at an end. */

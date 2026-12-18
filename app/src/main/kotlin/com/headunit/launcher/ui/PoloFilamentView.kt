@@ -1,6 +1,7 @@
 package com.headunit.launcher.ui
 
 import android.content.Context
+import android.util.Log
 import android.view.Choreographer
 import android.view.Surface
 import android.view.MotionEvent
@@ -30,6 +31,7 @@ import com.headunit.launcher.ui.lighting.VehicleLightingController
 import com.headunit.launcher.ui.lighting.VehicleLightingProfile
 import com.headunit.launcher.ui.lighting.VehicleMaterialMapper
 import com.headunit.launcher.ui.lighting.VehicleModelAnalyzer
+import com.headunit.launcher.ui.lighting.VehicleModelInfo
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.cos
@@ -107,6 +109,7 @@ class PoloFilamentView(
     private val lighting = VehicleLightingController()
     private var profile: VehicleLightingProfile? = null
     private var detectedProfile: VehicleLightingProfile? = null
+    private var modelInfo: VehicleModelInfo? = null
     // a model at any scale is fitted to a car's footprint and centred on the
     // ground, so the camera framing holds whatever units the GLB was in
     private var fitScale = 1.0f
@@ -299,6 +302,7 @@ class PoloFilamentView(
         // its own detection and its own profile, with no code change
         val info = VehicleModelAnalyzer.analyze(glb)
             ?: throw IllegalStateException("vehicle GLB would not analyse")
+        modelInfo = info
         // fit the model to a car's footprint, centred on the ground, from
         // its world bounds (the analyser applies node transforms, so a
         // centimetre model under a 0.01 root scale still frames as a car)
@@ -308,8 +312,12 @@ class PoloFilamentView(
         fitY = -info.minY * fitScale
         fitZ = -(info.minZ + info.maxZ) / 2.0f * fitScale
         val detected = VehicleLightDetector.detect(vehicleKey, info)
+        // a profile saved before the paint detection learned that "lack"
+        // hides inside "black" may still list plastic/chrome/leather as
+        // paint; cleanPaint takes those out (a hand-mapped set is kept)
         val saved = VehicleLightingProfile.fromJson(lightProfileJson)
             ?.takeIf { it.model == vehicleKey }
+            ?.let { VehicleLightDetector.cleanPaint(it, info) }
         val inForce = saved ?: detected
         profile = inForce
         detectedProfile = detected
@@ -336,11 +344,30 @@ class PoloFilamentView(
         val r = srgbToLinear(((colour shr 16) and 0xFF) / 255.0f)
         val g = srgbToLinear(((colour shr 8) and 0xFF) / 255.0f)
         val b = srgbToLinear((colour and 0xFF) / 255.0f)
-        // a material variant without the parameter (an unlit paint, say)
-        // keeps its own colour; it must not take the whole model down
-        for (mat in paint) try {
-            mat.setParameter("baseColorFactor", r, g, b, 1.0f)
-        } catch (e: Throwable) { }
+        for (mat in paint) {
+            // a material variant without the parameter (an unlit paint,
+            // say) keeps its own colour; it must not take the whole model
+            // down - but say so in the log, or a paint that never takes
+            // the colour looks exactly like a detection that never found it
+            try {
+                mat.setParameter("baseColorFactor", r, g, b, 1.0f)
+            } catch (e: Throwable) {
+                Log.w("HorizonVehicle", "paint baseColorFactor refused", e)
+            }
+            // body paint authored for a showroom IBL is often near-metal
+            // (the Polo ultra hybrid's is 0.68 metallic): under this
+            // scene's single key light and flat ambient a metal's colour
+            // lives only in its reflections, so the picked colour barely
+            // showed and looked unapplied, while a less metallic paint
+            // (the Virtus, 0.41) took it beautifully. Cap the paint's
+            // metalness so the colour the driver picked is the colour on
+            // the body; the gloss (roughness) stays the model's own
+            try {
+                mat.setParameter("metallicFactor", 0.15f)
+            } catch (e: Throwable) {
+                Log.w("HorizonVehicle", "paint metallicFactor refused", e)
+            }
+        }
     }
 
     private fun srgbToLinear(c: Float): Float =
@@ -430,7 +457,12 @@ class PoloFilamentView(
                 // in place - reset falls back to this model's own detection;
                 // the model itself is never reloaded or altered
                 val inForce = VehicleLightingProfile.fromJson(lightProfileJson)
-                    ?.takeIf { it.model == this.vehicleKey } ?: detectedProfile
+                    ?.takeIf { it.model == this.vehicleKey }
+                    ?.let { savedProfile ->
+                        modelInfo?.let {
+                            VehicleLightDetector.cleanPaint(savedProfile, it)
+                        } ?: savedProfile
+                    } ?: detectedProfile
                 if (inForce != null) {
                     profile = inForce
                     paint.clear()
