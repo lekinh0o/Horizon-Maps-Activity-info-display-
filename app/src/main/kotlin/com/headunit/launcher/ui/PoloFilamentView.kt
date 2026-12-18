@@ -167,12 +167,21 @@ class PoloFilamentView(
     // headlight the longer throw, fog the shorter, wider, lower one.
     // A spotlight alone only lights surfaces (and there is no ground
     // here to catch it), so the beam the driver asked for is geometry:
-    // a transparent cone cloned from a BLEND material the model itself
-    // carries, fading along its length, driven by the very levels the
-    // lighting controller computes for the lenses
+    // transparent cones cloned from a BLEND material the model itself
+    // carries, driven by the very levels the lighting controller
+    // computes for the lenses. Each beam is three nested shells - a
+    // faint wide halo, a mid shell and a bright narrow core - so a
+    // sight line through the middle crosses every shell front and
+    // back and gathers the most light, while one grazing the edge
+    // crosses only the halo: that accumulation is the volumetric
+    // diffusion, a radial gradient with no hard silhouette, and the
+    // many short segments along the throw make the longitudinal
+    // gradient just as smooth. No custom shader anywhere.
     private class Beam(
         val entity: Int,
         val mats: Array<MaterialInstance>,
+        val weights: FloatArray,
+        val segments: Int,
         val fog: Boolean,
     ) {
         var visible = false
@@ -744,20 +753,30 @@ class PoloFilamentView(
         }
         val modelCentreX = (info.minX + info.maxX) / 2.0f
 
-        // one shared segmented cone: unit length along +Z, radius
-        // growing from the lens to the throw's end, four segments whose
-        // materials fade with distance - the volumetric falloff, with
-        // no custom shader. Both windings are emitted, so the cone
-        // reads from every angle whatever culling the source material
-        // was compiled with
-        val sides = 16
-        val rings = 5
+        // one shared segmented cone per shell: unit length along +Z,
+        // radius growing from the lens to the throw's end. Fourteen
+        // short segments, each with its own material fading with
+        // distance, plus the vertex alpha interpolated between rings,
+        // give a continuous gradient instead of visible steps. The
+        // shells share the throw but not the girth: halo widest and
+        // faintest, core narrowest and brightest. Both windings are
+        // emitted, so the cone reads from every angle whatever
+        // culling the source material was compiled with
+        val sides = 24
+        val rings = 15
+        val shellScales = floatArrayOf(1.0f, 0.66f, 0.36f)
+        val shellWeights = floatArrayOf(0.20f, 0.50f, 1.0f)
         val stride = 40
-        val vertexData = ByteBuffer.allocateDirect(rings * (sides + 1) * stride)
+        val vertexData = ByteBuffer.allocateDirect(
+            shellScales.size * rings * (sides + 1) * stride)
             .order(ByteOrder.nativeOrder())
-        for (ring in 0 until rings) {
+        for (shellScale in shellScales) {
+          for (ring in 0 until rings) {
             val t = ring / (rings - 1).toFloat()
-            val radius = 0.18f + 0.82f * t
+            // a touch of ease: the mouth opens a little faster than a
+            // straight cone near the lens, the way scattered light does
+            val radius = (0.20f + 0.80f *
+                Math.pow(t.toDouble(), 0.9).toFloat()) * shellScale
             for (side in 0..sides) {
                 val a = side / sides.toFloat() * 2.0 * Math.PI
                 vertexData.putFloat((kotlin.math.cos(a) * radius).toFloat())
@@ -769,16 +788,20 @@ class PoloFilamentView(
                 vertexData.putShort(0); vertexData.putShort(32767)
                 vertexData.put(255.toByte()); vertexData.put(255.toByte())
                 vertexData.put(255.toByte())
-                vertexData.put(((1.0f - t) * 255).toInt().toByte())
+                // vertex alpha multiplies the base colour between
+                // rings: strong at the lens, gone at the tip
+                vertexData.put((Math.pow(1.0 - t, 1.35) * 255)
+                    .toInt().toByte())
                 vertexData.putFloat(side / sides.toFloat())
                 vertexData.putFloat(t)
                 vertexData.putFloat(side / sides.toFloat())
                 vertexData.putFloat(t)
             }
+          }
         }
         vertexData.flip()
         val vb = VertexBuffer.Builder()
-            .vertexCount(rings * (sides + 1))
+            .vertexCount(shellScales.size * rings * (sides + 1))
             .bufferCount(1)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0,
                 VertexBuffer.AttributeType.FLOAT3, 0, stride)
@@ -796,22 +819,27 @@ class PoloFilamentView(
         vb.setBufferAt(eng, 0, vertexData)
         beamVertexBuffer = vb
         val indicesPerSegment = sides * 2 * 2 * 3
+        val segments = rings - 1
         val indexData = ByteBuffer.allocateDirect(
-            (rings - 1) * indicesPerSegment * 2).order(ByteOrder.nativeOrder())
-        for (ring in 0 until rings - 1) {
-            for (side in 0 until sides) {
-                val a = ring * (sides + 1) + side
-                val b = a + 1
-                val c = a + sides + 1
-                val d = c + 1
-                for (index in intArrayOf(a, c, b, b, c, d,
-                        a, b, c, b, d, c))
-                    indexData.putShort(index.toShort())
+            shellScales.size * segments * indicesPerSegment * 2)
+            .order(ByteOrder.nativeOrder())
+        for (shell in shellScales.indices) {
+            val base = shell * rings * (sides + 1)
+            for (ring in 0 until segments) {
+                for (side in 0 until sides) {
+                    val a = base + ring * (sides + 1) + side
+                    val b = a + 1
+                    val c = a + sides + 1
+                    val d = c + 1
+                    for (index in intArrayOf(a, c, b, b, c, d,
+                            a, b, c, b, d, c))
+                        indexData.putShort(index.toShort())
+                }
             }
         }
         indexData.flip()
         val ib = IndexBuffer.Builder()
-            .indexCount((rings - 1) * indicesPerSegment)
+            .indexCount(shellScales.size * segments * indicesPerSegment)
             .bufferType(IndexBuffer.Builder.IndexType.USHORT)
             .build(eng)
         ib.setBuffer(eng, indexData)
@@ -842,7 +870,9 @@ class PoloFilamentView(
             val sinP = kotlin.math.sin(pitch).toFloat()
             for (x in xs) {
                 val entity = EntityManager.get().create()
-                val beamMats = Array(rings - 1) {
+                // one material per shell per segment, halo first so
+                // the core draws over the diffusion, never under it
+                val beamMats = Array(shellScales.size * segments) {
                     val inst = sourceMaterial.createInstance()
                     // a fresh instance wears the material's defaults,
                     // not the source's values; texture slots are put
@@ -868,17 +898,18 @@ class PoloFilamentView(
                         param(slot) { inst.setParameter(slot, -1) }
                     inst
                 }
-                val builder = RenderableManager.Builder(rings - 1)
+                val builder = RenderableManager.Builder(
+                    shellScales.size * segments)
                     .boundingBox(Box(0.0f, 0.0f, 0.5f, 1.0f, 1.0f, 0.5f))
                     .castShadows(false)
                     .receiveShadows(false)
                     .culling(false)
-                for (segment in 0 until rings - 1) {
-                    builder.geometry(segment,
+                for (prim in beamMats.indices) {
+                    builder.geometry(prim,
                         RenderableManager.PrimitiveType.TRIANGLES,
-                        vb, ib, segment * indicesPerSegment,
+                        vb, ib, prim * indicesPerSegment,
                         indicesPerSegment)
-                    builder.material(segment, beamMats[segment])
+                    builder.material(prim, beamMats[prim])
                 }
                 builder.build(eng, entity)
                 val tcm = eng.transformManager
@@ -894,7 +925,10 @@ class PoloFilamentView(
                     0.0f, -length * sinP, sign * length * cosP, 0.0f,
                     x, originY, originZ, 1.0f,
                 ))
-                beams.add(Beam(entity, beamMats, fog))
+                val weights = FloatArray(beamMats.size) {
+                    shellWeights[it / segments]
+                }
+                beams.add(Beam(entity, beamMats, weights, segments, fog))
             }
         }
         // the headlight throws the longer, rounder beam; the fog lamp
@@ -917,36 +951,51 @@ class PoloFilamentView(
             val visible = level > 0.01f
             if (visible != beam.visible) {
                 beam.visible = visible
-                if (visible) sc.addEntity(beam.entity)
-                else sc.removeEntity(beam.entity)
+                if (visible) {
+                    sc.addEntity(beam.entity)
+                    // force the material write below: a level that
+                    // settles just over the threshold must not leave
+                    // the cone wearing its initial zero alpha
+                    beam.lastLevel = -1.0f
+                } else sc.removeEntity(beam.entity)
             }
             if (!visible) { beam.lastLevel = level; continue }
-            if (kotlin.math.abs(level - beam.lastLevel) < 0.004f) continue
+            // a hundredth of level is invisible; writing less often
+            // keeps the breathing cheap with this many materials
+            if (kotlin.math.abs(level - beam.lastLevel) < 0.01f) continue
             beam.lastLevel = level
-            for (segment in beam.mats.indices) {
-                // the falloff along the throw: bright at the lens,
-                // gone at the end, in emissive (which the bloom picks
-                // up) over a faint transparent body
-                val falloff = Math.pow(
-                    1.0 - segment / beam.mats.size.toDouble(), 1.5).toFloat()
-                val mat = beam.mats[segment]
+            for (i in beam.mats.indices) {
+                // the falloff along the throw, sampled at each
+                // segment's middle: bright at the lens, gone at the
+                // tip, in emissive (which the bloom picks up, so the
+                // core glows) over a faint transparent body. The
+                // shell's weight is the radial gradient: core full,
+                // halo a whisper, so the edge dissolves instead of
+                // ending. Both lamps burn warm - headlight warm
+                // white, fog deeper amber and a touch denser, the
+                // way it scatters in mist
+                val segment = i % beam.segments
+                val t = (segment + 0.5) / beam.segments.toDouble()
+                val falloff = Math.pow(1.0 - t, 1.7).toFloat() *
+                    beam.weights[i]
+                val mat = beam.mats[i]
                 try {
                     if (beam.fog) {
                         mat.setParameter("emissiveFactor",
-                            0.50f * level * falloff,
-                            0.44f * level * falloff,
-                            0.32f * level * falloff)
+                            1.05f * level * falloff,
+                            0.74f * level * falloff,
+                            0.36f * level * falloff)
                         mat.setParameter("baseColorFactor",
-                            1.0f, 0.88f, 0.64f,
-                            0.18f * level.coerceAtMost(1.5f) * falloff)
+                            1.0f, 0.82f, 0.52f,
+                            0.13f * level.coerceAtMost(1.5f) * falloff)
                     } else {
                         mat.setParameter("emissiveFactor",
-                            0.55f * level * falloff,
-                            0.62f * level * falloff,
-                            0.70f * level * falloff)
+                            1.15f * level * falloff,
+                            0.92f * level * falloff,
+                            0.58f * level * falloff)
                         mat.setParameter("baseColorFactor",
-                            0.88f, 0.94f, 1.0f,
-                            0.14f * level.coerceAtMost(1.5f) * falloff)
+                            1.0f, 0.90f, 0.72f,
+                            0.10f * level.coerceAtMost(1.5f) * falloff)
                     }
                 } catch (e: Throwable) { }
             }
