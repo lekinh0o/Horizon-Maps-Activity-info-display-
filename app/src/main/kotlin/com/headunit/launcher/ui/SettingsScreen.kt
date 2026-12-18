@@ -1827,7 +1827,7 @@ private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
  */
 @Composable
 private fun VehicleSection(prefs: Prefs) {
-    SGroup(L.t("Model"), L.t("The built-in Polo or your imported GLB")) {
+    SGroup(L.t("Model"), footer = L.t("The built-in Polo or your imported GLB")) {
         // the vehicle itself: the built-in Polo, or a GLB the driver imported
         // (checked, analysed and detected on import; its lighting profile is
         // its own, and the Polo's stays saved for the way back)
@@ -1944,8 +1944,9 @@ private fun VehicleSection(prefs: Prefs) {
             "#F07C28" to L.t("Orange"), "#D7263D" to L.t("Red"), "#8E1B2E" to L.t("Burgundy"), "#7B4FC9" to L.t("Purple"), "#E86FA8" to L.t("Pink"), "#C9A27A" to L.t("Champagne"), "#6B4A35" to L.t("Brown"),
     ), prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) { prefs.put(PreferenceKeys.CAR_COLOUR, it) }
     }
-    SGroup(L.t("No route (Arrow HUD)"), L.t("The vehicle breathing while no route guides"),
-        footer = L.t("Position and size apply straight away.")) {
+    SGroup(L.t("No route (Arrow HUD)"),
+        footer = L.t("The vehicle breathing while no route guides") + " " +
+            L.t("Position and size apply straight away.")) {
         SSlider(L.t("Vehicle size"), prefs.clusterArrowPoloSize().toFloat(), 50f..200f, "%",
             sub = L.t("The vehicle breathing on the driver's display while no route guides"),
             steps = 29, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, it) }
@@ -1976,8 +1977,9 @@ private fun VehicleSection(prefs: Prefs) {
     val carPitch = if ("hud" in prefs.clusterStylesInUse()) prefs.clusterHudPitch()
         else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
     val carMaxY = (((0.75 - (0.35 + ((carPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
-    SGroup(L.t("On the map"), L.t("The car or the arrow on the driver's display map"),
-        footer = L.t("Position and size apply straight away.")) {
+    SGroup(L.t("On the map"),
+        footer = L.t("The car or the arrow on the driver's display map") + " " +
+            L.t("Position and size apply straight away.")) {
         SSlider(L.t("Car left/right"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
             sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
         SSlider(L.t("Car up/down"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY).toFloat(), -10f..carMaxY.toFloat(), "",
@@ -1989,7 +1991,7 @@ private fun VehicleSection(prefs: Prefs) {
         SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
         SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
     }
-    SGroup(L.t("Lighting"), L.t("The lights of the vehicle while it waits with no route")) {
+    SGroup(L.t("Lighting"), footer = L.t("The lights of the vehicle while it waits with no route")) {
         SChoice(L.t("Vehicle headlight"),
             listOf("auto" to L.t("Automatic"), "on" to L.t("On"), "off" to L.t("Off"),
                 "breath" to L.t("Breathing")),
@@ -2065,7 +2067,7 @@ private fun VehicleSection(prefs: Prefs) {
     // no editor for this model, no group: an empty advanced group would
     // promise controls that are not there
     if (editor != null) SGroup(L.t("Lighting editor (advanced)"),
-        L.t("What detection found, and the manual mapping over it")) {
+        footer = L.t("What detection found, and the manual mapping over it")) {
         val savedJson = prefs.s(profileKey, "")
         val inForce = VehicleLightingProfile.fromJson(savedJson)
             ?.takeIf { it.model == vehicleId } ?: editor.profile
