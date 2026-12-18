@@ -419,3 +419,5 @@ automotivo enviado, sem depender de uma marca ou modelo específico.
 - [ ] Pendências de mapeamento manual estão listadas, sem invenção.
 - [ ] Licença, autor e fonte do modelo estão no perfil e no relatório.
 - [ ] Tamanho final justificado se passar de ~8 MB (custo no APK).
+
+<!-- ci retrigger: build 111 failed at checkout (runner network) -->
