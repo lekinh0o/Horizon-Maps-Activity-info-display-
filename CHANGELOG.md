@@ -2561,3 +2561,5 @@ _Add only changes made since the previous published release. This section is cle
 Builds before 1.0.234 replaced the single download each time, so their notes weren't kept.
 
 <!-- For whoever prepares a build: add each change under "## Unreleased" (### New, ### Improved or ### Fixed), written as "Headline: what it does"; the app's What's new card shows the headline in bold. Only app changes, not build or GitHub maintenance. After a version is published, move its entries into a "## 1.0.N — date" section below. -->
+
+<!-- ci retrigger -->
