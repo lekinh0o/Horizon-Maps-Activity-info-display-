@@ -7,17 +7,21 @@ import android.view.Surface
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.TextureView
+import com.google.android.filament.Box
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndirectLight
+import com.google.android.filament.IndexBuffer
 import com.google.android.filament.LightManager
 import com.google.android.filament.MaterialInstance
+import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
 import com.google.android.filament.SwapChain
 import com.google.android.filament.View
+import com.google.android.filament.VertexBuffer
 import com.google.android.filament.Viewport
 import com.google.android.filament.android.UiHelper
 import com.google.android.filament.gltfio.AssetLoader
@@ -159,6 +163,28 @@ class PoloFilamentView(
     // carry the material, and one merged mesh wears several)
     private val paint = ArrayList<MaterialInstance>()
 
+    // the visible beams in the air: one segmented cone per lamp side,
+    // headlight the longer throw, fog the shorter, wider, lower one.
+    // A spotlight alone only lights surfaces (and there is no ground
+    // here to catch it), so the beam the driver asked for is geometry:
+    // a transparent cone cloned from a BLEND material the model itself
+    // carries, fading along its length, driven by the very levels the
+    // lighting controller computes for the lenses
+    private class Beam(
+        val entity: Int,
+        val mats: Array<MaterialInstance>,
+        val fog: Boolean,
+    ) {
+        var visible = false
+        var lastLevel = -1.0f
+    }
+    private val beams = ArrayList<Beam>()
+    // the model's material instances in GLB material order, matched by
+    // name (see orderedMaterials): every profile index goes through this
+    private var orderedMats: Array<MaterialInstance>? = null
+    private var beamVertexBuffer: VertexBuffer? = null
+    private var beamIndexBuffer: IndexBuffer? = null
+
     init {
         isOpaque = true
         // one Engine in the process: retire whoever holds it (the preview
@@ -273,11 +299,13 @@ class PoloFilamentView(
         val sc = scene ?: throw IllegalStateException("no scene")
         val loader = assetLoader ?: throw IllegalStateException("no loader")
         val resources = resourceLoader ?: throw IllegalStateException("no resources")
+        destroyBeams()
         asset?.let { old ->
             sc.removeEntities(old.entities)
             loader.destroyAsset(old)
         }
         asset = null
+        orderedMats = null
         paint.clear()
         val buffer = ByteBuffer.allocateDirect(glb.size).order(ByteOrder.nativeOrder())
         buffer.put(glb)
@@ -291,8 +319,65 @@ class PoloFilamentView(
         resources.loadResources(model)
         model.releaseSourceData()
         sc.addEntities(model.entities)
+        // lights the GLB declares itself (KHR_lights_punctual spots)
+        // arrive always-on and answer to no control - the optics v3
+        // Polo's pair even sits at the tail pointing backwards. The
+        // menus own the lights here, so the model's own are put out
+        // and the controller's channels plus the beams replace them
+        var declaredLights = 0
+        for (entity in model.entities) {
+            val lm = eng.lightManager
+            if (lm.hasComponent(entity)) {
+                lm.setIntensity(lm.getInstance(entity), 0.0f)
+                declaredLights++
+            }
+        }
+        if (declaredLights > 0) Log.i("HorizonVehicle",
+            "declared GLB lights put out: " + declaredLights)
         collectMaterials(model, glb)
         applyMaterials()
+    }
+
+    /**
+     * The model's material instances in GLB material order, matched by
+     * name. The order gltfio hands them back in is not the GLB's
+     * material order and not a contract of the API - on the optics v3
+     * Polo it follows first use in the node walk, so profile index 0
+     * (the body paint) landed on the roof paint and index 7 on the
+     * tyre: the wheels changed colour with the car and every light
+     * channel wore the wrong piece, while earlier models happened to
+     * come back in index order and hid it. Names are the contract
+     * (the Filament maintainer's own guidance); duplicates match by
+     * occurrence, and anything unmatched falls back to its index.
+     */
+    private fun orderedMaterials(model: FilamentAsset,
+                                 info: VehicleModelInfo):
+            Array<MaterialInstance> {
+        val instances = model.instance.materialInstances
+        val byName = HashMap<String, ArrayDeque<MaterialInstance>>()
+        for (instance in instances) {
+            val name = try { instance.name } catch (e: Throwable) { null }
+            if (!name.isNullOrEmpty())
+                byName.getOrPut(name) { ArrayDeque() }.add(instance)
+        }
+        val used = java.util.Collections.newSetFromMap(
+            java.util.IdentityHashMap<MaterialInstance, Boolean>())
+        val ordered = Array(info.materials.size) { index ->
+            val named = byName[info.materials[index].name]
+                ?.firstOrNull { it !in used }
+            val picked = named
+                ?: instances.getOrNull(index)?.takeIf { it !in used }
+                ?: instances.firstOrNull { it !in used }
+                ?: instances[index.coerceIn(instances.indices)]
+            used.add(picked)
+            picked
+        }
+        orderedMats = ordered
+        Log.i("HorizonVehicle", "material instances matched by name: " +
+            ordered.joinToString(", ") {
+                try { it.name ?: "?" } catch (e: Throwable) { "?" }
+            })
+        return ordered
     }
 
     private fun collectMaterials(model: FilamentAsset, glb: ByteArray) {
@@ -322,18 +407,26 @@ class PoloFilamentView(
         profile = inForce
         detectedProfile = detected
         // the material instances live on the asset's instance (FilamentAsset
-        // itself has no getMaterialInstances in the Java API), in GLB order
-        val mats = model.instance.materialInstances
+        // itself has no getMaterialInstances in the Java API)
+        val mats = orderedMaterials(model, info)
         paint.addAll(VehicleMaterialMapper.paint(inForce, mats))
         VehicleMaterialMapper.bind(lighting, inForce, mats)
         applyEditorState(mats)
+        try {
+            buildBeams(inForce, info, mats, model)
+        } catch (e: Throwable) {
+            // a beam that cannot be built is a missing decoration,
+            // never a model that cannot be shown
+            Log.w("HorizonVehicle", "light beams not built", e)
+            destroyBeams()
+        }
     }
 
     /** Editor test/highlight, re-applied when the settings move them. */
     private fun applyEditorState(mats: Array<MaterialInstance>? = null) {
         lighting.setTestFunction(
             LightFunction.of(lightTest).takeIf { it != LightFunction.NONE })
-        val instances = mats ?: asset?.instance?.materialInstances
+        val instances = mats ?: orderedMats
         lighting.setHighlight(
             if (lightHighlight in (instances?.indices ?: IntRange.EMPTY))
                 arrayOf(instances!![lightHighlight]) else null)
@@ -466,11 +559,20 @@ class PoloFilamentView(
                 if (inForce != null) {
                     profile = inForce
                     paint.clear()
-                    paint.addAll(VehicleMaterialMapper.paint(
-                        inForce, model.instance.materialInstances))
-                    VehicleMaterialMapper.bind(
-                        lighting, inForce, model.instance.materialInstances)
+                    val mats = orderedMats ?: model.instance.materialInstances
+                    paint.addAll(VehicleMaterialMapper.paint(inForce, mats))
+                    VehicleMaterialMapper.bind(lighting, inForce, mats)
                     applyMaterials()
+                    try {
+                        modelInfo?.let { info ->
+                            buildBeams(inForce, info,
+                                orderedMats ?: model.instance.materialInstances,
+                                model)
+                        }
+                    } catch (e: Throwable) {
+                        Log.w("HorizonVehicle", "light beams not rebuilt", e)
+                        destroyBeams()
+                    }
                 }
             }
             if (editorChanged) applyEditorState()
@@ -537,6 +639,7 @@ class PoloFilamentView(
             // the lights read the same monotonic clock; startNanos is set by
             // breathe() on the first frame
             lighting.update((frameTimeNanos - startNanos) / 1_000_000_000.0)
+            updateBeams()
             if (rend.beginFrame(chain, frameTimeNanos)) {
                 rend.render(vw)
                 rend.endFrame()
@@ -574,6 +677,309 @@ class PoloFilamentView(
         tcm.setTransform(tcm.getInstance(model.root), m)
     }
 
+    /**
+     * Builds the four beam cones (headlight pair, fog pair) for the model
+     * in force. The material is cloned from a transparent (alphaMode
+     * BLEND) material the GLB itself carries - Filament materials are
+     * compiled ahead of time and this app ships none of its own - so a
+     * model with no transparent material simply gets no beam, logged,
+     * with the lenses still lit by the controller. Origins come from
+     * the mapped materials' bounds; the nose direction is derived from
+     * where the front lamps sit against the rear ones, never assumed,
+     * because models disagree about which way +Z points. Each cone is
+     * parented to the model root, so the fit and the breathing carry
+     * it with the car for free.
+     */
+    private fun buildBeams(profile: VehicleLightingProfile,
+                           info: VehicleModelInfo,
+                           mats: Array<MaterialInstance>,
+                           model: FilamentAsset) {
+        destroyBeams()
+        val eng = engine ?: return
+        val sourceIndex = info.materials.firstOrNull {
+            it.alphaBlend && !it.hasBaseTexture && !it.hasEmissiveTexture
+        }?.index ?: info.materials.firstOrNull { it.alphaBlend }?.index
+        if (sourceIndex == null || sourceIndex !in mats.indices) {
+            Log.i("HorizonVehicle", "no transparent material: no light beams")
+            return
+        }
+        val sourceMaterial = mats[sourceIndex].material
+        if (sourceMaterial == null) {
+            Log.i("HorizonVehicle", "beam material unavailable: no light beams")
+            return
+        }
+        Log.i("HorizonVehicle", "beam material cloned from " +
+            info.materials[sourceIndex].name)
+
+        fun union(function: LightFunction): FloatArray? {
+            var found = false
+            var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE
+            var z0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE
+            var y1 = -Float.MAX_VALUE; var z1 = -Float.MAX_VALUE
+            for (index in profile.materialsOf(function)) {
+                val b = info.bounds[index] ?: continue
+                found = true
+                if (b.minX < x0) x0 = b.minX
+                if (b.minY < y0) y0 = b.minY
+                if (b.minZ < z0) z0 = b.minZ
+                if (b.maxX > x1) x1 = b.maxX
+                if (b.maxY > y1) y1 = b.maxY
+                if (b.maxZ > z1) z1 = b.maxZ
+            }
+            return if (found) floatArrayOf(x0, y0, z0, x1, y1, z1) else null
+        }
+        fun centreZ(box: FloatArray?) =
+            box?.let { (it[2] + it[5]) / 2.0f }
+        val frontZ = listOfNotNull(centreZ(union(LightFunction.HEADLIGHT)),
+            centreZ(union(LightFunction.DRL)),
+            centreZ(union(LightFunction.FOG))).maxOrNull()
+        val rearZ = listOfNotNull(centreZ(union(LightFunction.TAILLIGHT)),
+            centreZ(union(LightFunction.BRAKE))).minOrNull()
+        val modelCentreZ = (info.minZ + info.maxZ) / 2.0f
+        val sign = when {
+            frontZ != null && rearZ != null ->
+                if (frontZ >= rearZ) 1.0f else -1.0f
+            frontZ != null -> if (frontZ >= modelCentreZ) 1.0f else -1.0f
+            else -> 1.0f
+        }
+        val modelCentreX = (info.minX + info.maxX) / 2.0f
+
+        // one shared segmented cone: unit length along +Z, radius
+        // growing from the lens to the throw's end, four segments whose
+        // materials fade with distance - the volumetric falloff, with
+        // no custom shader. Both windings are emitted, so the cone
+        // reads from every angle whatever culling the source material
+        // was compiled with
+        val sides = 16
+        val rings = 5
+        val stride = 40
+        val vertexData = ByteBuffer.allocateDirect(rings * (sides + 1) * stride)
+            .order(ByteOrder.nativeOrder())
+        for (ring in 0 until rings) {
+            val t = ring / (rings - 1).toFloat()
+            val radius = 0.18f + 0.82f * t
+            for (side in 0..sides) {
+                val a = side / sides.toFloat() * 2.0 * Math.PI
+                vertexData.putFloat((kotlin.math.cos(a) * radius).toFloat())
+                vertexData.putFloat((kotlin.math.sin(a) * radius).toFloat())
+                vertexData.putFloat(t)
+                // tangents (identity quaternion), colour, both UV sets:
+                // the ubershader variant may require any of them
+                vertexData.putShort(0); vertexData.putShort(0)
+                vertexData.putShort(0); vertexData.putShort(32767)
+                vertexData.put(255.toByte()); vertexData.put(255.toByte())
+                vertexData.put(255.toByte())
+                vertexData.put(((1.0f - t) * 255).toInt().toByte())
+                vertexData.putFloat(side / sides.toFloat())
+                vertexData.putFloat(t)
+                vertexData.putFloat(side / sides.toFloat())
+                vertexData.putFloat(t)
+            }
+        }
+        vertexData.flip()
+        val vb = VertexBuffer.Builder()
+            .vertexCount(rings * (sides + 1))
+            .bufferCount(1)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0,
+                VertexBuffer.AttributeType.FLOAT3, 0, stride)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0,
+                VertexBuffer.AttributeType.SHORT4, 12, stride)
+            .normalized(VertexBuffer.VertexAttribute.TANGENTS)
+            .attribute(VertexBuffer.VertexAttribute.COLOR, 0,
+                VertexBuffer.AttributeType.UBYTE4, 20, stride)
+            .normalized(VertexBuffer.VertexAttribute.COLOR)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 0,
+                VertexBuffer.AttributeType.FLOAT2, 24, stride)
+            .attribute(VertexBuffer.VertexAttribute.UV1, 0,
+                VertexBuffer.AttributeType.FLOAT2, 32, stride)
+            .build(eng)
+        vb.setBufferAt(eng, 0, vertexData)
+        beamVertexBuffer = vb
+        val indicesPerSegment = sides * 2 * 2 * 3
+        val indexData = ByteBuffer.allocateDirect(
+            (rings - 1) * indicesPerSegment * 2).order(ByteOrder.nativeOrder())
+        for (ring in 0 until rings - 1) {
+            for (side in 0 until sides) {
+                val a = ring * (sides + 1) + side
+                val b = a + 1
+                val c = a + sides + 1
+                val d = c + 1
+                for (index in intArrayOf(a, c, b, b, c, d,
+                        a, b, c, b, d, c))
+                    indexData.putShort(index.toShort())
+            }
+        }
+        indexData.flip()
+        val ib = IndexBuffer.Builder()
+            .indexCount((rings - 1) * indicesPerSegment)
+            .bufferType(IndexBuffer.Builder.IndexType.USHORT)
+            .build(eng)
+        ib.setBuffer(eng, indexData)
+        beamIndexBuffer = ib
+
+        fun beamPair(function: LightFunction, fog: Boolean,
+                     lengthM: Float, radiusXM: Float, radiusYM: Float,
+                     pitchDeg: Double, fallbackY: Float, xFrac: Float) {
+            val box = union(function)
+            val originY = box?.let { (it[1] + it[4]) / 2.0f }
+                ?: (info.minY + info.height * fallbackY)
+            val front = if (sign > 0) info.maxZ else info.minZ
+            val originZ = (box?.let { if (sign > 0) it[5] else it[2] }
+                ?: front) - sign * 0.03f / fitScale
+            val xs = if (box != null && box[3] - box[0] <= info.width * 0.5f) {
+                val offset = kotlin.math.abs(
+                    (box[0] + box[3]) / 2.0f - modelCentreX)
+                floatArrayOf(modelCentreX - offset, modelCentreX + offset)
+            } else floatArrayOf(modelCentreX - info.width * xFrac,
+                modelCentreX + info.width * xFrac)
+            // fitted metres into model units: the cone rides the root
+            // transform, whose scale is fitScale
+            val length = lengthM / fitScale
+            val radiusX = radiusXM / fitScale
+            val radiusY = radiusYM / fitScale
+            val pitch = Math.toRadians(pitchDeg)
+            val cosP = kotlin.math.cos(pitch).toFloat()
+            val sinP = kotlin.math.sin(pitch).toFloat()
+            for (x in xs) {
+                val entity = EntityManager.get().create()
+                val beamMats = Array(rings - 1) {
+                    val inst = sourceMaterial.createInstance()
+                    // a fresh instance wears the material's defaults,
+                    // not the source's values; texture slots are put
+                    // away so no glass texture rides the cone
+                    fun param(name: String, block: () -> Unit) {
+                        try { block() } catch (e: Throwable) { }
+                    }
+                    param("baseColorFactor") {
+                        inst.setParameter("baseColorFactor",
+                            1.0f, 0.95f, 0.85f, 0.0f)
+                    }
+                    param("emissiveFactor") {
+                        inst.setParameter("emissiveFactor", 0.0f, 0.0f, 0.0f)
+                    }
+                    param("metallicFactor") {
+                        inst.setParameter("metallicFactor", 0.0f)
+                    }
+                    param("roughnessFactor") {
+                        inst.setParameter("roughnessFactor", 1.0f)
+                    }
+                    for (slot in arrayOf("baseColorIndex", "emissiveIndex",
+                            "metallicRoughnessIndex", "normalIndex", "aoIndex"))
+                        param(slot) { inst.setParameter(slot, -1) }
+                    inst
+                }
+                val builder = RenderableManager.Builder(rings - 1)
+                    .boundingBox(Box(0.0f, 0.0f, 0.5f, 1.0f, 1.0f, 0.5f))
+                    .castShadows(false)
+                    .receiveShadows(false)
+                    .culling(false)
+                for (segment in 0 until rings - 1) {
+                    builder.geometry(segment,
+                        RenderableManager.PrimitiveType.TRIANGLES,
+                        vb, ib, segment * indicesPerSegment,
+                        indicesPerSegment)
+                    builder.material(segment, beamMats[segment])
+                }
+                builder.build(eng, entity)
+                val tcm = eng.transformManager
+                tcm.create(entity)
+                tcm.setParent(tcm.getInstance(entity),
+                    tcm.getInstance(model.root))
+                // column-major, as breathe() mounts the root: X across,
+                // Y up the cone's mouth, Z along the throw, pitched
+                // down toward the road, nose sign throughout
+                tcm.setTransform(tcm.getInstance(entity), floatArrayOf(
+                    sign * radiusX, 0.0f, 0.0f, 0.0f,
+                    0.0f, radiusY * cosP, sign * radiusY * sinP, 0.0f,
+                    0.0f, -length * sinP, sign * length * cosP, 0.0f,
+                    x, originY, originZ, 1.0f,
+                ))
+                beams.add(Beam(entity, beamMats, fog))
+            }
+        }
+        // the headlight throws the longer, rounder beam; the fog lamp
+        // the shorter, wider, flatter and lower one
+        beamPair(LightFunction.HEADLIGHT, fog = false, lengthM = 2.0f,
+            radiusXM = 0.52f, radiusYM = 0.52f, pitchDeg = 5.0,
+            fallbackY = 0.45f, xFrac = 0.31f)
+        beamPair(LightFunction.FOG, fog = true, lengthM = 1.15f,
+            radiusXM = 0.68f, radiusYM = 0.30f, pitchDeg = 8.0,
+            fallbackY = 0.18f, xFrac = 0.34f)
+        Log.i("HorizonVehicle", "light beams built, nose sign " + sign)
+    }
+
+    /** The beams at the controller's current levels, written only on change. */
+    private fun updateBeams() {
+        val sc = scene ?: return
+        for (beam in beams) {
+            val level = if (beam.fog) lighting.fogLevel
+                else lighting.headlightLevel
+            val visible = level > 0.01f
+            if (visible != beam.visible) {
+                beam.visible = visible
+                if (visible) sc.addEntity(beam.entity)
+                else sc.removeEntity(beam.entity)
+            }
+            if (!visible) { beam.lastLevel = level; continue }
+            if (kotlin.math.abs(level - beam.lastLevel) < 0.004f) continue
+            beam.lastLevel = level
+            for (segment in beam.mats.indices) {
+                // the falloff along the throw: bright at the lens,
+                // gone at the end, in emissive (which the bloom picks
+                // up) over a faint transparent body
+                val falloff = Math.pow(
+                    1.0 - segment / beam.mats.size.toDouble(), 1.5).toFloat()
+                val mat = beam.mats[segment]
+                try {
+                    if (beam.fog) {
+                        mat.setParameter("emissiveFactor",
+                            0.50f * level * falloff,
+                            0.44f * level * falloff,
+                            0.32f * level * falloff)
+                        mat.setParameter("baseColorFactor",
+                            1.0f, 0.88f, 0.64f,
+                            0.18f * level.coerceAtMost(1.5f) * falloff)
+                    } else {
+                        mat.setParameter("emissiveFactor",
+                            0.55f * level * falloff,
+                            0.62f * level * falloff,
+                            0.70f * level * falloff)
+                        mat.setParameter("baseColorFactor",
+                            0.88f, 0.94f, 1.0f,
+                            0.14f * level.coerceAtMost(1.5f) * falloff)
+                    }
+                } catch (e: Throwable) { }
+            }
+        }
+    }
+
+    /** The beams let go whole; safe with none built, safe twice. */
+    private fun destroyBeams() {
+        val eng = engine
+        if (eng != null) {
+            for (beam in beams) {
+                try { scene?.removeEntity(beam.entity) } catch (e: Throwable) { }
+                try { eng.destroyEntity(beam.entity) } catch (e: Throwable) { }
+                try {
+                    EntityManager.get().destroy(beam.entity)
+                } catch (e: Throwable) { }
+                for (mat in beam.mats) {
+                    try { eng.destroyMaterialInstance(mat) }
+                    catch (e: Throwable) { }
+                }
+            }
+            beamVertexBuffer?.let {
+                try { eng.destroyVertexBuffer(it) } catch (e: Throwable) { }
+            }
+            beamIndexBuffer?.let {
+                try { eng.destroyIndexBuffer(it) } catch (e: Throwable) { }
+            }
+        }
+        beams.clear()
+        beamVertexBuffer = null
+        beamIndexBuffer = null
+    }
+
     private fun fail(stage: String, e: Throwable) {
         if (failed || superseded) return
         failed = true
@@ -603,6 +1009,9 @@ class PoloFilamentView(
             fun step(block: () -> Unit) {
                 try { block() } catch (e: Throwable) { }
             }
+            // the beams' cloned instances belong to a material of the
+            // provider, so they go before the asset and the provider
+            step { destroyBeams() }
             step {
                 asset?.let { model ->
                     scene?.removeEntities(model.entities)

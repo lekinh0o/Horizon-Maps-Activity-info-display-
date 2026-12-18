@@ -55,7 +55,22 @@ object VehicleLightDetector {
         "plastic", "plaslic", "chrome", "chrom", "leather", "couro", "glass",
         "vidro", "tyre", "tire", "pneu", "rubber", "borracha", "carpet",
         "tapete", "chair", "chairs", "seat", "seats", "inner", "interior",
-        "mirror", "chassis", "tecido")
+        "mirror", "chassis", "tecido",
+        // the rolling gear, by every name it wears: a wheel that names
+        // itself locked chrome (the optics v3 Polo's WHEEL_FINISH_CHROME_
+        // LOCKED / WHEEL_HUB_BLACK_LOCKED) is still a wheel, and the body
+        // colour must never reach it, the tyre or the brake behind it
+        "wheel", "wheels", "hub", "rim", "rims", "aro", "aros", "roda",
+        "rodas", "brake", "breaks", "caliper", "disc", "disco", "freio")
+
+    // lamp furniture, not the lamp: a housing, bezel, recess or clear lens
+    // that declares no emissive of its own must not glow as the headlight
+    // just because its nodes say "projector" and "fog" (the optics v3
+    // Polo's graphite housing, precision chrome and projector glass all
+    // scored as the headlight that way, and lit the whole lamp shell)
+    private val notLampWords = listOf(
+        "housing", "bezel", "recess", "lens", "glass", "chrome", "graphite",
+        "reflector", "bucket", "carcaca", "moldura")
 
     /**
      * A name as whole words: "13_car_top_black_plastic_car_paint_c2" is
@@ -87,7 +102,8 @@ object VehicleLightDetector {
 
     /** Trim/interior/glass/rubber by its own name: never the body paint. */
     private fun neverPaint(material: ModelMaterial): Boolean =
-        !saysPaint(material) && named(tokenise(material.name), notPaintWords)
+        material.colourLocked ||
+            (!saysPaint(material) && named(tokenise(material.name), notPaintWords))
 
     /** Score one material against one function; higher is surer. */
     private fun score(info: VehicleModelInfo, material: ModelMaterial,
@@ -104,6 +120,19 @@ object VehicleLightDetector {
         // plastic, chrome, leather and friends are not paint, even when a
         // node above them mentions the painted panel they sit on
         if (function == LightFunction.PAINT && neverPaint(material)) return 0
+        // lamp furniture with no emissive of its own is not the emitter
+        if (function != LightFunction.PAINT &&
+            material.emissive?.any { it > 0.02f } != true &&
+            named(tokenise(material.name), notLampWords)) return 0
+        // a declared emissive colour that cannot be this function vetoes
+        // it outright: the red LED guide at the tail is not the DRL just
+        // because both are called a light guide, and a white guide is
+        // not the taillight. Colour alone never assigns (below), but a
+        // colour that contradicts the function disqualifies it
+        val declared = material.emissive
+        if (function != LightFunction.PAINT && declared != null &&
+            declared.any { it > 0.02f } && !colourFits(function, declared))
+            return 0
         // name semantics: the strongest single signal, still not enough alone
         val named = named(nameWords, keywords[function] ?: emptyList()) ||
             (function == LightFunction.INDICATOR_LEFT || function == LightFunction.INDICATOR_RIGHT) &&
@@ -184,22 +213,38 @@ object VehicleLightDetector {
         val byFunction = HashMap<LightFunction, MutableList<Int>>()
         val confidence = HashMap<LightFunction, LightConfidence>()
         for (material in info.materials) {
-            var best: LightFunction? = null
-            var bestScore = 0
-            for (function in LightFunction.entries) {
-                if (function == LightFunction.NONE) continue
-                val s = score(info, material, function)
-                if (s > bestScore) { bestScore = s; best = function }
+            val scores = LightFunction.entries
+                .filter { it != LightFunction.NONE }
+                .map { it to score(info, material, it) }
+                .filter { it.second >= 45 }
+            val bestScore = scores.maxOfOrNull { it.second } ?: continue
+            // One material often wears several functions in a fused model:
+            // the white guide is DRL and fog emitter at once, the red
+            // guide is taillight and brake, the amber bar blinks both
+            // sides. Assigning only the best left the other controls
+            // dead on exactly the models that fuse their optics, so every
+            // function that scores near the best shares the material -
+            // the controller arbitrates the shared emissive by whichever
+            // channel is lit strongest. Paint never shares: a piece is
+            // bodywork or it is a lamp.
+            val paintScore = scores.firstOrNull {
+                it.first == LightFunction.PAINT }?.second ?: 0
+            val assigned = if (paintScore >= bestScore)
+                scores.filter { it.first == LightFunction.PAINT }
+            else scores.filter {
+                it.first != LightFunction.PAINT &&
+                    it.second >= 55 && it.second >= bestScore - 15
             }
-            if (best == null || bestScore < 45) continue
-            byFunction.getOrPut(best) { ArrayList() }.add(material.index)
-            val c = when {
-                bestScore >= 75 -> LightConfidence.HIGH
-                bestScore >= 58 -> LightConfidence.MEDIUM
-                else -> LightConfidence.LOW
+            for ((function, s) in assigned) {
+                byFunction.getOrPut(function) { ArrayList() }.add(material.index)
+                val c = when {
+                    s >= 75 -> LightConfidence.HIGH
+                    s >= 58 -> LightConfidence.MEDIUM
+                    else -> LightConfidence.LOW
+                }
+                val old = confidence[function]
+                if (old == null || c.ordinal > old.ordinal) confidence[function] = c
             }
-            val old = confidence[best]
-            if (old == null || c.ordinal > old.ordinal) confidence[best] = c
         }
         return VehicleLightingProfile(
             model,
@@ -221,9 +266,19 @@ object VehicleLightDetector {
                    info: VehicleModelInfo): VehicleLightingProfile {
         val paint = profile.assignments.firstOrNull {
             it.function == LightFunction.PAINT } ?: return profile
-        if (paint.manual) return profile
+        // the rolling gear leaves the paint set even from a hand-mapped
+        // profile: no mapping the driver made on purpose paints the
+        // wheels with the body, so a wheel in there is a leftover from
+        // an older detection, not a choice
+        val wheelWords = listOf("wheel", "wheels", "hub", "rim", "rims",
+            "aro", "aros", "roda", "rodas", "tyre", "tire", "pneu",
+            "brake", "breaks", "caliper")
         val kept = paint.materials.filter { index ->
-            info.materials.getOrNull(index)?.let { !neverPaint(it) } ?: false
+            info.materials.getOrNull(index)?.let { material ->
+                !material.colourLocked &&
+                    !named(tokenise(material.name), wheelWords) &&
+                    (paint.manual || !neverPaint(material))
+            } ?: false
         }
         if (kept == paint.materials) return profile
         return profile.copy(assignments = profile.assignments.mapNotNull { a ->

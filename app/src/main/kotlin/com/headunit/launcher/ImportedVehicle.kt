@@ -198,7 +198,8 @@ object ImportedVehicle {
             return null
         }
 
-        val converted = VehicleLightingProfile.fromProcessorJson(text, analysis.materials)
+        val converted = VehicleLightingProfile.fromProcessorJson(text, analysis.materials,
+            analysis.nodeMaterial)
             ?: return "not a profile"
         if (converted.badMaterial) return "bad index"
         if (converted.profile.assignments.isEmpty()) return "no mapping"

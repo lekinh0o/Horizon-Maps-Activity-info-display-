@@ -129,13 +129,22 @@ data class VehicleLightingProfile(
          * with no assignments when it is one but nothing in it is mapped
          * yet, so the caller can say so instead of calling it invalid.
          */
-        fun fromProcessorJson(text: String, materials: List<ModelMaterial>): ProcessorImport? = try {
+        fun fromProcessorJson(text: String, materials: List<ModelMaterial>,
+                              nodeMaterial: Map<String, Int> = emptyMap()):
+            ProcessorImport? = try {
             val root = JSONObject(text)
             val recognised = root.optJSONArray("components") != null ||
                 root.optJSONObject("materialControls") != null ||
                 root.optJSONArray("manualMappingRequired") != null ||
                 (root.optJSONObject("vehicle") != null &&
-                    root.optJSONObject("scene") != null)
+                    root.optJSONObject("scene") != null) ||
+                // the lighting config the processor now writes beside the
+                // GLB (profileVersion 2): colour isolation by material
+                // name, DRL/fog pieces by node name, low beam as KHR spots
+                root.optJSONObject("colorIsolation") != null ||
+                root.optJSONObject("lighting")?.let {
+                    it.has("lowBeam") || it.has("drl") || it.has("fog")
+                } == true
             if (!recognised) null else {
                 // material index -> the claim that won it so far
                 val claims = HashMap<Int, Triple<LightFunction, LightConfidence, Int>>()
@@ -160,8 +169,15 @@ data class VehicleLightingProfile(
                     return index
                 }
 
+                // materials the config locks away from the body colour
+                // (wheels, tyres, brakes): no claim may paint them, and
+                // a paint claim naming one is the config contradicting
+                // itself, so it is dropped rather than obeyed
+                val paintBlocked = HashSet<Int>()
                 fun claim(function: LightFunction, confidence: LightConfidence,
                           rank: Int, material: Int) {
+                    if (function == LightFunction.PAINT &&
+                        material in paintBlocked) return
                     val old = claims[material]
                     val wins = old == null || rank > old.third ||
                         rank == old.third &&
@@ -224,6 +240,50 @@ data class VehicleLightingProfile(
                         }
                     }
                     return refs
+                }
+
+                // the profileVersion 2 lighting config, converted with
+                // the same claim machinery: paint and locked wheel
+                // materials by name, DRL/fog pieces by the node names
+                // they wear. The low beam arrives as KHR spot lights,
+                // which name no material - detection fills the headlight
+                // channel, and the view drives the beam itself
+                val isolation = root.optJSONObject("colorIsolation")
+                if (isolation != null) {
+                    fun namedMaterials(key: String): List<Int> {
+                        val arr = isolation.optJSONArray(key) ?: return emptyList()
+                        return (0 until arr.length()).mapNotNull {
+                            resolve(arr.optString(it), -1)
+                        }
+                    }
+                    paintBlocked.addAll(namedMaterials("wheelMaterials"))
+                    for (material in namedMaterials("bodyPaintMaterials"))
+                        claim(LightFunction.PAINT, LightConfidence.HIGH, 2, material)
+                }
+                val configLighting = root.optJSONObject("lighting")
+                if (configLighting != null) {
+                    fun nodeMaterials(obj: JSONObject?, vararg keys: String):
+                            List<Int> {
+                        if (obj == null) return emptyList()
+                        val out = ArrayList<Int>()
+                        for (key in keys) {
+                            val arr = obj.optJSONArray(key) ?: continue
+                            for (i in 0 until arr.length()) {
+                                val node = arr.optString(i)
+                                val material = nodeMaterial[node]
+                                if (material == null) bad = true
+                                else out.add(material)
+                            }
+                        }
+                        return out
+                    }
+                    for (material in nodeMaterials(
+                            configLighting.optJSONObject("drl"),
+                            "leftNodes", "rightNodes", "nodes"))
+                        claim(LightFunction.DRL, LightConfidence.HIGH, 2, material)
+                    for (material in nodeMaterials(
+                            configLighting.optJSONObject("fog"), "nodes"))
+                        claim(LightFunction.FOG, LightConfidence.HIGH, 2, material)
                 }
 
                 val components = root.optJSONArray("components")

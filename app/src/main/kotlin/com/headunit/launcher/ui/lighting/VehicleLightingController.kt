@@ -55,6 +55,15 @@ class VehicleLightingController {
     private var breathingEffect = BreathingEffect()
     private var testFunction: LightFunction? = null
     private var highlight: Channel? = null
+    /**
+     * The headlight and fog levels as last computed, test override and
+     * breathing included: the view's light beams read these, so the cone
+     * in the air follows the very same state as the lens emissive
+     */
+    var headlightLevel = 0.0f
+        private set
+    var fogLevel = 0.0f
+        private set
     private var headlightPct = 100
     private var drlPct = 100
     private var taillightPct = 100
@@ -72,7 +81,7 @@ class VehicleLightingController {
 
     /** Editor selection: one material shown in magenta so it can be found. */
     fun setHighlight(mats: Array<MaterialInstance>?) {
-        highlight?.let { apply(it, 0.0f, force = true) }
+        highlight?.let { applyDirect(it, 0.0f) }
         highlight = mats?.let { Channel(it, 2.4f, 0.2f, 2.4f) }
     }
 
@@ -129,32 +138,97 @@ class VehicleLightingController {
     fun update(elapsedSeconds: Double) {
         val breath = if (breathingOn)
             VehicleLightingAnimator.breathing(elapsedSeconds, breathingEffect) else 1.0f
-        apply(headlight, level(headlightMode, night,
-            if (LightFunction.HEADLIGHT in breathingEffect.sets) breath else 1.0f) * headlightPct / 100.0f)
-        // the DRL's automatic is the daytime one: on by day, still on by night
-        apply(drl, level(drlMode, true, breath) * drlPct / 100.0f)
-        apply(taillight, level(taillightMode, night,
-            if (LightFunction.TAILLIGHT in breathingEffect.sets) breath else 1.0f) * taillightPct / 100.0f)
-        apply(fog, level(fogMode, night, breath))
-        apply(brake, if (brakeOn) 1.0f else 0.0f)
-        apply(reverse, if (reverseOn) 1.0f else 0.0f)
         val blink = VehicleLightingAnimator.blink(elapsedSeconds)
-        apply(indicatorLeft,
-            if (indicatorMode == IND_LEFT || indicatorMode == IND_HAZARD) blink else 0.0f)
-        apply(indicatorRight,
-            if (indicatorMode == IND_RIGHT || indicatorMode == IND_HAZARD) blink else 0.0f)
+        // every channel's desired level first, the editor's test included,
+        // so shared materials can be arbitrated below instead of the last
+        // channel written winning by accident of order
+        val desired = floatArrayOf(
+            level(headlightMode, night,
+                if (LightFunction.HEADLIGHT in breathingEffect.sets) breath
+                else 1.0f) * headlightPct / 100.0f,
+            // the DRL's automatic is the daytime one: on by day, still on by night
+            level(drlMode, true, breath) * drlPct / 100.0f,
+            level(taillightMode, night,
+                if (LightFunction.TAILLIGHT in breathingEffect.sets) breath
+                else 1.0f) * taillightPct / 100.0f,
+            if (brakeOn) 1.0f else 0.0f,
+            if (reverseOn) 1.0f else 0.0f,
+            level(fogMode, night, breath),
+            if (indicatorMode == IND_LEFT || indicatorMode == IND_HAZARD)
+                blink else 0.0f,
+            if (indicatorMode == IND_RIGHT || indicatorMode == IND_HAZARD)
+                blink else 0.0f,
+        )
         when (testFunction) {
-            LightFunction.HEADLIGHT -> apply(headlight, 1.0f, force = true)
-            LightFunction.DRL -> apply(drl, 1.0f, force = true)
-            LightFunction.TAILLIGHT -> apply(taillight, 1.0f, force = true)
-            LightFunction.BRAKE -> apply(brake, 1.0f, force = true)
-            LightFunction.REVERSE -> apply(reverse, 1.0f, force = true)
-            LightFunction.FOG -> apply(fog, 1.0f, force = true)
-            LightFunction.INDICATOR_LEFT -> apply(indicatorLeft, blink, force = true)
-            LightFunction.INDICATOR_RIGHT -> apply(indicatorRight, blink, force = true)
+            LightFunction.HEADLIGHT -> desired[0] = 1.0f
+            LightFunction.DRL -> desired[1] = 1.0f
+            LightFunction.TAILLIGHT -> desired[2] = 1.0f
+            LightFunction.BRAKE -> desired[3] = 1.0f
+            LightFunction.REVERSE -> desired[4] = 1.0f
+            LightFunction.FOG -> desired[5] = 1.0f
+            LightFunction.INDICATOR_LEFT -> desired[6] = blink
+            LightFunction.INDICATOR_RIGHT -> desired[7] = blink
             else -> Unit
         }
-        highlight?.let { apply(it, 1.0f, force = true) }
+        headlightLevel = desired[0].coerceIn(0.0f, 2.0f)
+        fogLevel = desired[5].coerceIn(0.0f, 2.0f)
+        applyArbitrated(desired)
+        highlight?.let { applyDirect(it, 1.0f) }
+    }
+
+    /**
+     * Write every channel's emissive, arbitrating materials several
+     * channels share - the fused optics of imported models, where one
+     * white guide is DRL and fog emitter at once and one red guide is
+     * taillight and brake. A shared material wears the strongest lit
+     * channel's colour and level, so either control lights it and
+     * neither can switch the other off by writing zero over it (which
+     * is what made the fog control look dead: it wrote after the DRL).
+     */
+    private fun applyArbitrated(desired: FloatArray) {
+        val channels = arrayOf(headlight, drl, taillight, brake, reverse,
+            fog, indicatorLeft, indicatorRight)
+        for (i in channels.indices) {
+            val channel = channels[i] ?: continue
+            val v = desired[i].coerceIn(0.0f, 2.0f)
+            if (kotlin.math.abs(v - channel.last) < 0.004f) continue
+            channel.last = v
+            for (mat in channel.mats) {
+                if (mat in unwritable) continue
+                var best = channel
+                var bestLevel = v
+                for (j in channels.indices) {
+                    val other = channels[j] ?: continue
+                    if (other === channel) continue
+                    val otherLevel = desired[j].coerceIn(0.0f, 2.0f)
+                    if (otherLevel > bestLevel &&
+                        other.mats.any { it === mat }) {
+                        best = other
+                        bestLevel = otherLevel
+                    }
+                }
+                writeEmissive(mat, best, bestLevel)
+            }
+        }
+    }
+
+    /** One channel written straight, for the editor's magenta highlight. */
+    private fun applyDirect(channel: Channel, level: Float) {
+        channel.last = level
+        for (mat in channel.mats) writeEmissive(mat, channel, level)
+    }
+
+    private fun writeEmissive(mat: MaterialInstance, channel: Channel,
+                              level: Float) {
+        if (mat in unwritable) return
+        // a lamp that cannot be lit this way stays as the model made
+        // it; it must never take the whole render down with it
+        try {
+            mat.setParameter("emissiveFactor",
+                channel.r * level, channel.g * level, channel.b * level)
+        } catch (e: Throwable) {
+            unwritable.add(mat)
+        }
     }
 
     /** A mode's level now: off is dark, on is full, auto follows [autoLit], breath breathes. */
@@ -170,25 +244,6 @@ class VehicleLightingController {
     // say): remembered so the write is not retried, and thrown, every frame
     private val unwritable = java.util.Collections.newSetFromMap(
         java.util.IdentityHashMap<MaterialInstance, Boolean>())
-
-    /** Write a channel's emissive, only when it moved enough to see. */
-    private fun apply(channel: Channel?, level: Float, force: Boolean = false) {
-        if (channel == null) return
-        val v = level.coerceIn(0.0f, 2.0f)
-        if (!force && kotlin.math.abs(v - channel.last) < 0.004f) return
-        channel.last = v
-        for (mat in channel.mats) {
-            if (mat in unwritable) continue
-            // a lamp that cannot be lit this way stays as the model made
-            // it; it must never take the whole render down with it
-            try {
-                mat.setParameter("emissiveFactor",
-                    channel.r * v, channel.g * v, channel.b * v)
-            } catch (e: Throwable) {
-                unwritable.add(mat)
-            }
-        }
-    }
 
     private fun modeOf(mode: String): Int = when (mode) {
         "off" -> MODE_OFF

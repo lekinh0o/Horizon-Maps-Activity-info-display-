@@ -11,6 +11,10 @@ data class ModelMaterial(
     val hasEmissiveTexture: Boolean,
     val hasBaseTexture: Boolean,
     val alphaBlend: Boolean,
+    // the model itself locks this material out of the body colour
+    // (extras.colorChangeTarget=false, or a wheel/tyre/brake role):
+    // the optics v3 Polo marks its locked wheel finishes this way
+    val colourLocked: Boolean = false,
 )
 
 /** Where one material's geometry sits in the model, in model units. */
@@ -31,6 +35,10 @@ data class VehicleModelInfo(
     val bounds: Map<Int, MaterialBounds>,
     val minX: Float, val minY: Float, val minZ: Float,
     val maxX: Float, val maxY: Float, val maxZ: Float,
+    // node name -> the material its mesh wears, first primitive wins:
+    // a processor config that names pieces by node (the optics v3
+    // Polo's left_DRL_segment_1, left_fog_emitter) binds through this
+    val nodeMaterial: Map<String, Int> = emptyMap(),
 ) {
     val length: Float get() = maxZ - minZ
     val width: Float get() = maxX - minX
@@ -72,12 +80,19 @@ object VehicleModelAnalyzer {
                 hasEmissiveTexture = m.has("emissiveTexture"),
                 hasBaseTexture = pbr?.has("baseColorTexture") == true,
                 alphaBlend = m.optString("alphaMode") == "BLEND",
+                colourLocked = m.optJSONObject("extras")?.let { extras ->
+                    (extras.has("colorChangeTarget") &&
+                        !extras.optBoolean("colorChangeTarget", true)) ||
+                        extras.optString("role").lowercase() in
+                            listOf("wheel", "tyre", "tire", "brake")
+                } ?: false,
             ))
         }
         val accessors = json.optJSONArray("accessors")
         val meshes = json.optJSONArray("meshes")
         val nodes = json.optJSONArray("nodes")
         val acc = HashMap<Int, Acc>()
+        val nodeMaterial = HashMap<String, Int>()
         var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
         var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
 
@@ -106,6 +121,9 @@ object VehicleModelAnalyzer {
                 if (x0 < minX) minX = x0; if (y0 < minY) minY = y0; if (z0 < minZ) minZ = z0
                 if (x1 > maxX) maxX = x1; if (y1 > maxY) maxY = y1; if (z1 > maxZ) maxZ = z1
                 if (!prim.has("material")) continue
+                // the leaf node's own name, for configs that name pieces
+                names.lastOrNull()?.takeIf { it.isNotBlank() }
+                    ?.let { nodeMaterial.putIfAbsent(it, prim.optInt("material")) }
                 val idx = accessors?.optJSONObject(prim.optInt("indices", -1))
                 val a = acc.getOrPut(prim.optInt("material")) { Acc() }
                 a.grow(x0, y0, z0, x1, y1, z1)
@@ -161,6 +179,7 @@ object VehicleModelAnalyzer {
                     a.triangles, a.nodeNames.distinct())
             },
             minX, minY, minZ, maxX, maxY, maxZ,
+            nodeMaterial,
         )
     } catch (e: Throwable) {
         null
