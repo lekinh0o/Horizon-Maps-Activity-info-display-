@@ -1173,7 +1173,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      * The imported vehicle in 3D on this display, Arrow HUD with no route: the
      * same PoloFilamentView the phone preview wears (colour, angle, camera,
      * size, place, breathing and the fifteen lighting ids all read from the
-     * same preferences), over the waiting message. Another waiting face
+     * same preferences), in place of the waiting message. Another waiting face
      * picked, no model imported, the toggle off, or a route guiding: no
      * view at all and the picked face (or the
      * big arrow) is the face, exactly as before. A render failure is said
@@ -1241,7 +1241,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 android.util.Log.w("CarNav", "imported vehicle failed on the panel", t)
                 return
             }
-            // over the waiting message, under the alert pill and limit sign
+            // in place of the waiting message, under the alert pill and limit sign
             val at = arrowHudView?.let { root.indexOfChild(it) + 1 } ?: root.childCount
             root.addView(v, at.coerceIn(0, root.childCount),
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
@@ -1278,11 +1278,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
 
     /**
      * The imported video or GIF on this display, Arrow HUD with no route:
-     * the same WaitingMediaView the phone preview wears, looping over the
+     * the same WaitingMediaView the phone preview wears, looping in place of the
      * waiting phrase at the waiting face's own size and place, fitted
      * proportionally to the window. Another face picked, no file imported
      * or a route guiding: no view at all, so playback pauses by leaving.
-     * A file that will not play is said over the phrase with its reason,
+     * A file that will not play is said over the phrase, which returns under it, with its reason,
      * never a silent black box, and not retried until the import changes.
      */
     private fun updateWaitingMedia(waiting: Boolean, waitingFace: String) {
@@ -1450,10 +1450,14 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             addrH = prefs.clusterArrowAddrWH().second,
             lanes = lanes,
             // no route: the waiting face picked in the menus - the phrase
-            // in the arrows' neon, or the phrase with the imported video
-            // or GIF (updateWaitingMedia) or 3D vehicle (updateVehicle)
-            // over it - sized and placed by its own controls either way
-            waitingFace = waitingFace,
+            // in the arrows' neon, or the imported video or GIF
+            // (updateWaitingMedia) or 3D vehicle (updateVehicle) in its
+            // place, never the phrase behind them; a face that failed
+            // falls back to the phrase under its error - sized and
+            // placed by its own controls either way
+            waitingFace = if ((waitingFace == "media" && mediaFailedId != null) ||
+                (waitingFace == "vehicle" && vehicleFailedId != null)) "phrase"
+                else waitingFace,
             waitingText = com.headunit.launcher.L.t("Start your journey"),
             poloSize = prefs.clusterArrowPoloSize(),
             poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0).coerceIn(-2000, 2000),
@@ -2028,6 +2032,12 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         // one cluster unit in pixels: the window is about 1010x376, the preview a miniature of it
         val u = minOf(aw / 1010f, ah / 376f)
         if (waiting) {
+            // another waiting face (imported video/GIF or 3D vehicle) is
+            // drawn by its own view over this one: the phrase must not
+            // show through behind it, so only the black stays. Callers
+            // pass "phrase" again when that face fails to play/render,
+            // so the message returns under the error said over it
+            if (waitingFace != "phrase") return
             // no route: the waiting message in the arrows' own neon tube -
             // a blurred glow, a bright edge, a translucent body the black
             // shows through and a bright filament - breathing gently at the

@@ -3926,6 +3926,23 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             // recomposes the preview onto it straight away
             val waitingFace = prefs.clusterWaitingFace(vehicleId != null,
                 WaitingMedia.info(prefs) != null)
+            // failure state of the two overlay faces, read before the
+            // preview so a face that will not play/render falls back to
+            // the phrase under its error - and only then: while the
+            // video/GIF or vehicle shows, the phrase never draws behind it
+            val mediaInfo = WaitingMedia.info(prefs)
+            var mediaReason by remember(mediaInfo?.mediaId) {
+                mutableStateOf<String?>(null) }
+            val confirmGeneration = VehicleConfirmGate.generation
+            var filamentReason by remember(vehicleId, confirmGeneration) {
+                mutableStateOf<String?>(null) }
+            val effectiveWaitingFace = when {
+                waitingFace == "media" &&
+                    (mediaInfo == null || mediaReason != null) -> "phrase"
+                waitingFace == "vehicle" &&
+                    (vehicleBytes == null || filamentReason != null) -> "phrase"
+                else -> waitingFace
+            }
             // the real next turn, read as the cluster reads it (updateArrowHud): the
             // manoeuvre, its distance and road, every lane while lane data is active,
             // the trip figures and the arrival address in the last stretch
@@ -4014,7 +4031,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         // display (none while no lane data is active); parked with the
                         // faces swapped, an example four-lane junction, so the lanes'
                         // size, place and tilt show while adjusting
-                        waitingFace = waitingFace,
+                        waitingFace = effectiveWaitingFace,
                         waitingText = L.t("Start your journey"),
                         poloSize = poloSize,
                         poloPx = poloPx,
@@ -4038,9 +4055,6 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             // model imported there is no Filament view at all and the neon
             // message is the face; if the model fails to render, that is
             // said over the message instead of another car appearing
-            val confirmGeneration = VehicleConfirmGate.generation
-            var filamentReason by remember(vehicleId, confirmGeneration) {
-                mutableStateOf<String?>(null) }
             if (waitingFace == "vehicle" && vehicleId != null &&
                 vehicleBytes != null &&
                 filamentReason == null && !VehicleConfirmGate.open)
@@ -4083,12 +4097,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                     color = Color(0xFFFFB4A2), fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold)
             }
-            // The imported waiting video or GIF, looping over the phrase
-            // while it is the face picked, fitted proportionally as on
-            // the display; a file that will not play is said over it
-            val mediaInfo = WaitingMedia.info(prefs)
-            var mediaReason by remember(mediaInfo?.mediaId) {
-                mutableStateOf<String?>(null) }
+            // The imported waiting video or GIF, looping in place of the
+            // phrase while it is the face picked, fitted proportionally
+            // as on the display; a file that will not play is said over
+            // the phrase, which returns under it
             if (waitingFace == "media" && mediaInfo != null &&
                 mediaReason == null) {
                 val mediaFile = remember(mediaInfo.mediaId) {
