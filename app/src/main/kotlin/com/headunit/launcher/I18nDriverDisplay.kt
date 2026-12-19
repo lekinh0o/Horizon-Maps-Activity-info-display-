@@ -449,6 +449,9 @@ internal object I18nDriverDisplay {
         "The fifteen fixed ids with no materials yet, to fill in and import back",
         "Lighting template saved",
         "Paint",
+        "Vehicle on the driver's display",
+        "Show the imported vehicle in 3D on the panel while no route guides; off shows the waiting message",
+        "Distance, road and waiting message",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -895,6 +898,9 @@ internal object I18nDriverDisplay {
         "Os quinze ids fixos ainda sem materiais, para preencher e importar de volta",
         "Modelo de iluminação guardado",
         "Pintura",
+        "Veículo no ecrã do condutor",
+        "Mostrar o veículo importado em 3D no painel enquanto não há rota; desligado mostra a mensagem de espera",
+        "Distância, estrada e mensagem de espera",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1339,6 +1345,9 @@ internal object I18nDriverDisplay {
         "Os quinze ids fixos ainda sem materiais, para preencher e importar de volta",
         "Template de iluminação salvo",
         "Pintura",
+        "Veículo na tela do motorista",
+        "Mostrar o veículo importado em 3D no painel enquanto não há rota; desligado mostra a mensagem de espera",
+        "Distância, via e mensagem de espera",
     ),
     )
 

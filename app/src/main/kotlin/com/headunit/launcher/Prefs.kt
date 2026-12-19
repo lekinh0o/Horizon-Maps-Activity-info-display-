@@ -464,6 +464,24 @@ internal object PreferenceKeys {
      *  (picked before this switch existed), off - automatic - otherwise. Off keeps the
      *  stored size for when it comes back on. */
     const val CLUSTER_MAP_DIMS = "clustermapdims"
+    /** The same window size, per visual style: Immersive HUD and Arrow HUD each keep
+     *  their own, so resizing one style never resizes another. Until a style's own
+     *  keys are first written it reads Classic's size above, as the shared size
+     *  always behaved, so updating jumps nothing. */
+    const val CLUSTER_HUD_MAP_W = "clusterhudmapw"
+    const val CLUSTER_HUD_MAP_H = "clusterhudmaph"
+    const val CLUSTER_HUD_MAP_DIMS = "clusterhudmapdims"
+    const val CLUSTER_ARROW_MAP_W = "clusterarrowmapw"
+    const val CLUSTER_ARROW_MAP_H = "clusterarrowmaph"
+    const val CLUSTER_ARROW_MAP_DIMS = "clusterarrowmapdims"
+    /** Text size per visual style, like the window size: Classic keeps CLUSTER_TEXT,
+     *  Immersive and Arrow each their own once picked, Classic's until then. */
+    const val CLUSTER_HUD_TEXT = "clusterhudtext"
+    const val CLUSTER_ARROW_TEXT = "clusterarrowtext"
+    /** The imported vehicle in 3D on the driver's display itself (Arrow HUD with no
+     *  route), on by default when a model is imported; off, the waiting message
+     *  stands there as it always did. */
+    const val CLUSTER_VEHICLE_ON_PANEL = "clustervehicleonpanel"
     const val CLUSTER_LIMIT_PY = "clusterlimitpy"
     /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
      *  CLUSTER_CARD_Y is the one up/down adjustment from that edge. */
@@ -1273,6 +1291,51 @@ class Prefs(ctx: Context) {
     fun clusterMapDimsOn(): Boolean =
         if (has(PreferenceKeys.CLUSTER_MAP_DIMS)) b(PreferenceKeys.CLUSTER_MAP_DIMS, false)
         else clusterMapW() != 0 || clusterMapH() != 0
+    /** One style's window-size keys (on, width, height); Classic's are the originals. */
+    fun clusterDimsKeys(style: String): Triple<String, String, String> = when (style) {
+        "hud" -> Triple(PreferenceKeys.CLUSTER_HUD_MAP_DIMS,
+            PreferenceKeys.CLUSTER_HUD_MAP_W, PreferenceKeys.CLUSTER_HUD_MAP_H)
+        "arrow" -> Triple(PreferenceKeys.CLUSTER_ARROW_MAP_DIMS,
+            PreferenceKeys.CLUSTER_ARROW_MAP_W, PreferenceKeys.CLUSTER_ARROW_MAP_H)
+        else -> Triple(PreferenceKeys.CLUSTER_MAP_DIMS,
+            PreferenceKeys.CLUSTER_MAP_W, PreferenceKeys.CLUSTER_MAP_H)
+    }
+    /** [style]'s own window size: its keys once written, Classic's until then, so a
+     *  style first resized starts from the size it already showed. */
+    fun clusterMapW(style: String): Int {
+        val k = clusterDimsKeys(style).second
+        return if (style == "classic" || has(k)) i(k, 0).let { if (it == 0) 0 else it.coerceIn(400, 1440) }
+        else clusterMapW()
+    }
+    fun clusterMapH(style: String): Int {
+        val k = clusterDimsKeys(style).third
+        return if (style == "classic" || has(k)) i(k, 0).let { if (it == 0) 0 else it.coerceIn(200, 540) }
+        else clusterMapH()
+    }
+    fun clusterMapDimsOn(style: String): Boolean {
+        val k = clusterDimsKeys(style).first
+        return if (style == "classic" || has(k)) {
+            if (has(k)) b(k, false)
+            else clusterMapW(style) != 0 || clusterMapH(style) != 0
+        } else clusterMapDimsOn()
+    }
+    /** One style's text-size key; Classic's is the original CLUSTER_TEXT. */
+    fun clusterTextKey(style: String): String = when (style) {
+        "hud" -> PreferenceKeys.CLUSTER_HUD_TEXT
+        "arrow" -> PreferenceKeys.CLUSTER_ARROW_TEXT
+        else -> PreferenceKeys.CLUSTER_TEXT
+    }
+    /** [style]'s text size (-1 smaller to 2 largest): its own once picked, Classic's
+     *  until then, so splitting the setting jumps nothing. */
+    fun clusterText(style: String): Int {
+        val k = clusterTextKey(style)
+        return if (style == "classic" || has(k)) i(k, 0).coerceIn(-1, 2)
+        else i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)
+    }
+    /** [style]'s text size as the factor the drawing multiplies by. */
+    fun clusterTextScale(style: String): Float = when (clusterText(style)) {
+        -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f
+    }
     fun clusterHudPlaces(): Boolean = b(PreferenceKeys.CLUSTER_HUD_PLACES, false)
     fun clusterHudLamps(): Boolean = b(PreferenceKeys.CLUSTER_HUD_LAMPS, true)
 

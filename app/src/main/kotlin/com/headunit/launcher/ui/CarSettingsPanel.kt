@@ -488,22 +488,25 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                             // custom dimensions in px: off is automatic; a size stored before
                             // this switch existed is born on, and turning off keeps it stored
+                            // each style keeps its own window size, as on the phone
+                            val dimsStyle = if (editHud) "hud" else "classic"
+                            val (dimsKey, dimsWKey, dimsHKey) = prefs.clusterDimsKeys(dimsStyle)
                             if (cluster) item { SetSwitch("st-clumapdims", L.t("Custom dimensions"),
                                 L.t("Set the driver map size in pixels; off is automatic"),
-                                prefs.clusterMapDimsOn()) {
+                                prefs.clusterMapDimsOn(dimsStyle)) {
                                 if (it) {
-                                    if (prefs.clusterMapW() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_W, 1010)
-                                    if (prefs.clusterMapH() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_H, 376)
+                                    if (prefs.clusterMapW(dimsStyle) == 0) prefs.put(dimsWKey, 1010)
+                                    if (prefs.clusterMapH(dimsStyle) == 0) prefs.put(dimsHKey, 376)
                                 }
-                                prefs.put(PreferenceKeys.CLUSTER_MAP_DIMS, it)
+                                prefs.put(dimsKey, it)
                             } }
-                            if (cluster && prefs.clusterMapDimsOn()) item {
-                                val v = if (prefs.clusterMapW() == 0) 1010 else prefs.clusterMapW()
-                                SetStepper("st-clumapw", L.t("Map width"), "$v px", { prefs.put(PreferenceKeys.CLUSTER_MAP_W, (v - 10).coerceAtLeast(400)) }, { prefs.put(PreferenceKeys.CLUSTER_MAP_W, (v + 10).coerceAtMost(1440)) })
+                            if (cluster && prefs.clusterMapDimsOn(dimsStyle)) item {
+                                val v = if (prefs.clusterMapW(dimsStyle) == 0) 1010 else prefs.clusterMapW(dimsStyle)
+                                SetStepper("st-clumapw", L.t("Map width"), "$v px", { prefs.put(dimsWKey, (v - 10).coerceAtLeast(400)) }, { prefs.put(dimsWKey, (v + 10).coerceAtMost(1440)) })
                             }
-                            if (cluster && prefs.clusterMapDimsOn()) item {
-                                val v = if (prefs.clusterMapH() == 0) 376 else prefs.clusterMapH()
-                                SetStepper("st-clumaph", L.t("Map height"), "$v px", { prefs.put(PreferenceKeys.CLUSTER_MAP_H, (v - 10).coerceAtLeast(200)) }, { prefs.put(PreferenceKeys.CLUSTER_MAP_H, (v + 10).coerceAtMost(540)) })
+                            if (cluster && prefs.clusterMapDimsOn(dimsStyle)) item {
+                                val v = if (prefs.clusterMapH(dimsStyle) == 0) 376 else prefs.clusterMapH(dimsStyle)
+                                SetStepper("st-clumaph", L.t("Map height"), "$v px", { prefs.put(dimsHKey, (v - 10).coerceAtLeast(200)) }, { prefs.put(dimsHKey, (v + 10).coerceAtMost(540)) })
                             }
                         }
                         if (driverTab == "arrow") {
@@ -647,6 +650,42 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 SetStepper("st-cluarrowaddrh", L.t("Address height"), "$v%",
                                     { prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_H, (v - 5).coerceAtLeast(10)) },
                                     { prefs.put(PreferenceKeys.CLUSTER_ARROW_ADDR_H, (v + 5).coerceAtMost(200)) })
+                            }
+                            // Arrow HUD's own window size, as the map styles have
+                            // on the Map tab, and its own text size
+                            if (cluster) item {
+                                Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                    Text(L.t("Window size"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            val (aDimsKey, aDimsWKey, aDimsHKey) = prefs.clusterDimsKeys("arrow")
+                            if (cluster) item { SetSwitch("st-cluarrowdims", L.t("Custom dimensions"),
+                                L.t("Set the driver map size in pixels; off is automatic"),
+                                prefs.clusterMapDimsOn("arrow")) {
+                                if (it) {
+                                    if (prefs.clusterMapW("arrow") == 0) prefs.put(aDimsWKey, 1010)
+                                    if (prefs.clusterMapH("arrow") == 0) prefs.put(aDimsHKey, 376)
+                                }
+                                prefs.put(aDimsKey, it)
+                            } }
+                            if (cluster && prefs.clusterMapDimsOn("arrow")) item {
+                                val v = if (prefs.clusterMapW("arrow") == 0) 1010 else prefs.clusterMapW("arrow")
+                                SetStepper("st-cluarrowmapw", L.t("Map width"), "$v px", { prefs.put(aDimsWKey, (v - 10).coerceAtLeast(400)) }, { prefs.put(aDimsWKey, (v + 10).coerceAtMost(1440)) })
+                            }
+                            if (cluster && prefs.clusterMapDimsOn("arrow")) item {
+                                val v = if (prefs.clusterMapH("arrow") == 0) 376 else prefs.clusterMapH("arrow")
+                                SetStepper("st-cluarrowmaph", L.t("Map height"), "$v px", { prefs.put(aDimsHKey, (v - 10).coerceAtLeast(200)) }, { prefs.put(aDimsHKey, (v + 10).coerceAtMost(540)) })
+                            }
+                            if (cluster) item {
+                                Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+                                    Text(L.t("Text"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (cluster) item {
+                                SetChoice("st-cluarrowtext", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
+                                    prefs.clusterText("arrow").toString(),
+                                    L.t("Distance, road and waiting message")) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TEXT, it.toInt()) }
                             }
                         }
                         if (driverTab == "cardroute") {
@@ -816,8 +855,11 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 }
                             }
                             if (cluster) item {
+                                val textStyle = if (editHud) "hud" else "classic"
                                 SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
-                                    prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
+                                    prefs.clusterText(textStyle).toString(),
+                                    L.t("Turn card and alerts")) {
+                                    prefs.put(prefs.clusterTextKey(textStyle), it.toInt()) }
                             }
                         }
                         if (driverTab == "alerts") {
@@ -921,7 +963,9 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                             if (cluster && arrowHud && !classicInUse && !hud) item {
                                 SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
-                                    prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
+                                    prefs.clusterText("arrow").toString(),
+                                    L.t("Distance, road and waiting message")) {
+                                    prefs.put(PreferenceKeys.CLUSTER_ARROW_TEXT, it.toInt()) }
                             }
                         }
                     }
@@ -959,6 +1003,9 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     overflow = TextOverflow.Ellipsis)
                             }
                         }
+                        if (hasVehicle) item { SetSwitch("st-cluvehiclepanel", L.t("Vehicle on the driver's display"),
+                            L.t("Show the imported vehicle in 3D on the panel while no route guides; off shows the waiting message"),
+                            prefs.b(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true)) { prefs.put(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, it) } }
                         item { SetSwitch("st-clucar", L.t("Car model"), L.t("Show your car instead of the arrow"),
                             prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) { prefs.put(PreferenceKeys.CLUSTER_CAR_MODEL, it) } }
                         if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) item {

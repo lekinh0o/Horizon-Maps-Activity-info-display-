@@ -1972,6 +1972,9 @@ private fun VehicleSection(prefs: Prefs) {
         }
         if (!hasVehicle) SItem(L.t("No vehicle imported yet"),
             L.t("Import your GLB and it breathes here while no route guides; until then the display shows the waiting message"))
+        if (hasVehicle) SToggle(prefs, L.t("Vehicle on the driver's display"),
+            PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true,
+            L.t("Show the imported vehicle in 3D on the panel while no route guides; off shows the waiting message"))
         SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
             L.t("Show your car instead of the arrow"))
         if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
@@ -2525,34 +2528,39 @@ private fun DriverDisplaySection(prefs: Prefs) {
             // keeps the stored size for when it comes back on. A jump from the settings
             // search to the width/height shows the sliders even while off, and moving
             // one turns the switch on with it
-            val dimsOn = prefs.clusterMapDimsOn()
+            // each style keeps its own window size: the profile being edited
+            // above is whose size this is, and moving it writes only that
+            // profile's keys (Arrow HUD's lives on its own tab)
+            val dimsStyle = if (editHud) "hud" else "classic"
+            val (dimsKey, dimsWKey, dimsHKey) = prefs.clusterDimsKeys(dimsStyle)
+            val dimsOn = prefs.clusterMapDimsOn(dimsStyle)
             SItem(L.t("Custom dimensions"),
                 L.t("Set the driver map size in pixels; off is automatic"),
                 onClick = {
                     if (!dimsOn) {
-                        if (prefs.clusterMapW() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_W, 1010)
-                        if (prefs.clusterMapH() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_H, 376)
+                        if (prefs.clusterMapW(dimsStyle) == 0) prefs.put(dimsWKey, 1010)
+                        if (prefs.clusterMapH(dimsStyle) == 0) prefs.put(dimsHKey, 376)
                     }
-                    prefs.put(PreferenceKeys.CLUSTER_MAP_DIMS, !dimsOn)
+                    prefs.put(dimsKey, !dimsOn)
                 }) {
                 Switch(dimsOn, {
                     if (it) {
-                        if (prefs.clusterMapW() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_W, 1010)
-                        if (prefs.clusterMapH() == 0) prefs.put(PreferenceKeys.CLUSTER_MAP_H, 376)
+                        if (prefs.clusterMapW(dimsStyle) == 0) prefs.put(dimsWKey, 1010)
+                        if (prefs.clusterMapH(dimsStyle) == 0) prefs.put(dimsHKey, 376)
                     }
-                    prefs.put(PreferenceKeys.CLUSTER_MAP_DIMS, it)
+                    prefs.put(dimsKey, it)
                 })
             }
             if (dimsOn || highlight == "Map width" || highlight == "Map height") {
-                SSlider(L.t("Map width"), (if (prefs.clusterMapW() == 0) 1010 else prefs.clusterMapW()).toFloat(), 400f..1440f, " px",
+                SSlider(L.t("Map width"), (if (prefs.clusterMapW(dimsStyle) == 0) 1010 else prefs.clusterMapW(dimsStyle)).toFloat(), 400f..1440f, " px",
                     sub = L.t("Centred in the area the car shows"), steps = 103, reset = 1010f, live = true) {
-                    prefs.put(PreferenceKeys.CLUSTER_MAP_DIMS, true)
-                    prefs.put(PreferenceKeys.CLUSTER_MAP_W, it)
+                    prefs.put(dimsKey, true)
+                    prefs.put(dimsWKey, it)
                 }
-                SSlider(L.t("Map height"), (if (prefs.clusterMapH() == 0) 376 else prefs.clusterMapH()).toFloat(), 200f..540f, " px",
+                SSlider(L.t("Map height"), (if (prefs.clusterMapH(dimsStyle) == 0) 376 else prefs.clusterMapH(dimsStyle)).toFloat(), 200f..540f, " px",
                     sub = L.t("Centred in the area the car shows"), steps = 67, reset = 376f, live = true) {
-                    prefs.put(PreferenceKeys.CLUSTER_MAP_DIMS, true)
-                    prefs.put(PreferenceKeys.CLUSTER_MAP_H, it)
+                    prefs.put(dimsKey, true)
+                    prefs.put(dimsHKey, it)
                 }
             }
         }
@@ -2649,6 +2657,49 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H,
                     prefs.clusterArrowAddrWH())
             }
+        }
+        SGroup(L.t("Window size")) {
+            // Arrow HUD's own window size in px, as the map styles have on
+            // the Map tab: off is automatic, on centres that window in the
+            // area the car shows, and it never resizes the other styles
+            val (aDimsKey, aDimsWKey, aDimsHKey) = prefs.clusterDimsKeys("arrow")
+            val aDimsOn = prefs.clusterMapDimsOn("arrow")
+            SItem(L.t("Custom dimensions"),
+                L.t("Set the driver map size in pixels; off is automatic"),
+                onClick = {
+                    if (!aDimsOn) {
+                        if (prefs.clusterMapW("arrow") == 0) prefs.put(aDimsWKey, 1010)
+                        if (prefs.clusterMapH("arrow") == 0) prefs.put(aDimsHKey, 376)
+                    }
+                    prefs.put(aDimsKey, !aDimsOn)
+                }) {
+                Switch(aDimsOn, {
+                    if (it) {
+                        if (prefs.clusterMapW("arrow") == 0) prefs.put(aDimsWKey, 1010)
+                        if (prefs.clusterMapH("arrow") == 0) prefs.put(aDimsHKey, 376)
+                    }
+                    prefs.put(aDimsKey, it)
+                })
+            }
+            if (aDimsOn || highlight == "Map width" || highlight == "Map height") {
+                SSlider(L.t("Map width"), (if (prefs.clusterMapW("arrow") == 0) 1010 else prefs.clusterMapW("arrow")).toFloat(), 400f..1440f, " px",
+                    sub = L.t("Centred in the area the car shows"), steps = 103, reset = 1010f, live = true) {
+                    prefs.put(aDimsKey, true)
+                    prefs.put(aDimsWKey, it)
+                }
+                SSlider(L.t("Map height"), (if (prefs.clusterMapH("arrow") == 0) 376 else prefs.clusterMapH("arrow")).toFloat(), 200f..540f, " px",
+                    sub = L.t("Centred in the area the car shows"), steps = 67, reset = 376f, live = true) {
+                    prefs.put(aDimsKey, true)
+                    prefs.put(aDimsHKey, it)
+                }
+            }
+        }
+        SGroup(L.t("Text")) {
+            // Arrow HUD's own text size: the distance, the road, the trip
+            // figures and the waiting message, apart from the map styles'
+            SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
+                prefs.clusterText("arrow").toString(), L.t("Distance, road and waiting message")) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_TEXT, it.toInt()) }
         }
         }
         "cardroute" -> {
@@ -2766,8 +2817,11 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 L.t("The number and street in the last 500 m, to check against the houses"))
         }
         SGroup(L.t("Text")) {
+            // the edited profile's own text size, as its window size is
+            val textStyle = if (editHud) "hud" else "classic"
             SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
-                prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString(), L.t("Turn card and alerts")) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
+                prefs.clusterText(textStyle).toString(), L.t("Turn card and alerts")) {
+                prefs.put(prefs.clusterTextKey(textStyle), it.toInt()) }
         }
         }
         "alerts" -> {
@@ -2849,7 +2903,8 @@ private fun DriverDisplaySection(prefs: Prefs) {
         // alerts) keeps a home here; with a map style in use it is on that tab
         if (arrowHud && !classicInUse && !hud) SGroup(L.t("Text")) {
             SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
-                prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString(), L.t("Turn card and alerts")) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
+                prefs.clusterText("arrow").toString(), L.t("Distance, road and waiting message")) {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_TEXT, it.toInt()) }
         }
         }
     }
@@ -3656,7 +3711,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     var alertH by remember { mutableIntStateOf(0) }
     val dens = LocalDensity.current.density
     val k = if (boxW > 0 && boxH > 0)
-        minOf(boxW / dens / (if (!prefs.clusterMapDimsOn() || prefs.clusterMapW() == 0) 1010f else prefs.clusterMapW().toFloat()), boxH / dens / (if (!prefs.clusterMapDimsOn() || prefs.clusterMapH() == 0) 376f else prefs.clusterMapH().toFloat())) else 0.3f
+        minOf(boxW / dens / (if (!prefs.clusterMapDimsOn(effStyle) || prefs.clusterMapW(effStyle) == 0) 1010f else prefs.clusterMapW(effStyle).toFloat()), boxH / dens / (if (!prefs.clusterMapDimsOn(effStyle) || prefs.clusterMapH(effStyle) == 0) 376f else prefs.clusterMapH(effStyle).toFloat())) else 0.3f
     val nudgeK = k * dens
     fun anchorXY(anchor: String): Pair<Float, Float> = when (anchor) {
         "tl" -> 0f to 0f; "bl" -> 0f to 1f; "tr" -> 1f to 0f; "br" -> 1f to 1f
@@ -3781,8 +3836,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         accent = android.graphics.Color.parseColor(prefs.clusterHudColour()),
                         night = night,
                         waiting = poloPreview,
-                        textScale = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
-                            -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f },
+                        textScale = prefs.clusterTextScale("arrow"),
                         exit = if (guiding && !poloPreview && rb) turn?.exit ?: 0 else 0,
                         clockwise = engine.roundaboutClockwise,
                         exitAngle = if (guiding && !poloPreview && rb && turn != null)
@@ -3903,8 +3957,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 else if (prefs.has(PreferenceKeys.CLUSTER_CARD_ALPHA))
                 (100 - prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, 20).coerceIn(0, 70)) / 100f
                 else if (prefs.b(PreferenceKeys.GLASS, false)) 0.65f else 0.8f
-            val textK = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
-                -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f }
+            val textK = prefs.clusterTextScale(effStyle)
             val hudAccent = if (hud)
                 Color(android.graphics.Color.parseColor(prefs.clusterHudColour())) else null
             // the HUD card wears the alert pill's model filled with the chosen colour, shaded
@@ -4242,7 +4295,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 .padding(horizontal = (14 * k * alertContent).dp, vertical = (7 * k * alertContent).dp),
                 contentAlignment = Alignment.Center) {
                 Text(realAlert?.text ?: L.t("Speed camera ahead"), color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = (when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
+                    fontSize = (when (prefs.clusterText(effStyle)) {
                         -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * k * alertContent).sp, maxLines = 2)
             }
         }

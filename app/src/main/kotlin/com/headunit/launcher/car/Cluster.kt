@@ -31,6 +31,9 @@ import com.headunit.launcher.MapboxRest
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.Prefs
+import com.headunit.launcher.ImportedVehicle
+import com.headunit.launcher.ui.PoloFilamentView
+import com.headunit.launcher.ui.lighting.LightId
 import kotlin.math.roundToInt
 
 /**
@@ -317,6 +320,20 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val arrowHud = ClusterArrowHudView(ctx).apply { visibility = android.view.View.GONE }
             root.addView(arrowHud, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             arrowHudView = arrowHud; arrowModeSet = false
+            // the imported vehicle in real 3D on this display (Arrow HUD, no route),
+            // over the waiting message the view underneath draws; made on demand in
+            // updateArrowHud when a model is imported, let go whole when a route
+            // guides or the style leaves, so the one Filament Engine in the process
+            // is only held while the vehicle is actually the waiting face
+            vehicleRoot = root
+            val vehErr = android.widget.TextView(ctx).apply {
+                setTextColor(0xFFFFB4A2.toInt())
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                gravity = android.view.Gravity.CENTER
+                visibility = android.view.View.GONE
+            }
+            root.addView(vehErr, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (8 * dens).toInt() })
+            vehicleErrorView = vehErr
             // alert pop-ups (speed, cameras, hazards) as a pill under the turn card, when switched on in the car's
             // settings: the main screen's own alert, read from its engine as it shows there
             val alert = android.widget.TextView(ctx).apply {
@@ -425,6 +442,17 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  style showing now, so the map and its overlays are hidden and brought back on a switch. */
     private var arrowHudView: ClusterArrowHudView? = null
     private var arrowModeSet = false
+    /** The imported vehicle on this display: its Filament view (made on demand),
+     *  the root it sits in, which import it wears, its bytes read once, and the
+     *  import whose render failed (said over the waiting message, not retried
+     *  in a loop; a new import or the toggle tries again). */
+    private var vehicleRoot: FrameLayout? = null
+    private var vehicleView: PoloFilamentView? = null
+    private var vehicleViewId: String? = null
+    private var vehicleBytes: ByteArray? = null
+    private var vehicleBytesId: String? = null
+    private var vehicleFailedId: String? = null
+    private var vehicleErrorView: android.widget.TextView? = null
     private var alertShown: com.headunit.launcher.AlertInfo? = null
     private var barDens = 1f
     private var barText = ""
@@ -438,8 +466,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private fun effectiveVisible(): Rect {
         val base = visible ?: Rect(0, 0, width, height)
         // custom dimensions off in the header: automatic, whatever size is stored
-        if (!prefs.clusterMapDimsOn()) return base
-        val w = prefs.clusterMapW(); val h = prefs.clusterMapH()
+        val style = effStyle()
+        if (!prefs.clusterMapDimsOn(style)) return base
+        val w = prefs.clusterMapW(style); val h = prefs.clusterMapH(style)
         if (w == 0 && h == 0) return base
         val ew = (if (w == 0) base.width() else w).coerceIn(1, width.coerceAtLeast(1))
         val eh = (if (h == 0) base.height() else h).coerceIn(1, height.coerceAtLeast(1))
@@ -754,7 +783,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private fun follow() {
         val m = map ?: return
         // map size in px picked in the menus: reframe and replace everything, live
-        val dims = "${prefs.clusterMapDimsOn()}x${prefs.clusterMapW()}x${prefs.clusterMapH()}"
+        val dimsStyle = effStyle()
+        val dims = "$dimsStyle|${prefs.clusterMapDimsOn(dimsStyle)}x${prefs.clusterMapW(dimsStyle)}x${prefs.clusterMapH(dimsStyle)}"
         if (dims != dimsSet) { dimsSet = dims; applyMapInset(m); placeCard(); placeTimeline(); placeMini(); placeLimitSign() }
         val e = ClusterLink.engine
         // day or night the same as the main car screen (it used to ask the driver's display alone, which could stay on night all day),
@@ -782,6 +812,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         if (arrowModeSet) {
             arrowModeSet = false
+            dropVehicle()
             arrowHudView?.visibility = android.view.View.GONE
             m.mapView.visibility = android.view.View.VISIBLE
             m.beamView.visibility = android.view.View.VISIBLE
@@ -1099,6 +1130,112 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  route guiding the waiting message glows instead (the view's waiting face).
      *  Only redrawn when what it shows changes, apart from the message's own
      *  breathing tick while it waits. */
+    /** Lets the vehicle view go whole (its Engine with it) and hides its error. */
+    private fun dropVehicle() {
+        vehicleView?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) }
+        vehicleView = null; vehicleViewId = null
+        vehicleErrorView?.visibility = android.view.View.GONE
+    }
+
+    /**
+     * The imported vehicle in 3D on this display, Arrow HUD with no route: the
+     * same PoloFilamentView the phone preview wears (colour, angle, camera,
+     * size, place, breathing and the fifteen lighting ids all read from the
+     * same preferences), over the waiting message. No model imported, the
+     * toggle off, or a route guiding: no view at all and the message (or the
+     * big arrow) is the face, exactly as before. A render failure is said
+     * over the message with its reason and logged, never a silent swap to
+     * another car; that import is not retried until it changes. One Engine
+     * in the process: creating this view retires the phone preview's, and
+     * the preview recomposes its own when it next shows (the confirmation's
+     * gate already works this way).
+     */
+    private fun updateVehicle(waiting: Boolean, night: Boolean) {
+        val root = vehicleRoot ?: return
+        val vehicleId = ImportedVehicle.modelId(prefs)
+        val want = waiting && vehicleId != null &&
+            prefs.b(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true)
+        if (!want) {
+            if (vehicleView != null) dropVehicle()
+            else vehicleErrorView?.visibility = android.view.View.GONE
+            // the toggle off (or no model) also clears a failure, so turning
+            // it back on tries the render again instead of remembering it
+            if (!prefs.b(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true) ||
+                vehicleId == null) vehicleFailedId = null
+            return
+        }
+        val vid = vehicleId ?: return
+        if (vehicleFailedId == vid) {
+            vehicleErrorView?.visibility = android.view.View.VISIBLE
+            return
+        }
+        if (vehicleBytesId != vid) {
+            vehicleBytesId = vid
+            vehicleBytes = ImportedVehicle.bytes(carContext.applicationContext, prefs)
+        }
+        val bytes = vehicleBytes
+        if (bytes == null) {
+            vehicleFailedId = vid
+            vehicleErrorView?.text = com.headunit.launcher.L.t("Couldn't show the imported model")
+            vehicleErrorView?.visibility = android.view.View.VISIBLE
+            android.util.Log.w("CarNav", "imported vehicle bytes unreadable on the panel")
+            return
+        }
+        var v = vehicleView
+        if (v == null || vehicleViewId != vid) {
+            dropVehicle()
+            v = try {
+                PoloFilamentView(root.context, bytes, vid).apply {
+                    onFailed = { reason ->
+                        vehicleFailedId = vid
+                        vehicleErrorView?.text =
+                            com.headunit.launcher.L.t("Couldn't show the imported model") +
+                                " (" + reason + ")"
+                        android.util.Log.w("CarNav",
+                            "imported vehicle failed on the panel: $reason")
+                        main.post { dropVehicle()
+                            vehicleErrorView?.visibility = android.view.View.VISIBLE }
+                    }
+                }
+            } catch (t: Throwable) {
+                vehicleFailedId = vid
+                vehicleErrorView?.text =
+                    com.headunit.launcher.L.t("Couldn't show the imported model") +
+                        " (" + t.javaClass.simpleName + ")"
+                vehicleErrorView?.visibility = android.view.View.VISIBLE
+                android.util.Log.w("CarNav", "imported vehicle failed on the panel", t)
+                return
+            }
+            // over the waiting message, under the alert pill and limit sign
+            val at = arrowHudView?.let { root.indexOfChild(it) + 1 } ?: root.childCount
+            root.addView(v, at.coerceIn(0, root.childCount),
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT))
+            vehicleView = v; vehicleViewId = vid
+            vehicleErrorView?.visibility = android.view.View.GONE
+        }
+        v.setState(
+            active = true,
+            colour = android.graphics.Color.parseColor(
+                prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")),
+            angleDeg = prefs.clusterArrowPoloAngle(),
+            camHeight = prefs.clusterArrowPoloCam(),
+            sizePct = prefs.clusterArrowPoloSize(),
+            px = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0).coerceIn(-2000, 2000),
+            py = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0).coerceIn(-2000, 2000),
+            breathPct = prefs.clusterArrowPoloBreath(),
+            lightModes = prefs.vehicleLightModes().mapKeys { LightId.of(it.key) },
+            lightPcts = prefs.vehicleLightPcts().mapKeys { LightId.of(it.key) },
+            lightsBreathing = prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true),
+            lightProfileJson = prefs.s(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, ""),
+            lightTest = prefs.s(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, ""),
+            lightHighlight = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1),
+            night = night,
+            modelBytes = bytes,
+            vehicleKey = vid,
+        )
+    }
+
     private fun updateArrowHud(e: NavEngine?, night: Boolean) {
         val v = arrowHudView ?: return
         if (!arrowModeSet) {
@@ -1118,6 +1255,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val turn = e?.turn
         val imp = e?.imperial == true
         val waiting = eta == null
+        updateVehicle(waiting, night)
         val maneuver = when {
             waiting -> "STRAIGHT"
             turn != null -> turn.maneuver
@@ -1174,8 +1312,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             accent = android.graphics.Color.parseColor(prefs.clusterHudColour()),
             night = night,
             waiting = waiting,
-            textScale = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) {
-                -1 -> 0.85f; 1 -> 1.15f; 2 -> 1.3f; else -> 1f },
+            textScale = prefs.clusterTextScale("arrow"),
             exit = if (rb) turn?.exit ?: 0 else 0,
             clockwise = e?.roundaboutClockwise ?: false,
             exitAngle = if (rb && turn != null)
@@ -1203,9 +1340,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             addrH = prefs.clusterArrowAddrWH().second,
             lanes = lanes,
             // no route: the waiting message in the arrows' neon, sized and
-            // placed by the waiting face's own controls (the imported 3D
-            // vehicle shows in the phone preview; on this display the
-            // message stands until the Filament cluster stage lands)
+            // placed by the waiting face's own controls; the imported 3D
+            // vehicle renders over it (updateVehicle) when one is imported
             waitingText = com.headunit.launcher.L.t("Start your journey"),
             poloSize = prefs.clusterArrowPoloSize(),
             poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0).coerceIn(-2000, 2000),
@@ -1299,7 +1435,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val content = kotlin.math.sqrt(alW.coerceIn(10, 200) * alH.coerceIn(10, 200) / 10000f)
         a.maxWidth = ((area.width() - (16 * barDens).toInt()) * 100 * content / alW.coerceIn(10, 200))
             .toInt().coerceAtLeast((60 * barDens).toInt())
-        a.textSize = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * content
+        a.textSize = when (prefs.clusterText(effStyle())) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * content
         a.textScaleX = 1f
         val ph = (14 * barDens * content).toInt(); val pv = (7 * barDens * content).toInt()
         if (a.paddingLeft != ph || a.paddingTop != pv) a.setPadding(ph, pv, ph, pv)
@@ -1415,7 +1551,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // (textScaleX) and the side padding, as the alert pill did; now the layout
         // is at the base size and the card still wraps its words inside that
         val (cardW, cardH) = if (hudShowing()) prefs.clusterHudCardWH() else prefs.clusterCardWH()
-        val size = when (prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2)) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+        val size = when (prefs.clusterText(effStyle())) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
         val sizeKey = size * 100000f + cardW * 1000f + cardH
         if (sizeKey != barSize) {
             barSize = sizeKey
@@ -1615,6 +1751,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { presentation?.dismiss() } catch (e: Throwable) { }
         try { display?.release() } catch (e: Throwable) { }
         try { owner.stop() } catch (e: Throwable) { }
+        dropVehicle(); vehicleRoot = null; vehicleErrorView = null
+        vehicleBytes = null; vehicleBytesId = null; vehicleFailedId = null
         map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null; alertPlacedPx = Int.MAX_VALUE; alertPlacedPy = Int.MAX_VALUE; alertPlacedW = -1; alertPlacedH = -1; limitSignView = null; limitSignNum = -1; limitSignOver = false; limitSignPlacedPx = Int.MAX_VALUE; limitSignPlacedPy = Int.MAX_VALUE
     }
 }
