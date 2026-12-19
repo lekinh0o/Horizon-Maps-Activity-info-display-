@@ -136,11 +136,9 @@ object ImportedVehicle {
             ?.forEach { it.delete() }
         prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED,
             "$stamp|${pending.size}|${pending.name.replace('|', ' ')}")
-        // a new model starts from its own detection: the old profile,
-        // test and highlight belonged to the old model's materials
+        // a new model starts from its own detection: the old profile
+        // belonged to the old model's materials
         prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, "")
-        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
-        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
         true
     } catch (e: Exception) {
         false
@@ -155,8 +153,6 @@ object ImportedVehicle {
         } catch (e: Exception) { }
         prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED, "")
         prefs.put(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, "")
-        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, "")
-        prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1)
     }
 
     /**
