@@ -145,8 +145,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             } catch (e: Throwable) { }
             val dens = p.context.resources.displayMetrics.density
             // with edge smoothing: the driver's display has few pixels, and without it the edges of the buildings and roads were
-            // jagged and flickered as the map moved (zoidbergdk #566). Less of it on a phone found to run hot
-            val m = MapBinding(p.context, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f), smoothing = if (com.headunit.launcher.DeviceClass.strong()) 4 else 2)
+            // jagged and flickered as the map moved (zoidbergdk #566). 2x is enough at this size (4x was the
+            // single most cuttable GPU cost on this second map, for no visible gain over 2x)
+            val m = MapBinding(p.context, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f), smoothing = 2)
+            // the camera beat here is ~15/s: cap the render at 20 so the map's own animations
+            // (flowing light, blinking) can't run free at 60 between camera moves, with headroom
+            // over the beat so no camera update is ever dropped by the cap
+            m.setMaxFps(20)
             // This display's own style choices (its menu's Map group) decide colours, lettering, map source
             // and detail, each following Settings > Map style until a value of its own is picked there
             // (follow() keeps them in step live). The chosen detail is the ceiling: the 3D detail switch
@@ -214,7 +219,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             locatorApplied = null; hudSet = null; hudCardSet = null; pitchNow = -1.0; destShown = null; turnArrowShown = null; laneMarksShown = null; laneSignShown = null; routeShiftShown = null
             sunSet = null; clusterStoppedSince = 0L; clusterLastDrivingAt = 0L
             camBearing = Double.NaN; orbitBearing = Double.NaN; orbitAt = 0L; orbitReturn = false
-            padNow = -1.0; sidePadNow = Double.NaN
+            padNow = -1.0; sidePadNow = Double.NaN; lastMeSent = null; lastCamSent = null
             // (a new card: its colour, size, arrow and words all set afresh, or it stayed hidden until the words next changed)
             arrowScaleSet = -1f; turnColSet = 0; glassSet = null; alertBaseCol = 0; alertAlphaSet = -1; barText = ""; barSize = 0f; barAt = 0L
             val root = FrameLayout(p.context)
@@ -785,7 +790,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // map size in px picked in the menus: reframe and replace everything, live
         val dimsStyle = effStyle()
         val dims = "$dimsStyle|${prefs.clusterMapDimsOn(dimsStyle)}x${prefs.clusterMapW(dimsStyle)}x${prefs.clusterMapH(dimsStyle)}"
-        if (dims != dimsSet) { dimsSet = dims; applyMapInset(m); placeCard(); placeTimeline(); placeMini(); placeLimitSign() }
+        if (dims != dimsSet) { dimsSet = dims; lastMeSent = null; lastCamSent = null; applyMapInset(m); placeCard(); placeTimeline(); placeMini(); placeLimitSign() }
         val e = ClusterLink.engine
         // day or night the same as the main car screen (it used to ask the driver's display alone, which could stay on night all day),
         // with Mapbox's driving map in the matching colours
@@ -933,7 +938,16 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             routeShown = route
             try { m.setRoute(route, emptyList()) } catch (x: Exception) { }
         }
-        m.setMe(pos, bearing, 0)
+        // parked or waiting at lights nothing has moved: don't ask the map to draw the same
+        // picture again (the head unit has had this guard; this display redrew ~15x a second
+        // for ever, even standing still). The card, alerts and limit sign below still update
+        // every tick - only the map's own redraw rests
+        val lm = lastMeSent
+        if (lm == null || kotlin.math.abs(lm[0] - pos.lat) >= 2e-8 || kotlin.math.abs(lm[1] - pos.lon) >= 2e-8 ||
+            kotlin.math.abs(((lm[2] - bearing + 540.0) % 360.0) - 180.0) >= 0.05) {
+            lastMeSent = doubleArrayOf(pos.lat, pos.lon, bearing)
+            m.setMe(pos, bearing, 0)
+        }
         // the car model or the arrow, as its switch stands now (not only as the map was made): turning the car
         // model off puts the arrow back straight away, and turning it on swaps the arrow for the car, the main
         // screen's shape and colour (the real 3D model with full detail, its picture on the flat map).
@@ -1035,6 +1049,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             if (overview) 1.8 else 0.0).coerceAtLeast(if (overview) 12.5 else 0.0)
         // eased, so the speed part doesn't make the map breathe in and out
         zoomNow = if (zoomNow < 0) target else zoomNow + (target - zoomNow) * 0.05
+        if (kotlin.math.abs(target - zoomNow) < 0.002) zoomNow = target
         // the arrow follows the car screen's Arrow size (it used to stay at the map's own, much bigger, size on the
         // driver's display), scaled by the driver's display's own size for this zoom (the car's settings: smaller far
         // out, bigger close in, blended between zooms), so it stays in proportion as the map eases in and out
@@ -1098,7 +1113,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val padTarget = if (overview) 0.0 else (basePad + (carY + 2) * 0.04).coerceIn(0.05, 0.75)
         val sideTarget = if (overview) 0.0 else (carX * 0.02).coerceIn(-0.4, 0.4)
         padNow = if (padNow < 0) padTarget else padNow + (padTarget - padNow) * 0.08
+        if (kotlin.math.abs(padTarget - padNow) < 0.0005) padNow = padTarget
         sidePadNow = if (sidePadNow.isNaN()) sideTarget else sidePadNow + (sideTarget - sidePadNow) * 0.08
+        if (kotlin.math.abs(sideTarget - sidePadNow) < 0.0005) sidePadNow = sideTarget
         // circling: the camera slowly goes round the car (6 degrees a second, the main screen's
         // slow setting), starting from the way it already faces so there is no jump; the car model
         // itself keeps its real heading (setMe above). On moving off the bearing eases back the
@@ -1118,7 +1135,14 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 else camBearing = ((camBearing + d * 0.08) % 360.0 + 360.0) % 360.0
             }
         }
-        m.cameraSet(pos, camBearing, pitchNow, zoomNow, padNow, sidePadNow)
+        val lc = lastCamSent
+        if (lc == null || kotlin.math.abs(lc[0] - pos.lat) >= 2e-8 || kotlin.math.abs(lc[1] - pos.lon) >= 2e-8 ||
+            kotlin.math.abs(((lc[2] - camBearing + 540.0) % 360.0) - 180.0) >= 0.03 ||
+            kotlin.math.abs(lc[3] - pitchNow) >= 0.03 || kotlin.math.abs(lc[4] - zoomNow) >= 0.002 ||
+            kotlin.math.abs(lc[5] - padNow) >= 0.0005 || kotlin.math.abs(lc[6] - sidePadNow) >= 0.0005) {
+            lastCamSent = doubleArrayOf(pos.lat, pos.lon, camBearing, pitchNow, zoomNow, padNow, sidePadNow)
+            m.cameraSet(pos, camBearing, pitchNow, zoomNow, padNow, sidePadNow)
+        }
         updateAlert(e)
         updateLimitSign(e)
         updateTripBar(e, route.isNotEmpty())
@@ -1730,6 +1754,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var routeShiftShown: List<LL>? = null
     private var turnColSet = 0
     private var zoomNow = -1.0
+    /** The locator and camera as last sent to the map, for the idle guard in follow(). */
+    private var lastMeSent: DoubleArray? = null
+    private var lastCamSent: DoubleArray? = null
     private var lookSet = ""
     private var styleSet = ""
     private var lightSet = ""

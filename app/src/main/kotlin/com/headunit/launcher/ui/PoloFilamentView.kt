@@ -639,8 +639,10 @@ class PoloFilamentView(
         if (destroyed || failed || superseded) return
         Choreographer.getInstance().postFrameCallback(this)
         if (!active) return
-        // the breathing is slow: 30 fps is plenty and halves the GPU work
-        if (frameTimeNanos - lastFrameNanos < 33_000_000L) return
+        // the breathing is slow: 20 fps is plenty while waiting (preview, driver's display)
+        // and cuts the GPU work to a third; the import confirmation keeps 30 so dragging the
+        // car round stays smooth under the finger
+        if (frameTimeNanos - lastFrameNanos < (if (interactive) 33_000_000L else 50_000_000L)) return
         lastFrameNanos = frameTimeNanos
         val helper = uiHelper ?: return
         val chain = swapChain ?: return

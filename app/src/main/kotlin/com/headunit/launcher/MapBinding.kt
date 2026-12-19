@@ -123,6 +123,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     var onUserGesture: (() -> Unit)? = null
     var onStyleLoaded: (() -> Unit)? = null
 
+    /** Frames this map alone has drawn (PerfStats.renders counts every map together, which
+     *  masked the head unit's automatic frame rate while the driver's display was also drawing). */
+    @Volatile var renders = 0
+        private set
+
     /** True once a map style is showing (so a failed switch can keep it on screen). */
     fun hasStyle(): Boolean = style != null
     /** Tapped one of the grey alternative routes (or its time bubble) while driving. */
@@ -185,7 +190,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // degrees of level, so most tries moved the map instead (ILDEMONICO, GitHub #335)
         try { mapView.gestures.getGesturesManager().shoveGestureDetector.setMaxShoveAngle(40f) } catch (e: Throwable) { }
         // counted all the time: the automatic frame rate compares frames drawn with camera moves asked for
-        subs += mbMap.subscribeRenderFrameStarted { PerfStats.renders++ }
+        subs += mbMap.subscribeRenderFrameStarted { PerfStats.renders++; renders++ }
         subs += mbMap.subscribeMapLoadingError { e ->
             // only the style itself failing is reported (a missing tile now and then is normal)
             if (e.type == MapLoadingErrorType.STYLE) onError?.invoke(e.message)
@@ -2203,6 +2208,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     @Volatile private var brandPlaces: List<BrandPlace> = emptyList()
     private val brandLogoImgs = HashSet<String>()
     private var brandAt = 0L
+    /** Where the camera stood at the last brand-logo read, so a near-identical view skips it. */
+    private var brandCamLat = 0.0
+    private var brandCamLon = 0.0
+    private var brandCamZoom = 0.0
     private var brandQuerying = false
 
     /** Known chains wear their logo on this map (Settings > On the map > Brand logos on the map). */
@@ -2219,7 +2228,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                         st.setStyleLayerProperty("dl-brandq", "visibility", com.mapbox.bindgen.Value.valueOf("visible"))
                         addBrandLogoImgs(st); pushBrandLogos()
                     }
-                    brandAt = 0L; refreshBrandLogos(true)
+                    brandAt = 0L; brandCamLat = 0.0; refreshBrandLogos(true)
                 } else if (st.styleLayerExists("dl-brand-l")) {
                     st.setStyleLayerProperty("dl-brand-l", "visibility", com.mapbox.bindgen.Value.valueOf("none"))
                     st.setStyleLayerProperty("dl-brandq", "visibility", com.mapbox.bindgen.Value.valueOf("none"))
@@ -2233,6 +2242,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun installBrandLogos(st: Style) {
         try {
             brandLogoImgs.clear()
+            // a fresh style starts with an empty logo source: forget where the camera stood,
+            // or the near-identical-view skip would keep the logos away until the car moves
+            brandCamLat = 0.0
             // the query layer: every named place in the streets data, drawn at 1% so it can be
             // asked what's on screen; it takes no part in placement, so it hides nothing
             addL(st, SymbolLayer("dl-brandq", "dl-streets").sourceLayer("poi_label").inSlot(TOP)
@@ -2279,14 +2291,24 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         } catch (e: Throwable) { }
     }
 
-    /** Reads the named places on screen and keeps the known chains among them (throttled). */
+    /** Reads the named places on screen and keeps the known chains among them (throttled).
+     *  [now] is the map going idle: it used to bypass the throttle outright, so every camera
+     *  settle re-queried and re-scanned every named place on screen. It now only shortens the
+     *  wait, and a camera that has barely moved since the last read (under ~100 m, same zoom)
+     *  skips the read entirely - the places on screen are the same ones. */
     private fun refreshBrandLogos(now: Boolean = false) {
         if (!brandLogos || brandQuerying || !canQuery()) return
         val st = style ?: return
         if (try { !st.styleLayerExists("dl-brandq") } catch (e: Throwable) { true }) return
-        if ((try { mbMap.cameraState.zoom } catch (e: Throwable) { 0.0 }) < 14.5) return
+        val cam = try { mbMap.cameraState } catch (e: Throwable) { null } ?: return
+        if (cam.zoom < 14.5) return
         val t = android.os.SystemClock.uptimeMillis()
-        if (!now && t - brandAt < 4000L) return
+        if (t - brandAt < (if (now) 1000L else 4000L)) return
+        val c = cam.center
+        if (brandCamLat != 0.0 && kotlin.math.abs(c.latitude() - brandCamLat) < 9e-4 &&
+            kotlin.math.abs(c.longitude() - brandCamLon) < 9e-4 &&
+            kotlin.math.abs(cam.zoom - brandCamZoom) < 0.5) return
+        brandCamLat = c.latitude(); brandCamLon = c.longitude(); brandCamZoom = cam.zoom
         brandAt = t; brandQuerying = true
         query(RectF(0f, 0f, mapView.width.toFloat(), mapView.height.toFloat()), listOf("dl-brandq")) { feats ->
             brandQuerying = false
@@ -6546,10 +6568,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /**
      * The map only redraws when something on it changes, and while following you that's the camera, which the engine moves on a steady
-     * beat set by Settings > Display > Frame rate. The map itself is left free to draw each of those updates the moment it arrives: capping
-     * it at the same rate made it drop the odd update (its timer and the screen's never line up exactly), which looked jumpy.
+     * beat set by Settings > Display > Frame rate. The cap is set a step above that beat, never at it: capping at the same rate made
+     * it drop the odd update (its timer and the screen's never line up exactly), which looked jumpy - but left free, the map's own
+     * animations (flowing light, blinking) redrew at 60 between camera moves for nothing.
      */
-    fun setMaxFps(n: Int) { try { mapView.setMaximumFps(60) } catch (e: Exception) { } } // (deliberately not [n]: see above)
+    fun setMaxFps(n: Int) { try { mapView.setMaximumFps(n.coerceIn(5, 60)) } catch (e: Exception) { } }
 
     private var doneEmpty = true
 

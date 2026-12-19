@@ -5397,9 +5397,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      */
     private fun autoPace(frameNs: Long) {
         if (frameNs - paceAtNs < 2_000_000_000L) return
-        val renders = PerfStats.renders - paceRenders
+        // this map's own frames only: PerfStats.renders counts the driver's display and the
+        // phone preview too, which inflated the ratio and could stop the rate ever stepping
+        // down on a phone that was falling behind
+        val renders = map.renders - paceRenders
         val ticks = PerfStats.ticks - paceTicks
-        paceAtNs = frameNs; paceRenders = PerfStats.renders; paceTicks = PerfStats.ticks
+        paceAtNs = frameNs; paceRenders = map.renders; paceTicks = PerfStats.ticks
         if (prefs.s(PreferenceKeys.MAP_FPS, "auto") != "auto") return
         val moving = following && !previewing && camReady && gSpeed > 2.0
         if (!moving || ticks < autoFps) { paceLow = 0; return }
@@ -5493,6 +5496,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // a hot phone or battery saver: fewer frames, whatever is chosen (60 a second on a phone running Android Auto drained
             // the battery and made it hot, and a hot phone slows itself down, which made the arrow lag)
             glideFps = minOf(want, heatCap(), if (coolOn) 30 else 60)
+            // cap the map's own redraw a step above the camera beat (never at it, which dropped
+            // updates): its animations no longer run free at 60 between camera moves
+            map.setMaxFps(minOf(60, glideFps + 10))
             if (isCar) updateCool()
         }
         // with another app in front (guidance carrying on in the background) a few updates a second is plenty: nobody sees the map

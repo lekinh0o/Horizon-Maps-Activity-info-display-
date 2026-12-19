@@ -70,11 +70,14 @@ object Logos {
     // everyday words too: these only count when they're the whole name ("Next", not "Next Door Cafe")
     private val exactOnly = setOf("next", "extra", "target", "jet", "mer", "dia", "leon", "total", "penny", "moto", "spar", "eni", "mer", "boots", "iceland", "gulf", "subway", "costa", "netto", "jumbo", "ale", "epa", "raia")
 
+    private val marksRe = Regex("\\p{M}+")
+    private val nonWordRe = Regex("[^a-z0-9]+")
+
     /** "Sainsbury's Local" -> "sainsburys local": letters and numbers only, for matching names to each other. */
     fun norm(s: String): String =
         s.lowercase().replace("&", " ").replace("'", "").replace("’", "")
-            .let { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "") }
-            .replace(Regex("[^a-z0-9]+"), " ").trim()
+            .let { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFD).replace(marksRe, "") }
+            .replace(nonWordRe, " ").trim()
 
     // what a place is, said before the chain's own name ("Drogaria Araujo", "Farmácia Pacheco",
     // "Posto Ipiranga", "Supermercado BH"): dropped, one or more, before matching the chain
@@ -86,15 +89,33 @@ object Logos {
     /** The website to take a place's logo from: its own, or a known chain's (by the start of its name,
      *  after any generic head word). Null when there's none. Search results name the chain alone
      *  ("Araujo") where the map names the place ("Drogaria Araujo"): both must land on the chain. */
+    // chains indexed by first word, so a lookup only ever scans the handful of chains that
+    // could start this name instead of all ~170, every time, on the main thread
+    private val chainsByHead: Map<String, List<Map.Entry<String, String>>> =
+        chains.entries.groupBy { it.key.substringBefore(' ') }
+
+    // answers remembered by name+website ("" = no logo): the same places are asked about on
+    // every camera settle, and the answer never changes
+    private val domainMemo = android.util.LruCache<String, String>(512)
+
     fun domainFor(p: Place): String? {
+        val memoKey = p.name + "\u0000" + p.web
+        synchronized(domainMemo) { domainMemo.get(memoKey) }?.let { return it.ifEmpty { null } }
+        val found = domainForUncached(p)
+        synchronized(domainMemo) { domainMemo.put(memoKey, found ?: "") }
+        return found
+    }
+
+    private fun domainForUncached(p: Place): String? {
         host(p.web)?.let { return it }
         var n = norm(p.name)
         if (n.isEmpty()) return null
         // the name as it stands, then with each generic head word dropped in turn
         while (true) {
             // the longest chain name the place's name starts with ("bp pulse" before "bp")
-            chains.entries.filter { n == it.key || (it.key !in exactOnly && n.startsWith(it.key + " ")) }
-                .maxByOrNull { it.key.length }?.let { return it.value }
+            chainsByHead[n.substringBefore(' ')]?.filter {
+                n == it.key || (it.key !in exactOnly && n.startsWith(it.key + " "))
+            }?.maxByOrNull { it.key.length }?.let { return it.value }
             val head = n.substringBefore(' ')
             if (head !in genericHeads || head == n) return null
             n = n.substringAfter(' ')
