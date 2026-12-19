@@ -90,6 +90,13 @@ class PoloFilamentView(
 
     /** Drag to turn, pinch to dolly (the import confirmation); off in the preview. */
     var interactive = false
+        set(value) {
+            field = value
+            // the confirmation keeps full resolution under the finger; the
+            // waiting faces render at three-quarter scale (see applyRenderScale)
+            applyRenderScale()
+            dirtyFrames = maxOf(dirtyFrames, 12)
+        }
     /**
      * Fired once if Filament or the model fails, with the stage and the
      * error itself, so the caller can say why instead of a bare "couldn't
@@ -119,6 +126,13 @@ class PoloFilamentView(
     private var fitY = 0.0f
     private var fitZ = 0.0f
 
+    // render-on-demand: with no breathing, no blinking/breathing lights and
+    // no finger on it, the scene is a still picture - a few frames after any
+    // change (textures settling included), then the GPU rests until the
+    // next change instead of redrawing the same car at 20 fps for ever
+    private var animated = true
+    private var dirtyFrames = 30
+    private var stateSig = ""
     private var failed = false
     private var superseded = false
     private var bloomRetried = false
@@ -235,6 +249,7 @@ class PoloFilamentView(
         vw.scene = sc
         // a touch of bloom, so the lit lamps glow the way the sprite's do
         vw.bloomOptions = vw.bloomOptions.apply { enabled = true }
+        applyRenderScale()
 
         // near-black behind the car, as the Arrow HUD's waiting face is
         val sky = Skybox.Builder().color(0.004f, 0.004f, 0.006f, 1.0f).build(eng)
@@ -291,9 +306,29 @@ class PoloFilamentView(
                 aspect = width.toDouble() / height.toDouble()
                 view?.viewport = Viewport(0, 0, width, height)
                 placeCamera()
+                dirtyFrames = maxOf(dirtyFrames, 12)
             }
         }
         helper.attachTo(this)
+    }
+
+    /**
+     * The waiting faces (preview, driver's display) render the scene at
+     * three-quarter scale and upscale: about 44% fewer fragments and bloom
+     * texels for a car that sits still breathing, with no visible softness
+     * at the panel's size. The import confirmation ([interactive]) keeps
+     * full resolution, so the model is judged at its sharpest.
+     */
+    private fun applyRenderScale() {
+        val vw = view ?: return
+        try {
+            vw.dynamicResolutionOptions = vw.dynamicResolutionOptions.apply {
+                enabled = !interactive
+                homogeneousScaling = true
+                minScale = 0.75f
+                maxScale = 0.75f
+            }
+        } catch (e: Throwable) { }
     }
 
     /**
@@ -544,6 +579,14 @@ class PoloFilamentView(
         this.breathPct = breathPct
         this.night = night
         this.lightProfileJson = lightProfileJson
+        animated = breathPct > 0 || lightModes.values.any {
+            it == "blink" || (it == "breath" && lightsBreathing) }
+        val sig = "$active|$colour|$angleDeg|$camHeight|$sizePct|$px|$py|" +
+            "$breathPct|$night|$vehicleKey|$lightProfileJson|" +
+            lightModes.entries.joinToString(",") { "${it.key}=${it.value}" } + "|" +
+            lightPcts.entries.joinToString(",") { "${it.key}=${it.value}" } +
+            "|$lightsBreathing"
+        if (sig != stateSig) { stateSig = sig; dirtyFrames = maxOf(dirtyFrames, 12) }
         lighting.setState(lightModes, lightPcts, lightsBreathing, night)
         if (failed || destroyed || superseded) return
         try {
@@ -618,6 +661,7 @@ class PoloFilamentView(
                     .coerceIn(-1f, 1f)
                 lastTouchX = event.x; lastTouchY = event.y
                 placeCamera()
+                dirtyFrames = maxOf(dirtyFrames, 12)
             }
         }
         return true
@@ -643,6 +687,9 @@ class PoloFilamentView(
         // and cuts the GPU work to a third; the import confirmation keeps 30 so dragging the
         // car round stays smooth under the finger
         if (frameTimeNanos - lastFrameNanos < (if (interactive) 33_000_000L else 50_000_000L)) return
+        // a still scene (no breathing, no blinking lights, no finger) is
+        // drawn a few frames after each change and then left alone
+        if (!interactive && !animated && dirtyFrames <= 0) return
         lastFrameNanos = frameTimeNanos
         val helper = uiHelper ?: return
         val chain = swapChain ?: return
@@ -658,6 +705,7 @@ class PoloFilamentView(
             if (rend.beginFrame(chain, frameTimeNanos)) {
                 rend.render(vw)
                 rend.endFrame()
+                if (dirtyFrames > 0) dirtyFrames--
             }
         } catch (e: Throwable) {
             // bloom is decoration: if the first frame dies with it on (a

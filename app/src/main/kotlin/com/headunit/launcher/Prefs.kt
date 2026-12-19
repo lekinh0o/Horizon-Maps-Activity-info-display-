@@ -3,6 +3,7 @@ package com.headunit.launcher
 import android.content.Context
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
 
 /** Stable SharedPreferences names. Keep these values unchanged to preserve existing user settings. */
@@ -482,6 +483,14 @@ internal object PreferenceKeys {
      *  route), on by default when a model is imported; off, the waiting message
      *  stands there as it always did. */
     const val CLUSTER_VEHICLE_ON_PANEL = "clustervehicleonpanel"
+    /** Arrow HUD's waiting face while no route guides: "phrase" (the waiting
+     *  message), "neon" (the VW Polo neon logo) or "vehicle" (the imported
+     *  GLB in 3D, over the phrase). Absent until first picked: derived from
+     *  CLUSTER_VEHICLE_ON_PANEL and whether a model is imported, exactly as
+     *  the display behaved before this choice existed, so updating jumps
+     *  nothing. Picking a face keeps that legacy switch in step (on only for
+     *  "vehicle"), so an older backup still means the same. */
+    const val CLUSTER_WAITING_FACE = "clusterwaitingface"
     const val CLUSTER_LIMIT_PY = "clusterlimitpy"
     /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
      *  CLUSTER_CARD_Y is the one up/down adjustment from that edge. */
@@ -976,10 +985,30 @@ class Prefs(ctx: Context) {
             // (the random ID for shared reports: two phones restored from one backup shouldn't look like one phone to the server)
             PreferenceKeys.SHARED_INSTALL)
         var RAW: HashMap<String, String>? = null
-        val STATES = HashMap<String, MutableState<String?>>()
+        val STATES = ConcurrentHashMap<String, MutableState<String?>>()
+        // The last vehicle-light JSON strings parsed and what they held, so
+        // the tick does not re-parse the same text ~1000/s. Keyed by the raw
+        // string itself: a changed string simply misses and is parsed (and
+        // cached) afresh. Only the parsed overlay is cached - the legacy
+        // settings each call folds under it are still read live, so those
+        // keep applying the moment they change. One volatile reference to
+        // the (raw, overlay) pair, swapped whole: a reader only trusts the
+        // overlay when the pair's raw is exactly the string it holds, so a
+        // race at worst re-parses - it can never pair one string with
+        // another string's overlay.
+        @Volatile var lightModesCache: Pair<String, Map<String, String>>? = null
+        @Volatile var lightPctsCache: Pair<String, Map<String, Int>>? = null
     }
 
-    private fun state(k: String): MutableState<String?> = synchronized(LOCK) { states.getOrPut(k) { mutableStateOf(raw[k]) } }
+    // Fast path without the lock: this is read on every tick (~1000/s), and
+    // once a key's state exists it never changes identity, so a plain
+    // ConcurrentHashMap read is enough. Only the miss takes LOCK, where the
+    // state is created from raw under the same lock put() writes raw with -
+    // so the one MutableState per key is born holding the current value and
+    // put() (which sets that same state's value) is seen by every reader and
+    // recomposes Compose exactly as before.
+    private fun state(k: String): MutableState<String?> =
+        states[k] ?: synchronized(LOCK) { states.getOrPut(k) { mutableStateOf(raw[k]) } }
 
     fun s(k: String, d: String) = state(k).value ?: d
     fun b(k: String, d: Boolean) = state(k).value?.toBooleanStrictOrNull() ?: d
@@ -1127,6 +1156,36 @@ class Prefs(ctx: Context) {
         clusterCompWH(PreferenceKeys.CLUSTER_ARROW_ADDR_W, PreferenceKeys.CLUSTER_ARROW_ADDR_H, 100, 10, 200)
     /** The waiting Polo's size in Arrow HUD with no route (100 until another is picked). */
     fun clusterArrowPoloSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, 100).coerceIn(50, 200)
+
+    /**
+     * Arrow HUD's waiting face while no route guides: "phrase", "neon" or
+     * "vehicle". A picked face stands as picked, except "vehicle" with no
+     * model imported falls back to "phrase" (the message that was always
+     * there without one). Until a face is picked it is derived, read-only,
+     * from the switch it replaced: the imported vehicle over the phrase
+     * when one is imported and that switch is on (its default), the phrase
+     * alone otherwise - exactly as the display behaved before, so opening
+     * a menu or updating changes nothing on the glass.
+     */
+    fun clusterWaitingFace(hasVehicle: Boolean): String =
+        when (val picked = s(PreferenceKeys.CLUSTER_WAITING_FACE, "")) {
+            "phrase", "neon" -> picked
+            "vehicle" -> if (hasVehicle) "vehicle" else "phrase"
+            else -> if (hasVehicle &&
+                b(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true)) "vehicle"
+                else "phrase"
+        }
+
+    /** Picks the waiting face, keeping the legacy vehicle switch in step
+     *  (on only for "vehicle") so an older backup or a downgrade still
+     *  shows the vehicle exactly when this face does. */
+    fun setClusterWaitingFace(face: String) {
+        val picked = face.takeIf { it == "phrase" || it == "neon" ||
+            it == "vehicle" } ?: return
+        put(PreferenceKeys.CLUSTER_WAITING_FACE, picked)
+        put(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, picked == "vehicle")
+    }
+
     /** The breathing Polo's view angle (front three-quarter until another is picked). */
     fun clusterArrowPoloAngle(): Int = ((i(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, 40) % 360) + 360) % 360
     /** Its camera height: 0 low, 1 the usual, 2 high. */
@@ -1185,16 +1244,25 @@ class Prefs(ctx: Context) {
             "brake_light_trunk" to brake,
             "tail_l" to tail, "tail_r" to tail,
         )
-        try {
-            val saved = JSONObject(
-                s(PreferenceKeys.CLUSTER_VEHICLE_LIGHT_MODES, ""))
-            for (key in saved.keys()) {
-                val mode = saved.optString(key)
-                if (key in modes && mode in
-                    setOf("auto", "on", "off", "breath", "blink"))
-                    modes[key] = mode
-            }
-        } catch (e: Throwable) { }
+        // the saved overlay, parsed once per distinct raw string (above)
+        val rawModes = s(PreferenceKeys.CLUSTER_VEHICLE_LIGHT_MODES, "")
+        val cachedModes = lightModesCache
+        val overlay = if (cachedModes != null && cachedModes.first == rawModes)
+            cachedModes.second
+        else {
+            val parsed = mutableMapOf<String, String>()
+            try {
+                val saved = JSONObject(rawModes)
+                for (key in saved.keys()) {
+                    val mode = saved.optString(key)
+                    if (mode in setOf("auto", "on", "off", "breath", "blink"))
+                        parsed[key] = mode
+                }
+            } catch (e: Throwable) { }
+            lightModesCache = rawModes to parsed
+            parsed
+        }
+        for ((key, mode) in overlay) if (key in modes) modes[key] = mode
         return modes
     }
 
@@ -1215,13 +1283,21 @@ class Prefs(ctx: Context) {
             "brake_l" to 100, "brake_r" to 100, "brake_light_trunk" to 100,
             "tail_l" to tail, "tail_r" to tail,
         )
-        try {
-            val saved = JSONObject(
-                s(PreferenceKeys.CLUSTER_VEHICLE_LIGHT_PCTS, ""))
-            for (key in saved.keys())
-                if (key in pcts)
-                    pcts[key] = saved.optInt(key, 100).coerceIn(0, 200)
-        } catch (e: Throwable) { }
+        val rawPcts = s(PreferenceKeys.CLUSTER_VEHICLE_LIGHT_PCTS, "")
+        val cachedPcts = lightPctsCache
+        val overlay = if (cachedPcts != null && cachedPcts.first == rawPcts)
+            cachedPcts.second
+        else {
+            val parsed = mutableMapOf<String, Int>()
+            try {
+                val saved = JSONObject(rawPcts)
+                for (key in saved.keys())
+                    parsed[key] = saved.optInt(key, 100).coerceIn(0, 200)
+            } catch (e: Throwable) { }
+            lightPctsCache = rawPcts to parsed
+            parsed
+        }
+        for ((key, pct) in overlay) if (key in pcts) pcts[key] = pct
         return pcts
     }
 

@@ -4654,6 +4654,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
         } else if (p.speed > 3.0) {
             for (c in cameras) {
+                // flat pre-filter: most cameras are nowhere near the warning
+                // reach, and the haversine+bearing pair is the expensive part
+                if (abs(c.lat - p.pos.lat) > warnAt / 110574.0) continue
                 val d = Geo.dist(p.pos, c)
                 if (d > warnAt || d >= bestD) continue
                 val signed = ((Geo.bearing(p.pos, c) - p.heading + 540.0) % 360.0) - 180.0
@@ -6387,11 +6390,29 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var aroundCams: List<LL> = emptyList()
 
     /** The cameras shown and warned about: the ones around you plus the ones found along the route, within 10 km. */
+    private var camsMergeSig = ""
     private fun mergeCams() {
         val here = fix?.pos
+        // the 4 s tick asks again and again while nothing it reads has
+        // moved: same camera lists, same route, same stretch of it and
+        // the same half-kilometre cell - the merged answer cannot differ,
+        // so the haversine sweep and the list rebuild are skipped whole
+        val sig = "${System.identityHashCode(aroundCams)}|" +
+            "${System.identityHashCode(knownCams)}|" +
+            "${System.identityHashCode(route)}|${navigatingNow()}|$previewing|" +
+            "${(curProg / 50.0).toInt()}|" +
+            (here?.let { "${(it.lat / 0.005).toInt()},${(it.lon / 0.005).toInt()}" } ?: "-")
+        if (sig == camsMergeSig) return
+        camsMergeSig = sig
         val seen = HashSet<Long>()
         val out = ArrayList<LL>()
+        // a flat pre-filter before the haversine: 0.09 degrees of latitude
+        // is the 10 km reach itself, longitude scaled by the cosine
+        val lonReach = if (here == null) 180.0 else
+            0.09 / max(0.2, kotlin.math.cos(Math.toRadians(here.lat)))
         for (c in aroundCams + knownCams) {
+            if (here != null && (abs(c.lat - here.lat) > 0.09 ||
+                    abs(c.lon - here.lon) > lonReach)) continue
             if (here != null && Geo.dist(here, c) > 10_000.0) continue
             if (seen.add(Math.round(c.lat * 1e5) * 1000003L + Math.round(c.lon * 1e5))) out += c
         }

@@ -355,7 +355,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Import vehicle GLB", "Your own vehicle model for the breathing face, shown full screen to confirm before it is saved", "Model", 20),
     SettingRef("Import lighting profile", "The vehicle_lighting_profile.json prepared with the model, in the app's or the processor's format", "Model", 20),
     SettingRef("Remove imported vehicle", "The waiting message takes its place", "Model", 20),
-    SettingRef("Vehicle on the driver's display", "Show the imported vehicle in 3D on the panel while no route guides; off shows the waiting message", "Model", 20),
+    SettingRef("Waiting screen", "What Arrow HUD shows while no route guides", "Model", 20),
     SettingRef("Vehicle size", "The vehicle breathing on the driver's display while no route guides", "No route (Arrow HUD)", 20),
     SettingRef("Vehicle breathing size", "How much the vehicle rises, falls and shines while it waits; 0 is still", "No route (Arrow HUD)", 20),
     SettingRef("Vehicle view angle", "40° is the front three-quarter, 0° the side, 220° the rear three-quarter", "No route (Arrow HUD)", 20),

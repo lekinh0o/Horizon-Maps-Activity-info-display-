@@ -452,6 +452,10 @@ internal object I18nDriverDisplay {
         "What the driver sees on the panel",
         "Model, colour and lighting",
         "Route, cameras and voice",
+        "Waiting screen",
+        "Phrase",
+        "Neon logo",
+        "What Arrow HUD shows while no route guides",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -901,6 +905,10 @@ internal object I18nDriverDisplay {
         "O que o condutor vê no painel",
         "Modelo, cor e iluminação",
         "Rota, câmaras e voz",
+        "Ecrã de espera",
+        "Frase",
+        "Logótipo néon",
+        "O que o Arrow HUD mostra enquanto não há rota",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1348,6 +1356,10 @@ internal object I18nDriverDisplay {
         "O que o motorista vê no painel",
         "Modelo, cor e iluminação",
         "Rota, radares e voz",
+        "Tela de espera",
+        "Frase",
+        "Logo neon",
+        "O que o Arrow HUD mostra enquanto nenhuma rota guia",
     ),
     )
 

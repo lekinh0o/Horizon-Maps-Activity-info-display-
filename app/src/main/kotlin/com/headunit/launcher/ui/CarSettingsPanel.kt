@@ -269,14 +269,23 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         if (cluster) item { SetSwitch("st-clualert", L.t("Show alerts"), L.t("Speed, camera and hazard warnings below the turn card"),
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
-                        // the vehicle with no route guiding, the same switch as the Vehicle page
-                        if (cluster && ImportedVehicle.info(prefs) != null) item {
-                            SetSwitch("st-cluvehnoroute", L.t("Vehicle on the driver's display"),
-                                L.t("Show the imported vehicle in 3D on the panel while no route guides; off shows the waiting message"),
-                                prefs.b(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true)) { prefs.put(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, it) }
+                        // the waiting face with no route guiding, the same
+                        // selector as the Vehicle page (Vehicle only with a
+                        // model imported; phrase and neon need none)
+                        if (cluster) item {
+                            val hasVehicle = ImportedVehicle.info(prefs) != null
+                            SetChoice("st-cluvehnoroute", L.t("Waiting screen"),
+                                listOf("phrase" to L.t("Phrase"),
+                                    "neon" to L.t("Neon logo")) +
+                                    (if (hasVehicle) listOf(
+                                        "vehicle" to L.t("Vehicle"))
+                                    else emptyList()),
+                                prefs.clusterWaitingFace(hasVehicle),
+                                L.t("What Arrow HUD shows while no route guides")) {
+                                prefs.setClusterWaitingFace(it) }
                         }
                     }
-                    // ---- Vehicle: the vehicle toggle and the conjugated lighting groups,
+                    // ---- Vehicle: the waiting-face selector and the conjugated lighting groups,
                     // with Automatic in plain sight in every group. Importing, colour, the
                     // no-route and on-map fine tuning, group intensity and the fifteen
                     // individual light ids are on the phone
@@ -303,9 +312,15 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        if (hasVehicle) item { SetSwitch("st-cluvehiclepanel", L.t("Vehicle on the driver's display"),
-                            L.t("Show the imported vehicle in 3D on the panel while no route guides; off shows the waiting message"),
-                            prefs.b(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true)) { prefs.put(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, it) } }
+                        item { SetChoice("st-cluvehiclepanel", L.t("Waiting screen"),
+                            listOf("phrase" to L.t("Phrase"),
+                                "neon" to L.t("Neon logo")) +
+                                (if (hasVehicle) listOf(
+                                    "vehicle" to L.t("Vehicle"))
+                                else emptyList()),
+                            prefs.clusterWaitingFace(hasVehicle),
+                            L.t("What Arrow HUD shows while no route guides")) {
+                            prefs.setClusterWaitingFace(it) } }
                         if (hasVehicle) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Lighting"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

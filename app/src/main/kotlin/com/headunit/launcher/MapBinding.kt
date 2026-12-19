@@ -17,6 +17,8 @@ import android.graphics.RectF
 import com.mapbox.bindgen.Value
 import com.mapbox.common.Cancelable
 import com.mapbox.common.MapboxOptions
+import com.mapbox.common.TileStore
+import com.mapbox.common.TileStoreOptions
 import com.mapbox.geojson.Feature
 import com.mapbox.geojson.FeatureCollection
 import com.mapbox.geojson.LineString
@@ -37,6 +39,7 @@ import com.mapbox.maps.ScreenBox
 import com.mapbox.maps.ScreenCoordinate
 import com.mapbox.maps.Style
 import com.mapbox.maps.applyDefaultParams
+import com.mapbox.maps.mapsOptions
 import com.mapbox.maps.toCameraOptions
 import com.mapbox.maps.toMapboxImage
 import com.mapbox.maps.extension.style.expressions.generated.Expression
@@ -177,6 +180,22 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             antialiasingSampleCount = smoothing.coerceIn(1, 4),
         )
         mapView = MapView(ctx, opts)
+        // tiles: ask for the coarser levels first (the map fills in whole
+        // at low resolution instead of blank squares while street detail
+        // loads), and let the ambient cache keep more of what was seen -
+        // the head unit and the driver's display walk the same streets at
+        // two zooms, and the default quota evicted one zoom for the other.
+        // Once per process; the offline areas share the same store
+        try { mbMap.setPrefetchZoomDelta(5) } catch (e: Throwable) { }
+        if (!tileCacheSized) {
+            tileCacheSized = true
+            try {
+                val store = MapboxOptions.mapsOptions.tileStore
+                    ?: TileStore.create().also { MapboxOptions.mapsOptions.tileStore = it }
+                store.setOption(TileStoreOptions.AMBIENT_CACHE_EVICTION_QUOTA,
+                    Value(2L * 1024 * 1024 * 1024))
+            } catch (e: Throwable) { }
+        }
         try { mapView.scalebar.enabled = false } catch (e: Throwable) { }
         try { mapView.compass.enabled = false } catch (e: Throwable) { }
         // Mapbox's logo and credits must stay visible: top right, clear of the app's own cards
@@ -7389,6 +7408,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun mapPixelRatio(): Double = pixelRatioUsed.toDouble()
 
     companion object {
+        private var tileCacheSized = false
         /** Stands in for the access token until one is entered (the map can't even be created without some token). */
         const val NO_TOKEN = "pk.none"
         /** The car shapes for the "Car" locator, in the order they're offered. */

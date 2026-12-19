@@ -1165,8 +1165,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      * The imported vehicle in 3D on this display, Arrow HUD with no route: the
      * same PoloFilamentView the phone preview wears (colour, angle, camera,
      * size, place, breathing and the fifteen lighting ids all read from the
-     * same preferences), over the waiting message. No model imported, the
-     * toggle off, or a route guiding: no view at all and the message (or the
+     * same preferences), over the waiting message. Another waiting face
+     * picked, no model imported, the toggle off, or a route guiding: no
+     * view at all and the picked face (or the
      * big arrow) is the face, exactly as before. A render failure is said
      * over the message with its reason and logged, never a silent swap to
      * another car; that import is not retried until it changes. One Engine
@@ -1174,17 +1175,19 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      * the preview recomposes its own when it next shows (the confirmation's
      * gate already works this way).
      */
-    private fun updateVehicle(waiting: Boolean, night: Boolean) {
+    private fun updateVehicle(waiting: Boolean, night: Boolean, waitingFace: String) {
         val root = vehicleRoot ?: return
         val vehicleId = ImportedVehicle.modelId(prefs)
-        val want = waiting && vehicleId != null &&
+        val want = waiting && waitingFace == "vehicle" && vehicleId != null &&
             prefs.b(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true)
         if (!want) {
             if (vehicleView != null) dropVehicle()
             else vehicleErrorView?.visibility = android.view.View.GONE
-            // the toggle off (or no model) also clears a failure, so turning
-            // it back on tries the render again instead of remembering it
-            if (!prefs.b(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true) ||
+            // another waiting face, the toggle off (or no model) also
+            // clears a failure, so picking the vehicle again tries the
+            // render again instead of remembering it
+            if (waitingFace != "vehicle" ||
+                !prefs.b(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true) ||
                 vehicleId == null) vehicleFailedId = null
             return
         }
@@ -1277,7 +1280,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val turn = e?.turn
         val imp = e?.imperial == true
         val waiting = eta == null
-        updateVehicle(waiting, night)
+        val waitingFace = prefs.clusterWaitingFace(
+            ImportedVehicle.modelId(prefs) != null)
+        updateVehicle(waiting, night, waitingFace)
         val maneuver = when {
             waiting -> "STRAIGHT"
             turn != null -> turn.maneuver
@@ -1361,9 +1366,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             addrW = prefs.clusterArrowAddrWH().first,
             addrH = prefs.clusterArrowAddrWH().second,
             lanes = lanes,
-            // no route: the waiting message in the arrows' neon, sized and
-            // placed by the waiting face's own controls; the imported 3D
-            // vehicle renders over it (updateVehicle) when one is imported
+            // no route: the waiting face picked in the menus - the phrase
+            // in the arrows' neon, the neon logo, or the phrase with the
+            // imported 3D vehicle over it (updateVehicle) - sized and
+            // placed by the waiting face's own controls either way
+            waitingFace = waitingFace,
             waitingText = com.headunit.launcher.L.t("Start your journey"),
             poloSize = prefs.clusterArrowPoloSize(),
             poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0).coerceIn(-2000, 2000),
@@ -1791,9 +1798,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
  * have it), its distance large beside it with the road under, and the trip figures apart in
  * their own pill at the place picked in the menus. Black day and night alike - it is a HUD -
  * with the glow held back a little by day so it reads in sun without glaring. No route: the
- * waiting message ("Inicie sua viagem") in the same neon tube as the arrows - there is no
- * built-in car any more; an imported GLB shows in the phone preview, and this message is
- * the display's waiting face, sized and placed as the menus say. Drawn in the cluster window's own units (about 1010x376
+ * waiting face picked in the menus: the message ("Inicie sua viagem") in the same neon
+ * tube as the arrows, the VW Polo neon logo drawn in that tube, or the message with an
+ * imported GLB over it (the cluster's own Filament view, as in the phone preview) - sized
+ * and placed as the menus say either way. Drawn in the cluster window's own units (about 1010x376
  * visible) and scaled to whatever box it is given, so the phone preview shows it in miniature
  * exactly as the display does. Only redrawn when what it shows changes (setData).
  */
@@ -1843,6 +1851,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     // the waiting face (no route): the message, and its size, place and
     // breathing, picked in the menus (the polo* names are the preferences'
     // own, kept so nobody's settings move)
+    private var waitingFace = "phrase"
     private var waitingText = "Start your journey"
     private var poloSize = 100
     private var poloPx = 0
@@ -1850,6 +1859,78 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     private var poloBreath = 100
     private var sig = ""
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    /**
+     * The neon waiting face's line art, built once in its 480x340 reference
+     * composition (the VW badge over the Polo's front three-quarter, floor
+     * reflection under it) and only translated/scaled to whatever box the
+     * display gives it, so a breathing frame allocates nothing. One path
+     * for every stroke: the tube's passes draw it whole, as the arrows do.
+     */
+    private val neonPath: android.graphics.Path by lazy {
+        android.graphics.Path().apply {
+            // the VW badge, centred over the car: circle and monogram
+            addCircle(240f, 80f, 50f, android.graphics.Path.Direction.CW)
+            moveTo(215.6f, 49.9f); lineTo(231.5f, 82.8f); lineTo(240f, 64.7f)
+            lineTo(248.5f, 82.8f); lineTo(264.4f, 49.9f)
+            moveTo(209.3f, 73.2f); lineTo(230.3f, 113f); lineTo(240f, 94.2f)
+            lineTo(249.7f, 113f); lineTo(270.7f, 73.2f)
+            // main silhouette, roof, hood and rear quarter
+            moveTo(58f, 238f)
+            cubicTo(64f, 216f, 91f, 201f, 129f, 190f)
+            lineTo(187f, 151f)
+            cubicTo(205f, 137f, 246f, 132f, 291f, 138f)
+            cubicTo(321f, 142f, 340f, 160f, 355f, 188f)
+            lineTo(394f, 205f)
+            cubicTo(410f, 212f, 416f, 229f, 414f, 246f)
+            lineTo(402f, 258f)
+            lineTo(77f, 258f)
+            close()
+            // windows and pillars
+            moveTo(132f, 190f); lineTo(190f, 151f)
+            cubicTo(210f, 140f, 246f, 138f, 286f, 143f)
+            cubicTo(309f, 147f, 328f, 164f, 342f, 190f)
+            lineTo(132f, 190f)
+            moveTo(285f, 144f); lineTo(279f, 190f)
+            moveTo(326f, 160f); lineTo(334f, 190f)
+            // hood, grille and bumper
+            moveTo(82f, 211f); lineTo(133f, 190f)
+            lineTo(342f, 190f); lineTo(394f, 207f)
+            moveTo(94f, 226f); lineTo(382f, 226f)
+            moveTo(82f, 242f); lineTo(116f, 248f)
+            lineTo(360f, 248f); lineTo(401f, 240f)
+            // headlights
+            moveTo(75f, 211f); lineTo(126f, 211f)
+            lineTo(137f, 224f); lineTo(82f, 224f); close()
+            moveTo(344f, 211f); lineTo(393f, 211f)
+            lineTo(400f, 224f); lineTo(350f, 224f); close()
+            // side doors and belt line
+            moveTo(132f, 191f); lineTo(123f, 242f)
+            moveTo(280f, 191f); lineTo(286f, 250f)
+            moveTo(287f, 202f); lineTo(390f, 204f)
+            moveTo(302f, 216f); lineTo(316f, 216f)
+            moveTo(351f, 216f); lineTo(365f, 216f)
+            // wheels and spokes
+            addCircle(142f, 251f, 24f, android.graphics.Path.Direction.CW)
+            addCircle(142f, 251f, 14f, android.graphics.Path.Direction.CW)
+            addCircle(367f, 250f, 22f, android.graphics.Path.Direction.CW)
+            addCircle(367f, 250f, 13f, android.graphics.Path.Direction.CW)
+            moveTo(142f, 227f); lineTo(142f, 275f)
+            moveTo(130f, 230f); lineTo(154f, 272f)
+            moveTo(154f, 230f); lineTo(130f, 272f)
+            moveTo(367f, 228f); lineTo(367f, 272f)
+            moveTo(356f, 231f); lineTo(378f, 269f)
+            moveTo(378f, 231f); lineTo(356f, 269f)
+            // the badge on the grille, and the mirror
+            addCircle(239f, 226f, 10f, android.graphics.Path.Direction.CW)
+            moveTo(233f, 220f); lineTo(239f, 232f); lineTo(245f, 220f)
+            moveTo(230f, 225f); lineTo(236f, 235f); lineTo(239f, 230f)
+            lineTo(242f, 235f); lineTo(248f, 225f)
+            moveTo(115f, 188f); lineTo(102f, 184f)
+            lineTo(91f, 189f); lineTo(111f, 193f)
+        }
+    }
+    private val neonFloor = android.graphics.RectF(65f, 278f, 415f, 316f)
 
     init {
         // the glow is a blur, which the hardware canvas skips: a software layer, redrawn only
@@ -1868,6 +1949,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 addrText: String = "", addrPx: Int = 0, addrPy: Int = 0,
                 addrW: Int = 100, addrH: Int = 100,
                 lanes: List<Pair<List<Pair<String, Boolean>>, Boolean>> = emptyList(),
+                waitingFace: String = "phrase",
                 waitingText: String = "Start your journey",
                 poloSize: Int = 100, poloPx: Int = 0, poloPy: Int = 0,
                 poloBreath: Int = 100) {
@@ -1875,7 +1957,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             "$textScale|$exit|$clockwise|${if (exitAngle.isNaN()) "-" else Math.round(exitAngle)}|" +
             "${sides?.joinToString(",") { Math.round(it).toString() }}|$area|" +
             "$arrowSize|$arrowW|$arrowPx|$arrowPy|$arrowTilt|$distSize|$distW|$distPx|$distPy|$totalPx|$totalPy|$totalW|$totalH|" +
-            "$addrText|$addrPx|$addrPy|$addrW|$addrH|$waitingText|$poloSize|$poloPx|$poloPy|" +
+            "$addrText|$addrPx|$addrPy|$addrW|$addrH|$waitingFace|$waitingText|$poloSize|$poloPx|$poloPy|" +
             "$poloBreath|" +
             lanes.joinToString(";") { (d, on) -> d.joinToString(",") { "${it.first}${if (it.second) 1 else 0}" } + (if (on) "*" else "") }
         if (s == sig) return
@@ -1893,6 +1975,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         this.addrText = addrText; this.addrPx = addrPx; this.addrPy = addrPy
         this.addrW = addrW; this.addrH = addrH
         this.lanes = lanes
+        this.waitingFace = waitingFace
         this.waitingText = waitingText
         this.poloSize = poloSize; this.poloPx = poloPx; this.poloPy = poloPy
         this.poloBreath = poloBreath
@@ -1949,6 +2032,60 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             val glowA = ((if (night) 165 else 95) * (0.75f + 0.25f * breath * pulse)).toInt()
             val edge = lighten(accent, 0.35f)
             val filament = lighten(accent, 0.65f)
+            if (waitingFace == "neon") {
+                // the VW Polo neon logo instead of the phrase, in the same
+                // tube and under the same controls: fitted whole into the
+                // visible area at any display size (its 480x340 reference
+                // scaled by the tighter side, so the proportion never
+                // stretches), then the waiting face's own percent and the
+                // text size, breathing as the phrase does. At 100% it fills
+                // most of the height; the percent still has room both ways
+                // before it would run off the glass. The centre is held
+                // inside the visible area as the phrase's is, so the 20 px
+                // nudges can push it to a corner but never lose it
+                val fit = minOf(aw / 480f, ah / 340f) * 0.9f *
+                    poloSize.coerceIn(50, 200) / 100f * textScale *
+                    (1f + 0.012f * breath * pulse)
+                val cx = (left + aw / 2f + poloPx * u)
+                    .coerceIn(left + aw * 0.1f, right - aw * 0.1f)
+                val bob = (kotlin.math.sin(t) * 7.0 * breath).toFloat()
+                val cy = (top + ah / 2f + poloPy * u + bob * u)
+                    .coerceIn(top + ah * 0.15f, bottom - ah * 0.15f)
+                canvas.save()
+                canvas.translate(cx - 240f * fit, cy - 170f * fit)
+                canvas.scale(fit, fit)
+                // the faint floor reflection under the car
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.maskFilter = android.graphics.BlurMaskFilter(
+                    maxOf(1f, 6f * fit), android.graphics.BlurMaskFilter.Blur.NORMAL)
+                paint.color = alpha(accent,
+                    (26f + 22f * breath * pulse).toInt().coerceIn(0, 255))
+                canvas.drawOval(neonFloor, paint)
+                // the tube, pass for pass as the arrows wear it; the stroke
+                // is in reference units, so it thickens with the fit, and
+                // the blur is sized from the fit by hand to match
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                paint.strokeJoin = android.graphics.Paint.Join.ROUND
+                paint.maskFilter = android.graphics.BlurMaskFilter(
+                    maxOf(1f, 10f * fit), android.graphics.BlurMaskFilter.Blur.NORMAL)
+                paint.strokeWidth = 6.1f
+                paint.color = alpha(accent, glowA)
+                canvas.drawPath(neonPath, paint)
+                paint.maskFilter = null
+                paint.strokeWidth = 3.9f
+                paint.color = alpha(edge, 255)
+                canvas.drawPath(neonPath, paint)
+                paint.strokeWidth = 3f
+                paint.color = alpha(accent, if (night) 115 else 155)
+                canvas.drawPath(neonPath, paint)
+                paint.strokeWidth = 0.8f
+                paint.color = alpha(filament, 235)
+                canvas.drawPath(neonPath, paint)
+                canvas.restore()
+                if (isShown) postInvalidateDelayed(72L)
+                return
+            }
             paint.typeface = android.graphics.Typeface.create(
                 android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             paint.textAlign = android.graphics.Paint.Align.CENTER

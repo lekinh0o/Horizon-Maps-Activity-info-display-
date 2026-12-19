@@ -2134,9 +2134,13 @@ private fun VehicleSection(prefs: Prefs) {
         }
         if (!hasVehicle) SItem(L.t("No vehicle imported yet"),
             L.t("Import your GLB and it breathes here while no route guides; until then the display shows the waiting message"))
-        if (hasVehicle) SToggle(prefs, L.t("Vehicle on the driver's display"),
-            PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true,
-            L.t("Show the imported vehicle in 3D on the panel while no route guides; off shows the waiting message"))
+        SChoice(L.t("Waiting screen"),
+            listOf("phrase" to L.t("Phrase"), "neon" to L.t("Neon logo")) +
+                (if (hasVehicle) listOf("vehicle" to L.t("Vehicle"))
+                else emptyList()),
+            prefs.clusterWaitingFace(hasVehicle),
+            L.t("What Arrow HUD shows while no route guides")) {
+            prefs.setClusterWaitingFace(it) }
         SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
             L.t("Show your car instead of the arrow"))
         if (prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
@@ -3849,6 +3853,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             }
             val poloLightProfile = prefs.s(
                 PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, "")
+            // the waiting face picked, read here so picking another one
+            // recomposes the preview onto it straight away
+            val waitingFace = prefs.clusterWaitingFace(vehicleId != null)
             // the real next turn, read as the cluster reads it (updateArrowHud): the
             // manoeuvre, its distance and road, every lane while lane data is active,
             // the trip figures and the arrival address in the last stretch
@@ -3937,6 +3944,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         // display (none while no lane data is active); parked with the
                         // faces swapped, an example four-lane junction, so the lanes'
                         // size, place and tilt show while adjusting
+                        waitingFace = waitingFace,
                         waitingText = L.t("Start your journey"),
                         poloSize = poloSize,
                         poloPx = poloPx,
@@ -3953,7 +3961,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 modifier = Modifier.fillMaxSize(),
             )
             // The imported vehicle in real 3D, over the waiting message the
-            // view underneath draws. It stays composed while this Arrow
+            // view underneath draws, and only while the vehicle is the
+            // waiting face picked. It stays composed while this Arrow
             // preview is up - hidden and not rendering on the guiding face -
             // and is let go whole when the page or the style leaves. With no
             // model imported there is no Filament view at all and the neon
@@ -3962,7 +3971,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             val confirmGeneration = VehicleConfirmGate.generation
             var filamentReason by remember(vehicleId, confirmGeneration) {
                 mutableStateOf<String?>(null) }
-            if (vehicleId != null && vehicleBytes != null &&
+            if (waitingFace == "vehicle" && vehicleId != null &&
+                vehicleBytes != null &&
                 filamentReason == null && !VehicleConfirmGate.open)
                 key(vehicleId, confirmGeneration) {
                 androidx.compose.ui.viewinterop.AndroidView(
@@ -3994,7 +4004,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                     .graphicsLayer { alpha = if (poloPreview) 1f else 0f },
                 )
                 }
-            if (vehicleId != null && poloPreview &&
+            if (waitingFace == "vehicle" && vehicleId != null && poloPreview &&
                 (vehicleBytes == null || filamentReason != null)) Box(
                 Modifier.fillMaxSize().padding(bottom = 8.dp),
                 contentAlignment = Alignment.BottomCenter) {
