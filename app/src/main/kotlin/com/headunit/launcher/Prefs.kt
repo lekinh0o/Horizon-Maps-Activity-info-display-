@@ -484,13 +484,16 @@ internal object PreferenceKeys {
      *  stands there as it always did. */
     const val CLUSTER_VEHICLE_ON_PANEL = "clustervehicleonpanel"
     /** Arrow HUD's waiting face while no route guides: "phrase" (the waiting
-     *  message), "neon" (the VW Polo neon logo) or "vehicle" (the imported
+     *  message), "media" (the imported video or GIF) or "vehicle" (the imported
      *  GLB in 3D, over the phrase). Absent until first picked: derived from
      *  CLUSTER_VEHICLE_ON_PANEL and whether a model is imported, exactly as
      *  the display behaved before this choice existed, so updating jumps
      *  nothing. Picking a face keeps that legacy switch in step (on only for
      *  "vehicle"), so an older backup still means the same. */
     const val CLUSTER_WAITING_FACE = "clusterwaitingface"
+    /** The waiting video or GIF the driver imported: stamp|size|kind|name,
+     *  the file itself in the app's storage (WaitingMedia). */
+    const val CLUSTER_WAITING_MEDIA = "clusterwaitingmedia"
     const val CLUSTER_LIMIT_PY = "clusterlimitpy"
     /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
      *  CLUSTER_CARD_Y is the one up/down adjustment from that edge. */
@@ -1158,18 +1161,22 @@ class Prefs(ctx: Context) {
     fun clusterArrowPoloSize(): Int = i(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, 100).coerceIn(50, 200)
 
     /**
-     * Arrow HUD's waiting face while no route guides: "phrase", "neon" or
+     * Arrow HUD's waiting face while no route guides: "phrase", "media" or
      * "vehicle". A picked face stands as picked, except "vehicle" with no
-     * model imported falls back to "phrase" (the message that was always
-     * there without one). Until a face is picked it is derived, read-only,
+     * model imported and "media" with no file imported fall back to
+     * "phrase" (the message that was always there without one). The old
+     * drawn "neon" logo is gone: a face still picked as it lands on the
+     * imported video or GIF when there is one, the phrase otherwise.
+     * Until a face is picked it is derived, read-only,
      * from the switch it replaced: the imported vehicle over the phrase
      * when one is imported and that switch is on (its default), the phrase
      * alone otherwise - exactly as the display behaved before, so opening
      * a menu or updating changes nothing on the glass.
      */
-    fun clusterWaitingFace(hasVehicle: Boolean): String =
+    fun clusterWaitingFace(hasVehicle: Boolean, hasMedia: Boolean = false): String =
         when (val picked = s(PreferenceKeys.CLUSTER_WAITING_FACE, "")) {
-            "phrase", "neon" -> picked
+            "phrase" -> picked
+            "media", "neon" -> if (hasMedia) "media" else "phrase"
             "vehicle" -> if (hasVehicle) "vehicle" else "phrase"
             else -> if (hasVehicle &&
                 b(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, true)) "vehicle"
@@ -1180,7 +1187,7 @@ class Prefs(ctx: Context) {
      *  (on only for "vehicle") so an older backup or a downgrade still
      *  shows the vehicle exactly when this face does. */
     fun setClusterWaitingFace(face: String) {
-        val picked = face.takeIf { it == "phrase" || it == "neon" ||
+        val picked = face.takeIf { it == "phrase" || it == "media" ||
             it == "vehicle" } ?: return
         put(PreferenceKeys.CLUSTER_WAITING_FACE, picked)
         put(PreferenceKeys.CLUSTER_VEHICLE_ON_PANEL, picked == "vehicle")

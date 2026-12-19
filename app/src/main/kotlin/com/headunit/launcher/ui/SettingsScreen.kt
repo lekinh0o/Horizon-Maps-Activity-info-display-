@@ -91,6 +91,7 @@ import com.headunit.launcher.NavEngine
 import com.headunit.launcher.OfflinePlaces
 import com.headunit.launcher.PiperVoice
 import com.headunit.launcher.ImportedVehicle
+import com.headunit.launcher.WaitingMedia
 import com.headunit.launcher.OwnModel
 import com.headunit.launcher.ui.lighting.LightGroup
 import com.headunit.launcher.ui.lighting.LightId
@@ -2132,13 +2133,81 @@ private fun VehicleSection(prefs: Prefs) {
                 }
             }
         }
+        run {
+            // the waiting video or GIF: the driver's own file, played in
+            // a loop while no route guides, in place of the drawn logo
+            val mctx = LocalContext.current
+            val media = WaitingMedia.info(prefs)
+            fun mtoast(text: String) = android.widget.Toast.makeText(
+                mctx, text, android.widget.Toast.LENGTH_LONG).show()
+            val pickMedia = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()) { res ->
+                val uri = res.data?.data
+                    ?: return@rememberLauncherForActivityResult
+                val app = mctx.applicationContext
+                Thread {
+                    val why = try { WaitingMedia.import(app, prefs, uri) }
+                        catch (e: Throwable) { "unreadable" }
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        when (why) {
+                            null -> {
+                                prefs.setClusterWaitingFace("media")
+                                mtoast(L.t("Waiting video or GIF imported"))
+                            }
+                            "too big" -> mtoast(L.t(
+                                "That video or GIF is over 50 MB. Trim or compress it first and try again"))
+                            "not media" -> mtoast(L.t(
+                                "That file isn't an MP4, WebM or GIF"))
+                            else -> mtoast(L.t("Couldn't read that file"))
+                        }
+                    }
+                }.start()
+            }
+            fun chooseMedia() {
+                val tries = listOf(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .setType("*/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                            "video/mp4", "video/webm", "image/gif"))
+                        .addCategory(Intent.CATEGORY_OPENABLE),
+                    Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
+                        .addCategory(Intent.CATEGORY_OPENABLE),
+                )
+                var started = false
+                for (i in tries) {
+                    if (started) break
+                    try { pickMedia.launch(i); started = true }
+                    catch (e: Exception) { }
+                }
+                if (!started) mtoast(L.t(
+                    "No app on this unit can pick a file (try installing a file manager)"))
+            }
+            SItem(L.t("Import video or GIF"),
+                if (media != null) media.name + " · " +
+                    String.format(java.util.Locale.UK, "%.1f MB",
+                        media.size / (1024.0 * 1024.0))
+                else L.t("A short MP4, WebM or GIF shown while no route guides")) {
+                SButton(L.t(if (media == null) "Import" else "Change")) {
+                    chooseMedia()
+                }
+            }
+            if (media != null) SItem(L.t("Remove imported video or GIF"),
+                L.t("The waiting message takes its place")) {
+                SButton(L.t("Remove")) {
+                    WaitingMedia.remove(mctx.applicationContext, prefs)
+                }
+            }
+        }
         if (!hasVehicle) SItem(L.t("No vehicle imported yet"),
             L.t("Import your GLB and it breathes here while no route guides; until then the display shows the waiting message"))
         SChoice(L.t("Waiting screen"),
-            listOf("phrase" to L.t("Phrase"), "neon" to L.t("Neon logo")) +
+            listOf("phrase" to L.t("Phrase")) +
+                (if (WaitingMedia.info(prefs) != null)
+                    listOf("media" to L.t("Video or GIF")) else emptyList()) +
                 (if (hasVehicle) listOf("vehicle" to L.t("Vehicle"))
                 else emptyList()),
-            prefs.clusterWaitingFace(hasVehicle),
+            prefs.clusterWaitingFace(hasVehicle,
+                WaitingMedia.info(prefs) != null),
             L.t("What Arrow HUD shows while no route guides")) {
             prefs.setClusterWaitingFace(it) }
         SToggle(prefs, L.t("Car model"), PreferenceKeys.CLUSTER_CAR_MODEL, false,
@@ -3855,7 +3924,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, "")
             // the waiting face picked, read here so picking another one
             // recomposes the preview onto it straight away
-            val waitingFace = prefs.clusterWaitingFace(vehicleId != null)
+            val waitingFace = prefs.clusterWaitingFace(vehicleId != null,
+                WaitingMedia.info(prefs) != null)
             // the real next turn, read as the cluster reads it (updateArrowHud): the
             // manoeuvre, its distance and road, every lane while lane data is active,
             // the trip figures and the arrival address in the last stretch
@@ -4010,6 +4080,45 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 contentAlignment = Alignment.BottomCenter) {
                 Text(L.t("Couldn't show the imported model") +
                     (filamentReason?.let { " (" + it + ")" } ?: ""),
+                    color = Color(0xFFFFB4A2), fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold)
+            }
+            // The imported waiting video or GIF, looping over the phrase
+            // while it is the face picked, fitted proportionally as on
+            // the display; a file that will not play is said over it
+            val mediaInfo = WaitingMedia.info(prefs)
+            var mediaReason by remember(mediaInfo?.mediaId) {
+                mutableStateOf<String?>(null) }
+            if (waitingFace == "media" && mediaInfo != null &&
+                mediaReason == null) {
+                val mediaFile = remember(mediaInfo.mediaId) {
+                    WaitingMedia.file(previewCtx, prefs) }
+                if (mediaFile != null) key(mediaInfo.mediaId) {
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { vctx -> WaitingMediaView(vctx).apply {
+                            onFailed = { mediaReason = it } } },
+                        update = { v ->
+                            v.setState(
+                                active = poloPreview,
+                                file = mediaFile,
+                                kind = mediaInfo.kind,
+                                key = mediaInfo.mediaId,
+                                sizePct = poloSize,
+                                px = poloPx,
+                                py = poloPy,
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer { alpha = if (poloPreview) 1f else 0f },
+                    )
+                }
+            }
+            if (waitingFace == "media" && poloPreview &&
+                (mediaInfo == null || mediaReason != null)) Box(
+                Modifier.fillMaxSize().padding(bottom = 8.dp),
+                contentAlignment = Alignment.BottomCenter) {
+                Text(L.t("Couldn't play the imported video or GIF") +
+                    (mediaReason?.let { " (" + it + ")" } ?: ""),
                     color = Color(0xFFFFB4A2), fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold)
             }

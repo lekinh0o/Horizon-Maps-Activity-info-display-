@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.headunit.launcher.ImportedVehicle
+import com.headunit.launcher.WaitingMedia
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
@@ -271,16 +272,20 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
                         // the waiting face with no route guiding, the same
                         // selector as the Vehicle page (Vehicle only with a
-                        // model imported; phrase and neon need none)
+                        // model imported, Video or GIF only with a file;
+                        // importing either is on the phone)
                         if (cluster) item {
                             val hasVehicle = ImportedVehicle.info(prefs) != null
                             SetChoice("st-cluvehnoroute", L.t("Waiting screen"),
-                                listOf("phrase" to L.t("Phrase"),
-                                    "neon" to L.t("Neon logo")) +
+                                listOf("phrase" to L.t("Phrase")) +
+                                    (if (WaitingMedia.info(prefs) != null)
+                                        listOf("media" to L.t("Video or GIF"))
+                                    else emptyList()) +
                                     (if (hasVehicle) listOf(
                                         "vehicle" to L.t("Vehicle"))
                                     else emptyList()),
-                                prefs.clusterWaitingFace(hasVehicle),
+                                prefs.clusterWaitingFace(hasVehicle,
+                                    WaitingMedia.info(prefs) != null),
                                 L.t("What Arrow HUD shows while no route guides")) {
                                 prefs.setClusterWaitingFace(it) }
                         }
@@ -313,12 +318,15 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                         }
                         item { SetChoice("st-cluvehiclepanel", L.t("Waiting screen"),
-                            listOf("phrase" to L.t("Phrase"),
-                                "neon" to L.t("Neon logo")) +
+                            listOf("phrase" to L.t("Phrase")) +
+                                (if (WaitingMedia.info(prefs) != null)
+                                    listOf("media" to L.t("Video or GIF"))
+                                else emptyList()) +
                                 (if (hasVehicle) listOf(
                                     "vehicle" to L.t("Vehicle"))
                                 else emptyList()),
-                            prefs.clusterWaitingFace(hasVehicle),
+                            prefs.clusterWaitingFace(hasVehicle,
+                                WaitingMedia.info(prefs) != null),
                             L.t("What Arrow HUD shows while no route guides")) {
                             prefs.setClusterWaitingFace(it) } }
                         if (hasVehicle) item {

@@ -32,6 +32,8 @@ import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.Prefs
 import com.headunit.launcher.ImportedVehicle
+import com.headunit.launcher.WaitingMedia
+import com.headunit.launcher.ui.WaitingMediaView
 import com.headunit.launcher.ui.PoloFilamentView
 import com.headunit.launcher.ui.lighting.LightId
 import kotlin.math.roundToInt
@@ -458,6 +460,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var vehicleBytesId: String? = null
     private var vehicleFailedId: String? = null
     private var vehicleErrorView: android.widget.TextView? = null
+    /** The imported waiting video or GIF on this display, made on demand
+     *  like the vehicle view and let go whole off the waiting face. */
+    private var mediaView: WaitingMediaView? = null
+    private var mediaViewId: String? = null
+    private var mediaFailedId: String? = null
     private var alertShown: com.headunit.launcher.AlertInfo? = null
     private var barDens = 1f
     private var barText = ""
@@ -818,6 +825,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (arrowModeSet) {
             arrowModeSet = false
             dropVehicle()
+            dropMedia()
             arrowHudView?.visibility = android.view.View.GONE
             m.mapView.visibility = android.view.View.VISIBLE
             m.beamView.visibility = android.view.View.VISIBLE
@@ -1261,6 +1269,79 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         )
     }
 
+    /** Lets the waiting media view go whole and hides its error. */
+    private fun dropMedia() {
+        mediaView?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) }
+        mediaView = null; mediaViewId = null
+        vehicleErrorView?.visibility = android.view.View.GONE
+    }
+
+    /**
+     * The imported video or GIF on this display, Arrow HUD with no route:
+     * the same WaitingMediaView the phone preview wears, looping over the
+     * waiting phrase at the waiting face's own size and place, fitted
+     * proportionally to the window. Another face picked, no file imported
+     * or a route guiding: no view at all, so playback pauses by leaving.
+     * A file that will not play is said over the phrase with its reason,
+     * never a silent black box, and not retried until the import changes.
+     */
+    private fun updateWaitingMedia(waiting: Boolean, waitingFace: String) {
+        val root = vehicleRoot ?: return
+        val info = WaitingMedia.info(prefs)
+        val want = waiting && waitingFace == "media" && info != null
+        if (!want) {
+            if (mediaView != null) dropMedia()
+            if (waitingFace != "media" || info == null) mediaFailedId = null
+            return
+        }
+        val mid = info!!.mediaId
+        if (mediaFailedId == mid) {
+            vehicleErrorView?.visibility = android.view.View.VISIBLE
+            return
+        }
+        val file = WaitingMedia.file(carContext.applicationContext, prefs)
+        if (file == null) {
+            mediaFailedId = mid
+            vehicleErrorView?.text =
+                com.headunit.launcher.L.t("Couldn't play the imported video or GIF")
+            vehicleErrorView?.visibility = android.view.View.VISIBLE
+            android.util.Log.w("CarNav", "waiting media file unreadable on the panel")
+            return
+        }
+        var v = mediaView
+        if (v == null || mediaViewId != mid) {
+            dropMedia()
+            v = WaitingMediaView(root.context).apply {
+                onFailed = { reason ->
+                    mediaFailedId = mid
+                    vehicleErrorView?.text =
+                        com.headunit.launcher.L.t(
+                            "Couldn't play the imported video or GIF") +
+                            " (" + reason + ")"
+                    android.util.Log.w("CarNav",
+                        "waiting media failed on the panel: $reason")
+                    main.post { dropMedia()
+                        vehicleErrorView?.visibility = android.view.View.VISIBLE }
+                }
+            }
+            val at = arrowHudView?.let { root.indexOfChild(it) + 1 } ?: root.childCount
+            root.addView(v, at.coerceIn(0, root.childCount),
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT))
+            mediaView = v; mediaViewId = mid
+            vehicleErrorView?.visibility = android.view.View.GONE
+        }
+        v.setState(
+            active = true,
+            file = file,
+            kind = info.kind,
+            key = mid,
+            sizePct = prefs.clusterArrowPoloSize(),
+            px = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0).coerceIn(-2000, 2000),
+            py = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0).coerceIn(-2000, 2000),
+        )
+    }
+
     private fun updateArrowHud(e: NavEngine?, night: Boolean) {
         val v = arrowHudView ?: return
         if (!arrowModeSet) {
@@ -1281,8 +1362,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val imp = e?.imperial == true
         val waiting = eta == null
         val waitingFace = prefs.clusterWaitingFace(
-            ImportedVehicle.modelId(prefs) != null)
+            ImportedVehicle.modelId(prefs) != null,
+            WaitingMedia.info(prefs) != null)
         updateVehicle(waiting, night, waitingFace)
+        updateWaitingMedia(waiting, waitingFace)
         val maneuver = when {
             waiting -> "STRAIGHT"
             turn != null -> turn.maneuver
@@ -1367,9 +1450,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             addrH = prefs.clusterArrowAddrWH().second,
             lanes = lanes,
             // no route: the waiting face picked in the menus - the phrase
-            // in the arrows' neon, the neon logo, or the phrase with the
-            // imported 3D vehicle over it (updateVehicle) - sized and
-            // placed by the waiting face's own controls either way
+            // in the arrows' neon, or the phrase with the imported video
+            // or GIF (updateWaitingMedia) or 3D vehicle (updateVehicle)
+            // over it - sized and placed by its own controls either way
             waitingFace = waitingFace,
             waitingText = com.headunit.launcher.L.t("Start your journey"),
             poloSize = prefs.clusterArrowPoloSize(),
@@ -1799,8 +1882,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
  * their own pill at the place picked in the menus. Black day and night alike - it is a HUD -
  * with the glow held back a little by day so it reads in sun without glaring. No route: the
  * waiting face picked in the menus: the message ("Inicie sua viagem") in the same neon
- * tube as the arrows, the VW Polo neon logo drawn in that tube, or the message with an
- * imported GLB over it (the cluster's own Filament view, as in the phone preview) - sized
+ * tube as the arrows, or the message with the imported video or GIF, or an
+ * imported GLB over it (the cluster's own views, as in the phone preview) - sized
  * and placed as the menus say either way. Drawn in the cluster window's own units (about 1010x376
  * visible) and scaled to whatever box it is given, so the phone preview shows it in miniature
  * exactly as the display does. Only redrawn when what it shows changes (setData).
@@ -1857,173 +1940,8 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     private var poloPx = 0
     private var poloPy = 0
     private var poloBreath = 100
-    // when the neon waiting face last came on screen: its intro plays from there
-    private var neonStartMs = 0L
     private var sig = ""
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-
-    /**
-     * The neon waiting face's scene, traced from the reference video in a
-     * 960x720 composition (its own 478x356 frame, doubled): the big VW badge
-     * alone over a wet floor, the car's front silhouette rising behind it,
-     * headlights igniting, the full front, then the turn to the front
-     * three-quarter with the POLO MK6 plate. One prebuilt path per stage of
-     * that sequence, only translated/scaled/faded per frame, so the
-     * animation allocates nothing and fits any window by its tighter side.
-     */
-    private val neonLogoCircle: android.graphics.Path by lazy {
-        android.graphics.Path().apply {
-            addCircle(480f, 360f, 215f, android.graphics.Path.Direction.CW)
-        }
-    }
-    /** The badge's letters as bands, not centrelines: a centreline V over W
-     *  reads as an X, the video's thick chrome letters read as VW. The V's
-     *  point meets the W's middle peak, as the badge has it. */
-    private val neonLogoLetters: android.graphics.Path by lazy {
-        android.graphics.Path().apply {
-            moveTo(340f, 190f); lineTo(392f, 190f); lineTo(480f, 362f)
-            lineTo(568f, 190f); lineTo(620f, 190f); lineTo(480f, 432f); close()
-            moveTo(285f, 270f); lineTo(337f, 270f); lineTo(402f, 472f)
-            lineTo(480f, 332f); lineTo(558f, 472f); lineTo(623f, 270f)
-            lineTo(675f, 270f); lineTo(558f, 556f); lineTo(480f, 432f)
-            lineTo(402f, 556f); close()
-        }
-    }
-    /** The front silhouette that rises behind the badge: roof, pillars,
-     *  fender peaks and the body's sides down to the floor. */
-    private val neonFrontOutline: android.graphics.Path by lazy {
-        android.graphics.Path().apply {
-            moveTo(300f, 245f)
-            cubicTo(370f, 228f, 590f, 228f, 660f, 245f)
-            cubicTo(705f, 285f, 735f, 325f, 748f, 365f)
-            cubicTo(790f, 385f, 820f, 420f, 828f, 470f)
-            lineTo(822f, 585f)
-            cubicTo(700f, 602f, 260f, 602f, 138f, 585f)
-            lineTo(132f, 470f)
-            cubicTo(140f, 420f, 170f, 385f, 212f, 365f)
-            cubicTo(225f, 325f, 255f, 285f, 300f, 245f)
-            // the fenders' shoulder lines
-            moveTo(212f, 365f); cubicTo(180f, 400f, 160f, 430f, 150f, 465f)
-            moveTo(748f, 365f); cubicTo(780f, 400f, 800f, 430f, 810f, 465f)
-        }
-    }
-    /** The front's details, drawn in after the headlights: mirrors,
-     *  windshield base, hood creases, grille bar, intakes and lower lip. */
-    private val neonFrontDetail: android.graphics.Path by lazy {
-        android.graphics.Path().apply {
-            moveTo(205f, 350f)
-            cubicTo(170f, 335f, 140f, 340f, 132f, 358f)
-            cubicTo(145f, 375f, 185f, 378f, 208f, 368f)
-            moveTo(208f, 362f); lineTo(230f, 374f)
-            moveTo(755f, 350f)
-            cubicTo(790f, 335f, 820f, 340f, 828f, 358f)
-            cubicTo(815f, 375f, 775f, 378f, 752f, 368f)
-            moveTo(752f, 362f); lineTo(730f, 374f)
-            moveTo(232f, 368f); lineTo(728f, 368f)
-            moveTo(250f, 368f); cubicTo(220f, 400f, 200f, 425f, 185f, 445f)
-            moveTo(710f, 368f); cubicTo(740f, 400f, 760f, 425f, 775f, 445f)
-            moveTo(300f, 502f); lineTo(660f, 502f)
-            moveTo(158f, 538f); lineTo(255f, 528f); lineTo(292f, 582f)
-            lineTo(190f, 592f); cubicTo(165f, 575f, 155f, 555f, 158f, 538f)
-            moveTo(802f, 538f); lineTo(705f, 528f); lineTo(668f, 582f)
-            lineTo(770f, 592f); cubicTo(795f, 575f, 805f, 555f, 802f, 538f)
-            moveTo(145f, 592f); cubicTo(350f, 606f, 610f, 606f, 815f, 592f)
-        }
-    }
-    /** The front headlights: housings, the DRL strip inside each and the
-     *  projector, lit brighter than the body as the video has them. */
-    private val neonFrontLights: android.graphics.Path by lazy {
-        android.graphics.Path().apply {
-            moveTo(158f, 448f); lineTo(302f, 472f); lineTo(312f, 508f)
-            lineTo(178f, 506f); cubicTo(160f, 490f, 152f, 468f, 158f, 448f); close()
-            moveTo(172f, 462f); lineTo(296f, 484f); lineTo(300f, 496f); lineTo(185f, 494f)
-            addCircle(215f, 482f, 13f, android.graphics.Path.Direction.CW)
-            moveTo(802f, 448f); lineTo(658f, 472f); lineTo(648f, 508f)
-            lineTo(782f, 506f); cubicTo(800f, 490f, 808f, 468f, 802f, 448f); close()
-            moveTo(788f, 462f); lineTo(664f, 484f); lineTo(660f, 496f); lineTo(775f, 494f)
-            addCircle(745f, 482f, 13f, android.graphics.Path.Direction.CW)
-        }
-    }
-    /** The final front three-quarter: outline, glass, hood and belt lines,
-     *  doors, intakes, arches and spoked wheels. */
-    private val neonCarPath: android.graphics.Path by lazy {
-        android.graphics.Path().apply {
-            moveTo(78f, 438f)
-            cubicTo(85f, 405f, 120f, 382f, 175f, 368f)
-            lineTo(232f, 342f)
-            cubicTo(300f, 270f, 350f, 210f, 402f, 178f)
-            cubicTo(500f, 158f, 640f, 154f, 742f, 166f)
-            cubicTo(815f, 195f, 858f, 250f, 874f, 320f)
-            cubicTo(882f, 380f, 884f, 460f, 872f, 528f)
-            // glass: windshield, front and rear side windows, pillars
-            moveTo(232f, 342f); lineTo(402f, 178f)
-            cubicTo(470f, 164f, 530f, 162f, 566f, 170f)
-            lineTo(578f, 338f); lineTo(232f, 342f)
-            moveTo(592f, 182f); lineTo(678f, 180f); lineTo(692f, 302f)
-            lineTo(588f, 312f); close()
-            moveTo(706f, 188f)
-            cubicTo(755f, 200f, 795f, 240f, 812f, 300f)
-            lineTo(704f, 302f); close()
-            // hood, belt and character lines
-            moveTo(110f, 392f); cubicTo(260f, 368f, 430f, 350f, 578f, 338f)
-            moveTo(588f, 330f); cubicTo(680f, 318f, 790f, 305f, 868f, 292f)
-            moveTo(610f, 385f); cubicTo(700f, 365f, 800f, 345f, 868f, 330f)
-            moveTo(650f, 505f); lineTo(800f, 478f)
-            // doors and handles
-            moveTo(692f, 312f); lineTo(700f, 520f)
-            moveTo(800f, 305f); lineTo(812f, 505f)
-            moveTo(720f, 355f); lineTo(755f, 352f)
-            moveTo(825f, 345f); lineTo(852f, 342f)
-            // grille bars and the mirror
-            moveTo(188f, 428f); lineTo(398f, 420f)
-            moveTo(190f, 452f); lineTo(400f, 448f)
-            moveTo(578f, 302f)
-            cubicTo(552f, 292f, 532f, 298f, 530f, 314f)
-            cubicTo(545f, 328f, 570f, 326f, 582f, 318f)
-            // bumper, intakes, lower lip and skirt
-            moveTo(78f, 438f); lineTo(82f, 545f)
-            cubicTo(160f, 565f, 360f, 568f, 520f, 558f)
-            moveTo(388f, 492f); lineTo(522f, 476f); lineTo(548f, 544f)
-            lineTo(422f, 556f); cubicTo(400f, 535f, 388f, 515f, 388f, 492f)
-            moveTo(84f, 482f); lineTo(142f, 476f); lineTo(152f, 532f); lineTo(88f, 536f)
-            moveTo(700f, 532f); lineTo(770f, 522f)
-            // wheel arches, tyres, rims and spokes
-            addArc(android.graphics.RectF(524f, 410f, 700f, 586f), 180f, 180f)
-            addArc(android.graphics.RectF(764f, 418f, 912f, 566f), 180f, 180f)
-            addCircle(612f, 498f, 74f, android.graphics.Path.Direction.CW)
-            addCircle(612f, 498f, 52f, android.graphics.Path.Direction.CW)
-            addCircle(838f, 492f, 60f, android.graphics.Path.Direction.CW)
-            addCircle(838f, 492f, 42f, android.graphics.Path.Direction.CW)
-            moveTo(612f, 446f); lineTo(612f, 550f)
-            moveTo(567f, 472f); lineTo(657f, 524f)
-            moveTo(657f, 472f); lineTo(567f, 524f)
-            moveTo(560f, 498f); lineTo(664f, 498f)
-            moveTo(838f, 450f); lineTo(838f, 534f)
-            moveTo(802f, 471f); lineTo(874f, 513f)
-            moveTo(874f, 471f); lineTo(802f, 513f)
-            moveTo(796f, 492f); lineTo(880f, 492f)
-        }
-    }
-    /** The three-quarter's headlights, near one larger, DRL strip and
-     *  projector inside each, as the front's are. */
-    private val neonCarLights: android.graphics.Path by lazy {
-        android.graphics.Path().apply {
-            moveTo(98f, 408f); lineTo(178f, 400f); lineTo(188f, 444f)
-            lineTo(108f, 450f); cubicTo(96f, 436f, 92f, 420f, 98f, 408f); close()
-            moveTo(108f, 418f); lineTo(176f, 412f)
-            addCircle(135f, 424f, 11f, android.graphics.Path.Direction.CW)
-            moveTo(402f, 402f); lineTo(542f, 386f)
-            cubicTo(558f, 402f, 560f, 424f, 548f, 442f)
-            lineTo(420f, 452f); cubicTo(404f, 438f, 396f, 420f, 402f, 402f); close()
-            moveTo(418f, 416f); lineTo(540f, 402f); lineTo(544f, 424f); lineTo(430f, 436f)
-            addCircle(500f, 416f, 14f, android.graphics.Path.Direction.CW)
-        }
-    }
-    private val neonFloor = android.graphics.RectF(90f, 585f, 870f, 670f)
-    private val neonPlate = android.graphics.RectF(150f, 468f, 332f, 516f)
-    // the tube's passes: halo, glow, body and filament, width and alpha each
-    private val neonPassW = floatArrayOf(4.2f, 2.4f, 1.15f, 0.5f)
-    private val neonPassA = intArrayOf(38, 88, 230, 255)
 
     init {
         // the glow is a blur, which the hardware canvas skips: a software layer, redrawn only
@@ -2055,10 +1973,6 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             lanes.joinToString(";") { (d, on) -> d.joinToString(",") { "${it.first}${if (it.second) 1 else 0}" } + (if (on) "*" else "") }
         if (s == sig) return
         sig = s
-        if (waiting && waitingFace == "neon" &&
-            !(this.waiting && this.waitingFace == "neon")) {
-            neonStartMs = android.os.SystemClock.uptimeMillis()
-        }
         this.maneuver = maneuver; this.distText = distText; this.roadText = roadText
         this.totalText = totalText; this.totalPos = totalPos; this.accent = accent
         this.night = night; this.waiting = waiting; this.textScale = textScale
@@ -2099,84 +2013,6 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
-    /** Smooth 0-to-1 ramp between [a] and [b] seconds, the animation's
-     *  every fade and emergence. */
-    private fun stage(t: Float, a: Float, b: Float): Float {
-        val x = ((t - a) / (b - a)).coerceIn(0f, 1f)
-        return x * x * (3f - 2f * x)
-    }
-
-    /** One neon path in the tube's four passes - halo, glow, body, bright
-     *  filament - at [baseWidth] reference units and [alphaScale] of full.
-     *  No blur mask: the wide translucent passes are the glow, which keeps
-     *  the animated scene cheap on the software canvas. */
-    private fun drawNeon(canvas: android.graphics.Canvas, path: android.graphics.Path,
-                         baseWidth: Float, alphaScale: Float) {
-        if (alphaScale <= 0.01f) return
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeCap = android.graphics.Paint.Cap.ROUND
-        paint.strokeJoin = android.graphics.Paint.Join.ROUND
-        paint.maskFilter = null
-        for (i in neonPassW.indices) {
-            paint.strokeWidth = baseWidth * neonPassW[i]
-            paint.color = alpha(
-                when (i) {
-                    2 -> lighten(accent, 0.3f)
-                    3 -> lighten(accent, 0.75f)
-                    else -> accent
-                },
-                (neonPassA[i] * alphaScale).toInt().coerceIn(0, 255))
-            canvas.drawPath(path, paint)
-        }
-    }
-
-    /** The wet floor's mirror of [path]: flipped under the floor line,
-     *  compressed and faint, clipped to below it. */
-    private fun drawNeonReflection(canvas: android.graphics.Canvas,
-                                   path: android.graphics.Path,
-                                   baseWidth: Float, alphaScale: Float) {
-        if (alphaScale <= 0.01f) return
-        canvas.save()
-        canvas.clipRect(0f, 592f, 960f, 720f)
-        canvas.translate(0f, 592f * 1.34f)
-        canvas.scale(1f, -0.34f)
-        drawNeon(canvas, path, baseWidth, alphaScale * 0.16f)
-        canvas.restore()
-    }
-
-    /** The whole badge: ring, and the letter bands filled translucent
-     *  under their neon outline, as the video's chrome letters glow. */
-    private fun drawLogo(canvas: android.graphics.Canvas, alphaScale: Float) {
-        if (alphaScale <= 0.01f) return
-        paint.style = android.graphics.Paint.Style.FILL
-        paint.maskFilter = null
-        paint.color = alpha(accent, (95f * alphaScale).toInt().coerceIn(0, 255))
-        canvas.drawPath(neonLogoLetters, paint)
-        drawNeon(canvas, neonLogoLetters, 5f, alphaScale)
-        drawNeon(canvas, neonLogoCircle, 13f, alphaScale)
-    }
-
-    /** The small VW badge on a grille: the big badge's own path, scaled
-     *  down around its centre. */
-    private fun drawBadge(canvas: android.graphics.Canvas, cx: Float, cy: Float,
-                          r: Float, alphaScale: Float) {
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.scale(r / 215f, r / 215f)
-        canvas.translate(-480f, -360f)
-        drawLogo(canvas, alphaScale)
-        canvas.restore()
-    }
-
-    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        // coming back on screen replays the intro, as opening the preview does
-        if (visibility == android.view.View.VISIBLE && waiting && waitingFace == "neon") {
-            neonStartMs = android.os.SystemClock.uptimeMillis()
-            invalidate()
-        }
-    }
-
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat(); val h = height.toFloat()
@@ -2207,127 +2043,6 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             val glowA = ((if (night) 165 else 95) * (0.75f + 0.25f * breath * pulse)).toInt()
             val edge = lighten(accent, 0.35f)
             val filament = lighten(accent, 0.65f)
-            if (waitingFace == "neon") {
-                // the reference video, recreated vectorially: the big VW
-                // badge alone over the wet floor, the front silhouette
-                // rising behind it as the badge fades, headlights igniting,
-                // the full front, then the turn to the front three-quarter
-                // with the POLO MK6 plate - held, breathing, then a fade
-                // back to the badge. The 960x720 composition is fitted by
-                // the tighter side into whatever window the display gives,
-                // so the proportion never stretches at any size; the
-                // waiting face's percent, text size and 20 px nudges place
-                // it as they place the phrase. Colour is the HUD colour:
-                // the video's blue and red are the same scene recoloured
-                if (neonStartMs == 0L) neonStartMs = android.os.SystemClock.uptimeMillis()
-                val cycleMs = 8600L
-                val t = ((android.os.SystemClock.uptimeMillis() - neonStartMs) % cycleMs) / 1000f
-                val fadeOut = 1f - stage(t, 7.9f, 8.5f)
-                val pulse = 0.92f + 0.08f * breath * kotlin.math.sin(t * 2.2f)
-                val logoA = (1f - stage(t, 0.7f, 1.7f)) * fadeOut * pulse
-                val logoScale = 1f - 0.08f * stage(t, 0.7f, 1.7f)
-                val rot = stage(t, 2.9f, 3.9f)
-                val frontA = stage(t, 0.6f, 1.5f) * (1f - rot) * fadeOut
-                val frontDetailA = stage(t, 1.9f, 2.7f) * (1f - rot) * fadeOut
-                // the headlights strike with a brief flicker as they ignite
-                val flicker = if (t in 1.35f..1.75f)
-                    0.78f + 0.22f * kotlin.math.sin(t * 90f) else 1f
-                val frontLightA = stage(t, 1.35f, 1.9f) * (1f - rot) * fadeOut * flicker
-                val carA = rot * fadeOut
-                val carLightA = carA * pulse
-                val plateA = stage(t, 3.55f, 4.05f) * fadeOut
-                val fit = minOf(aw / 960f, ah / 720f) * 0.98f *
-                    poloSize.coerceIn(50, 200) / 100f * textScale
-                val cx = (left + aw / 2f + poloPx * u)
-                    .coerceIn(left + aw * 0.1f, right - aw * 0.1f)
-                val cy = (top + ah / 2f + poloPy * u)
-                    .coerceIn(top + ah * 0.15f, bottom - ah * 0.15f)
-                canvas.save()
-                canvas.translate(cx - 480f * fit, cy - 360f * fit)
-                canvas.scale(fit, fit)
-                // the wet floor: a soft pool of light and its streaks
-                paint.style = android.graphics.Paint.Style.FILL
-                paint.maskFilter = android.graphics.BlurMaskFilter(
-                    maxOf(1f, 18f * fit), android.graphics.BlurMaskFilter.Blur.NORMAL)
-                paint.color = alpha(accent,
-                    (34f * fadeOut * pulse).toInt().coerceIn(0, 255))
-                canvas.drawOval(neonFloor, paint)
-                paint.maskFilter = null
-                paint.style = android.graphics.Paint.Style.STROKE
-                paint.strokeCap = android.graphics.Paint.Cap.ROUND
-                for (i in 0..4) {
-                    val y = 600f + i * 17f
-                    val half = 300f - i * 42f
-                    paint.strokeWidth = 2.4f - i * 0.3f
-                    paint.color = alpha(accent,
-                        ((30 - i * 5) * fadeOut).toInt().coerceIn(0, 255))
-                    canvas.drawLine(480f - half, y, 480f + half, y, paint)
-                }
-                // reflections first, under everything they mirror
-                canvas.save()
-                canvas.translate(480f, 360f); canvas.scale(logoScale, logoScale)
-                canvas.translate(-480f, -360f)
-                drawNeonReflection(canvas, neonLogoCircle, 13f, logoA)
-                drawNeonReflection(canvas, neonLogoLetters, 5f, logoA)
-                canvas.restore()
-                drawNeonReflection(canvas, neonFrontOutline, 4.2f, frontA)
-                drawNeonReflection(canvas, neonCarPath, 4.2f, carA)
-                // the front, narrowing and drifting as the turn begins
-                if (frontA > 0.01f || frontDetailA > 0.01f || frontLightA > 0.01f) {
-                    canvas.save()
-                    canvas.translate(480f + 16f * rot, 430f)
-                    canvas.scale(1f - 0.07f * rot, 1f)
-                    canvas.translate(-480f, -430f)
-                    drawNeon(canvas, neonFrontOutline, 4.2f, frontA)
-                    drawNeon(canvas, neonFrontDetail, 3.8f, frontDetailA)
-                    drawNeon(canvas, neonFrontLights, 6.2f, frontLightA)
-                    drawBadge(canvas, 480f, 498f, 34f, frontDetailA)
-                    canvas.restore()
-                }
-                // the three-quarter it turns into, widening into place
-                if (carA > 0.01f) {
-                    canvas.save()
-                    canvas.translate(480f - 20f * (1f - rot), 430f)
-                    canvas.scale(0.95f + 0.05f * rot, 1f)
-                    canvas.translate(-480f, -430f)
-                    drawNeon(canvas, neonCarPath, 4.2f, carA)
-                    drawNeon(canvas, neonCarLights, 6.2f, carLightA)
-                    drawBadge(canvas, 293f, 434f, 30f, carA)
-                    if (plateA > 0.01f) {
-                        paint.style = android.graphics.Paint.Style.FILL
-                        paint.maskFilter = null
-                        paint.color = alpha(shade(accent, 0.35f),
-                            (200f * plateA).toInt().coerceIn(0, 255))
-                        canvas.drawRect(neonPlate, paint)
-                        paint.typeface = android.graphics.Typeface.create(
-                            android.graphics.Typeface.DEFAULT,
-                            android.graphics.Typeface.BOLD)
-                        paint.textAlign = android.graphics.Paint.Align.CENTER
-                        paint.letterSpacing = 0.06f
-                        paint.textSize = 33f
-                        paint.color = alpha(lighten(accent, 0.85f),
-                            (255f * plateA).toInt().coerceIn(0, 255))
-                        canvas.drawText("POLO MK6", 241f, 503f, paint)
-                        paint.letterSpacing = 0f
-                        paint.typeface = android.graphics.Typeface.DEFAULT
-                        paint.textAlign = android.graphics.Paint.Align.LEFT
-                    }
-                    canvas.restore()
-                }
-                // the badge over all of it while it lasts
-                if (logoA > 0.01f) {
-                    canvas.save()
-                    canvas.translate(480f, 360f); canvas.scale(logoScale, logoScale)
-                    canvas.translate(-480f, -360f)
-                    drawLogo(canvas, logoA)
-                    canvas.restore()
-                }
-                canvas.restore()
-                // brisk while the scene moves, gentle while it holds; only
-                // ever asked for on screen, so it pauses off it
-                if (isShown) postInvalidateDelayed(if (t < 4.2f || t > 7.8f) 33L else 72L)
-                return
-            }
             paint.typeface = android.graphics.Typeface.create(
                 android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             paint.textAlign = android.graphics.Paint.Align.CENTER
