@@ -147,17 +147,16 @@ private val sections: List<Section> get() = listOf(
     Section(L.t("Performance"), L.t("Smoothness on slower head units, demo"), Icons.Rounded.Speed, Color(0xFF9CA4BF)),
     Section(L.t("Keys & accounts"), L.t("Map keys and search"), Icons.Rounded.VpnKey, Color(0xFF9CA4BF)),
     Section(L.t("About & backup"), L.t("Feedback, updates, permissions, backup"), Icons.Rounded.Info, Color(0xFF9CA4BF)),
-    // (last in the list so every number above stays the same, but shown first: see sectionOrder)
+    // (last in the list so every number above stays the same; shown under Map > Device)
     Section(L.t("Basics"), L.t("Language and units"), Icons.Rounded.Tune, Color(0xFF34A853)),
-    // (also last, for the same reason, but shown under Panel after Device: see sectionOrder)
+    // (also last, for the same reason; these two are the Panel and Vehicle destinations)
     Section(L.t("Driver's display"), L.t("Map, turn card and alerts in the instrument cluster"), Icons.Rounded.Navigation, Color(0xFF9CA4BF), "PANEL"),
     Section(L.t("Vehicle"), L.t("Model, colour, lighting and imported GLB"), Icons.Rounded.DirectionsCar, Color(0xFF9CA4BF)),
 )
 
-/** The order the sections are shown in the list. Basics is number 18 so that no other section's number changed (SettingsIndex, the saved page and the "open Settings at..." shortcuts all use them). */
-// Panel (19, 20) closes the list as its own group, after Device, so Performance/Keys/About
-// don't fall under its heading; the numbers themselves don't change
-private val sectionOrder = listOf(18, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20)
+// Basics is number 18 and Panel/Vehicle 19/20 so that no section's number
+// changed (SettingsIndex, the saved page and the "open Settings at..."
+// shortcuts all use them); the destinations above carry the shown order.
 
 /** Lets a row in one page open another page (and light up the setting there): the page number, and the setting's title. */
 internal val LocalSettingsGo = androidx.compose.runtime.compositionLocalOf<(Int, String?) -> Unit> { { _, _ -> } }
@@ -170,17 +169,123 @@ fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     CompositionLocalProvider(LocalVw provides v) { SettingsBody(prefs, engine, onClose) }
 }
 
+/**
+ * One disclosure row: a tappable header card with a chevron, and its
+ * content under it only while open. Fine adjustment lives behind these
+ * (Advanced, Individual lights) instead of in the first screenful; the
+ * settings search opens the relevant one when it jumps to a setting
+ * inside, so nothing hidden is unreachable.
+ */
+@Composable
+private fun SDisclosure(title: String, sub: String? = null, open: Boolean,
+                        onToggle: () -> Unit, content: @Composable () -> Unit) {
+    val c = LocalVw.current
+    SGroup {
+        SItem(title, sub, onClick = onToggle) {
+            Icon(Icons.Rounded.ChevronRight, null, tint = c.sub,
+                modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = if (open) 90f else 0f })
+        }
+    }
+    if (open) content()
+}
+
+/** The three destinations of the minimalist phone interface, in mockup order. */
+private val destinations = listOf(
+    Triple("panel", "Panel", Icons.Rounded.Navigation),
+    Triple("vehicle", "Vehicle", Icons.Rounded.DirectionsCar),
+    Triple("map", "Map", Icons.Rounded.Map),
+)
+
+/** Panel / Vehicle / Map: a bottom bar on a narrow screen, a slim rail on a wide one. */
+@Composable
+private fun DestinationNav(dest: String, vertical: Boolean, onPick: (String) -> Unit) {
+    val c = LocalVw.current
+    val pick: @Composable (Triple<String, String, ImageVector>, Modifier) -> Unit = { (id, label, icon), mod ->
+        val on = id == dest
+        Column(
+            mod.clip(RoundedCornerShape(16.dp))
+                .background(if (on) c.accent.copy(alpha = 0.14f) else Color.Transparent)
+                .clickable { onPick(id) }.padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(icon, null, tint = if (on) c.accent else c.sub, modifier = Modifier.size(24.dp))
+            Text(L.t(label), color = if (on) c.accent else c.sub, fontSize = 13.sp,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+        }
+    }
+    if (vertical) Column(
+        Modifier.width(92.dp).fillMaxHeight().clip(Look.PanelShape).background(c.panel).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (d in destinations) pick(d, Modifier.fillMaxWidth())
+    } else Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.panel).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (d in destinations) pick(d, Modifier.weight(1f))
+    }
+}
+
+/**
+ * The Map destination's home: the four old list headings (Map, Driving,
+ * You, Device - Basics included under Device) as four rows, each opening
+ * onto its existing sections, which keep their numbers and open as
+ * subpages with a back arrow. At most the four rows (plus the banners
+ * above them) are on show at once.
+ */
+@Composable
+private fun MapHomeSection(onOpen: (Int) -> Unit) {
+    val c = LocalVw.current
+    var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    val groups = listOf(
+        "MAP" to listOf(0, 1, 2, 3, 4),
+        "DRIVING" to listOf(5, 6, 7, 8, 9),
+        "YOU" to listOf(10, 11, 12),
+        "DEVICE" to listOf(13, 14, 15, 16, 17, 18),
+    )
+    for ((heading, members) in groups) {
+        SDisclosure(L.t(heading), open = openGroup == heading,
+            onToggle = { openGroup = if (openGroup == heading) null else heading }) {
+            SGroup {
+                for (i in members) {
+                    val sec = sections[i]
+                    SItem(sec.title, sec.sub, onClick = { onOpen(i) }) {
+                        Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val c = LocalVw.current
-    // opens on the page you were last on (kept between visits)
+    // opens on the page you were last on (kept between visits); the page
+    // numbers are unchanged, they now sit under the three destinations
+    // (Panel is section 19, Vehicle 20, every other section under Map)
     var cat by rememberSaveable { mutableIntStateOf(prefs.i("settingscat", 18).coerceIn(0, sections.size - 1)) }
     androidx.compose.runtime.LaunchedEffect(cat) { prefs.put("settingscat", cat) }
-    // portrait / narrow: one pane at a time (the section list, or the open section with a back arrow)
     val narrowS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
-    var showList by rememberSaveable { mutableStateOf(true) }
-    androidx.activity.compose.BackHandler(enabled = narrowS && !showList) { showList = true }
-    // the Google Play testers invitation, opened from the banner at the top of the list
+    // the Map destination's home (its four group rows) instead of a section
+    var mapHome by rememberSaveable { mutableStateOf(false) }
+    val dest = if (mapHome) "map" else when (cat) { 19 -> "panel"; 20 -> "vehicle"; else -> "map" }
+    val mapSubpage = !mapHome && cat !in 19..20
+    androidx.activity.compose.BackHandler(enabled = mapSubpage) { mapHome = true }
+    // which driver-display profile the Panel destination edits. With style
+    // by day and night off, picking a style in the selector also activates
+    // it; with it on, the selector only chooses between the day and night
+    // profiles and the active style is untouched. A jump from the search
+    // may point it at another profile so that setting can be shown at all,
+    // without activating it - "Editing: ..." says whose controls these are
+    var editing by rememberSaveable {
+        mutableStateOf(
+            (if (prefs.clusterAutoStyle()) prefs.clusterDayStyle()
+             else prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic"))
+                .takeIf { it in setOf("classic", "hud", "arrow") } ?: "classic")
+    }
+    // the Google Play testers invitation, opened from the banner on the Map home
     var playInvite by remember { mutableStateOf(false) }
     // Horizon Maps Plus (Play edition, once its key server is set up)
     var plusOpen by remember { mutableStateOf(false) }
@@ -201,22 +306,21 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             words.all { hay.contains(it) }
         }.sortedBy { val t = it.title.lowercase() + " " + L.t(it.title).lowercase(); if (t.startsWith(words[0]) || L.t(it.title).lowercase().startsWith(words[0])) 0 else if (t.contains(words[0])) 1 else 2 }.take(40)
     }
-    CompositionLocalProvider(LocalSettingsGo provides { to: Int, find: String? -> cat = to; highlight = find; showList = false }) {
-    Row(Modifier.fillMaxSize().background(c.bg).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        // the list of sections
-        if (!narrowS || showList) Column(
-            Modifier.then(if (narrowS) Modifier.fillMaxWidth() else Modifier.width(290.dp)).fillMaxHeight().clip(Look.PanelShape).background(c.panel).verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(Look.HEAD_BTN).clip(CircleShape).background(c.tile).pressClick(onClose), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.ArrowBack, L.t("Back to the map"), tint = c.text, modifier = Modifier.size(24.dp))
-                }
-                Text(L.t("Settings"), color = c.text, fontSize = Look.T_BIG, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
+    fun go(to: Int, find: String?) { cat = to; highlight = find; mapHome = false; query = "" }
+    CompositionLocalProvider(LocalSettingsGo provides { to: Int, find: String? -> go(to, find) }) {
+    Column(Modifier.fillMaxSize().background(c.bg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // search every setting by name, on top of every destination; the
+        // arrow goes back to the Map home from a subpage, else to the map
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(Look.HEAD_BTN).clip(CircleShape).background(c.tile)
+                .pressClick { if (mapSubpage) mapHome = true else onClose() },
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.ArrowBack,
+                    L.t(if (mapSubpage) "All settings" else "Back to the map"),
+                    tint = c.text, modifier = Modifier.size(24.dp))
             }
-            // search every setting by name
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp).height(52.dp).clip(RoundedCornerShape(50)).background(c.tile).padding(horizontal = 16.dp),
+                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(50)).background(c.tile).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Rounded.Search, null, tint = c.sub, modifier = Modifier.size(20.dp))
@@ -233,162 +337,202 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                 }
                 if (query.isNotEmpty()) Icon(Icons.Rounded.Close, L.t("Clear"), tint = c.sub, modifier = Modifier.size(20.dp).clickable { query = ""; focus.clearFocus() })
             }
-            if (words.isNotEmpty()) {
+        }
+        if (words.isNotEmpty()) {
+            // the search results take the content's place; picking one opens
+            // its section (and destination) with the setting lit up, opening
+            // any disclosure it lives behind
+            Column(
+                Modifier.weight(1f).fillMaxWidth().clip(Look.PanelShape).background(c.panel)
+                    .verticalScroll(rememberScrollState()).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 if (matches.isEmpty()) Text(L.t("Nothing matches \"{0}\"", query.trim()), color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(10.dp))
                 matches.forEach { r ->
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
-                            cat = r.section; highlight = r.title; query = ""; focus.clearFocus(); showList = false
+                            go(r.section, r.title); focus.clearFocus()
                         }.padding(horizontal = 12.dp, vertical = 9.dp),
                     ) {
                         Text(L.t(r.title), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(sections[r.section].title + (if (r.group.isNotBlank()) " · " + L.t(r.group) else ""), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-            } else {
-            // GitHub edition: a small banner about the coming Google Play version; tapping it opens the testers invitation
-            if (BuildConfig.STORE != "play") PlayBanner(c) { playInvite = true }
-            if (com.headunit.launcher.Plus.offered) PlusBanner { plusOpen = true }
-            sectionOrder.forEach { i ->
-                val s = sections[i]
-                // the small group headings in the list: Map, Driving, You, Device, Panel
-                if (s.heading != null) Text(L.t(s.heading), color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                    modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp))
-                val on = i == cat
-                val rowBg by androidx.compose.animation.animateColorAsState(if (on) c.accent.copy(alpha = 0.16f) else Color.Transparent, androidx.compose.animation.core.tween(200), label = "secBg")
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(rowBg).clickable { cat = i; highlight = null; showList = false }.padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(s.tint.copy(alpha = if (on) 0.26f else 0.16f)), contentAlignment = Alignment.Center) {
-                        Icon(s.icon, null, tint = s.tint, modifier = Modifier.size(22.dp))
-                    }
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text(s.title, color = if (on) c.accent else c.text, fontSize = Look.T_BODY, fontWeight = FontWeight.SemiBold)
-                        Text(s.sub, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
             }
+        } else {
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // wide: the slim rail beside the content; narrow: the bottom bar below it
+            if (!narrowS) DestinationNav(dest, vertical = true) { pick ->
+                highlight = null
+                when (pick) { "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; else -> mapHome = true }
+            }
+            // the chosen page (each opens at the top), sliding up gently into place;
+            // -1 is the Map home, every other number is its old section
+            androidx.compose.animation.AnimatedContent(
+                targetState = if (mapHome) -1 else cat,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                transitionSpec = {
+                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) +
+                        androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { it / 24 }) togetherWith
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                },
+                label = "section",
+            ) { page ->
+              CompositionLocalProvider(LocalSettingHighlight provides highlight) {
+               // the map pages show the real map at the top, so every change can be seen as it's made
+               val withPreview = page in 0..3
+               val cardsPreview = page == 6 || page == 13 || page == 14
+               val clusterPreview = page == 19 || page == 20
+               // (the card preview stays put at the top while the settings scroll under it, so each change can be seen without scrolling
+               // back up. In landscape it always does, kept to under two fifths of the height on a short screen (a phone on its side) so the
+               // settings keep room; upright it's taller, and only a really short upright screen scrolls it away with the settings)
+               val confS = androidx.compose.ui.platform.LocalConfiguration.current
+               val pinCards = !narrowS || confS.screenHeightDp >= 560
+               val cardsMaxH = if (narrowS) minOf(360f, confS.screenHeightDp * 0.45f) else minOf(260f, confS.screenHeightDp * 0.38f)
+               // (in portrait too the preview now stays at the top while the settings scroll under it, as in landscape, so a change
+               // can be seen as it's made, GitHub #124. Only a really short screen still scrolls it away, to leave room for the settings)
+               val pinPreview = !narrowS || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 600
+               val scroll = rememberScrollState()
+               // the destination's name and line, as in the mockup; a Map subpage
+               // keeps its own section name and line instead
+               val pageTitle = when (page) {
+                   -1 -> L.t("Map"); 19 -> L.t("Panel"); 20 -> L.t("Vehicle"); else -> sections[page].title
+               }
+               val pageSub = when (page) {
+                   -1 -> L.t("Route, cameras and voice")
+                   19 -> L.t("What the driver sees on the panel")
+                   20 -> L.t("Model, colour and lighting")
+                   else -> sections[page].sub
+               }
+               Column(Modifier.fillMaxSize()) {
+                Text(pageTitle, color = c.text, fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, top = 2.dp))
+                Text(pageSub, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, bottom = 12.dp))
+                if (page == 19) {
+                    // the style selector, as in the mockup: Classic / Immersive /
+                    // Arrow. With style by day and night on it offers only the
+                    // day and night styles and chooses which profile is edited,
+                    // never the active one; off, picking one activates it too
+                    val autoStyle = prefs.clusterAutoStyle()
+                    val styleOptions = (if (autoStyle)
+                        listOf(prefs.clusterDayStyle(), prefs.clusterNightStyle()).distinct()
+                        else listOf("classic", "hud", "arrow"))
+                        .sortedBy { listOf("classic", "hud", "arrow").indexOf(it) }
+                    fun styleLabel(style: String) = when (style) {
+                        "hud" -> "Immersive"; "arrow" -> L.t("Arrow"); else -> L.t("Classic")
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(c.tile).padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        for (style in styleOptions) {
+                            val on = style == editing
+                            Box(
+                                Modifier.weight(1f).clip(RoundedCornerShape(50))
+                                    .background(if (on) c.accent else Color.Transparent)
+                                    .clickable {
+                                        if (!autoStyle) prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, style)
+                                        editing = style; highlight = null
+                                    }.padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(styleLabel(style),
+                                    color = if (on) Color.White else c.sub, fontSize = 15.sp,
+                                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                            }
+                        }
+                    }
+                    Text(L.t("Editing: {0}", styleLabel(editing)), color = c.sub, fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 10.dp))
+                }
+                if (withPreview && pinPreview) SettingsMapPreview(engine, if (narrowS) 170 else 210)
+                // the card pages show the real turn card with an example turn, and the trip card and speed sign, at the chosen sizes and
+                // places, so each change can be seen as it's made, without a demo drive (ole1993)
+                if (cardsPreview && pinCards) SettingsCardsPreview(engine, car = page == 14, maxHeightDp = cardsMaxH)
+                if (clusterPreview && pinPreview) DriverDisplayPreview(engine, prefs, if (narrowS) 150 else 200, vehicleOnly = page == 20)
+                // (the on-screen keyboard takes the bottom of the screen: the settings scroll in the space above it, so the box being
+                // typed in can be seen, smikkelvriend #200)
+                // (Text and button size and Text size make this page bigger or smaller too, and it jumped, losing the place: the
+                // page is moved back so the spot last touched, the slider being moved, stays where it was on the screen)
+                val sizeKey = LocalDensity.current.let { it.density to it.fontScale }
+                val touchY = remember { floatArrayOf(0f) }
+                val pageH = remember { intArrayOf(0) }
+                val keepAt = remember { floatArrayOf(-1f) }
+                val lastSize = remember { arrayOf(sizeKey) }
+                if (lastSize[0] != sizeKey) {
+                    if (pageH[0] > 0) keepAt[0] = (scroll.value + touchY[0]) / pageH[0]
+                    lastSize[0] = sizeKey
+                }
+                val keepScope = rememberCoroutineScope()
+                Box(Modifier.fillMaxSize().imePadding().pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            e.changes.firstOrNull()?.let { if (it.pressed) touchY[0] = it.position.y }
+                        }
+                    }
+                }) {
+                 Column(Modifier.fillMaxSize().verticalScroll(scroll).onSizeChanged { sz ->
+                     val f = keepAt[0]
+                     if (f >= 0f && pageH[0] > 0 && sz.height != pageH[0]) {
+                         keepAt[0] = -1f
+                         val to = (f * sz.height - touchY[0]).toInt().coerceAtLeast(0)
+                         keepScope.launch { scroll.scrollTo(to) }
+                     }
+                     pageH[0] = sz.height
+                 }.padding(horizontal = 4.dp, vertical = 4.dp)) {
+                    if (withPreview && !pinPreview) SettingsMapPreview(engine, 170)
+                    if (cardsPreview && !pinCards) SettingsCardsPreview(engine, car = page == 14, maxHeightDp = cardsMaxH)
+                    if (clusterPreview && !pinPreview) DriverDisplayPreview(engine, prefs, 150, vehicleOnly = page == 20)
+                    Column(Modifier.widthIn(max = 820.dp)) {
+                        when (page) {
+                            -1 -> {
+                                // GitHub edition: a small banner about the coming Google Play version; tapping it opens the testers invitation
+                                if (BuildConfig.STORE != "play") PlayBanner(c) { playInvite = true }
+                                if (com.headunit.launcher.Plus.offered) PlusBanner { plusOpen = true }
+                                MapHomeSection { i -> cat = i; highlight = null; mapHome = false }
+                            }
+                            0 -> MapStyleSection(prefs, engine)
+                            1 -> LightSection(prefs)
+                            2 -> WeatherSection(prefs)
+                            3 -> OnTheMapSection(prefs, engine)
+                            4 -> ArrowSection(prefs, engine)
+                            5 -> RoutesSection(prefs, engine)
+                            6 -> GuidanceSection(prefs, engine)
+                            7 -> AlertsSection(prefs, engine)
+                            8 -> SoundSection(prefs, engine)
+                            9 -> WhileDrivingSection(prefs)
+                            10 -> { PlacesSection(engine); MyRoutesGroup(engine, onShown = onClose); GpxGroup(engine, onShown = onClose); PhoneLinkGroup(prefs); SharingGroups(prefs) }
+                            11 -> FuelSection(prefs, engine)
+                            12 -> { OfflineMapsContent(prefs, engine); OfflinePlacesGroup(engine) }
+                            13 -> ScreenSection(prefs, engine)
+                            14 -> AndroidAutoSection(prefs)
+                            15 -> PerformanceSection(prefs)
+                            16 -> KeysSection(prefs, engine)
+                            17 -> AboutSection(prefs, engine)
+                            19 -> DriverDisplaySection(prefs, editing) { editing = it }
+                            20 -> VehicleSection(prefs)
+                            else -> BasicsSection(prefs, engine)
+                        }
+                    }
+                 }
+                 // soft edges: the settings fade out under whatever is pinned above them (and into the bottom of the screen) instead
+                 // of being cut off by a hard line. Each edge only shows while there is more to scroll that way
+                 val topFade by androidx.compose.animation.core.animateFloatAsState(if (scroll.value > 0) 1f else 0f, label = "topFade")
+                 val bottomFade by androidx.compose.animation.core.animateFloatAsState(if (scroll.value < scroll.maxValue) 1f else 0f, label = "bottomFade")
+                 Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(28.dp).graphicsLayer { alpha = topFade }
+                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.bg, c.bg.copy(alpha = 0.7f), Color.Transparent))))
+                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).graphicsLayer { alpha = bottomFade }
+                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, c.bg.copy(alpha = 0.7f), c.bg))))
+                }
+               }
+              }
             }
         }
-        // the chosen section (each opens at the top), sliding up gently into place
-        if (!narrowS || !showList) androidx.compose.animation.AnimatedContent(
-            targetState = cat,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            transitionSpec = {
-                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) +
-                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { it / 24 }) togetherWith
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
-            },
-            label = "section",
-        ) { cat ->
-          CompositionLocalProvider(LocalSettingHighlight provides highlight) {
-           // the map pages show the real map at the top, so every change can be seen as it's made
-           val withPreview = cat in 0..3
-           val cardsPreview = cat == 6 || cat == 13 || cat == 14
-           val clusterPreview = cat == 19 || cat == 20
-           // (the card preview stays put at the top while the settings scroll under it, so each change can be seen without scrolling
-           // back up. In landscape it always does, kept to under two fifths of the height on a short screen (a phone on its side) so the
-           // settings keep room; upright it's taller, and only a really short upright screen scrolls it away with the settings)
-           val confS = androidx.compose.ui.platform.LocalConfiguration.current
-           val pinCards = !narrowS || confS.screenHeightDp >= 560
-           val cardsMaxH = if (narrowS) minOf(360f, confS.screenHeightDp * 0.45f) else minOf(260f, confS.screenHeightDp * 0.38f)
-           // (in portrait too the preview now stays at the top while the settings scroll under it, as in landscape, so a change
-           // can be seen as it's made, GitHub #124. Only a really short screen still scrolls it away, to leave room for the settings)
-           val pinPreview = !narrowS || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 600
-           val scroll = rememberScrollState()
-           Column(Modifier.fillMaxSize()) {
-            // portrait: the back arrow and the page name sit in a bar that stays put above everything, so going back never
-            // means scrolling up first (the whole bar is the tap target)
-            if (narrowS) Row(
-                Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(50)).clickable { showList = true }.padding(end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.ArrowBack, L.t("All settings"), tint = c.text, modifier = Modifier.size(22.dp))
-                }
-                Text(sections[cat].title, color = c.text, fontSize = Look.T_BIG, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 12.dp))
-            }
-            if (withPreview && pinPreview) SettingsMapPreview(engine, if (narrowS) 170 else 210)
-            // the card pages show the real turn card with an example turn, and the trip card and speed sign, at the chosen sizes and
-            // places, so each change can be seen as it's made, without a demo drive (ole1993)
-            if (cardsPreview && pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
-            if (clusterPreview && pinPreview) DriverDisplayPreview(engine, prefs, if (narrowS) 150 else 200, vehicleOnly = cat == 20)
-            // (the on-screen keyboard takes the bottom of the screen: the settings scroll in the space above it, so the box being
-            // typed in can be seen, smikkelvriend #200)
-            // (Text and button size and Text size make this page bigger or smaller too, and it jumped, losing the place: the
-            // page is moved back so the spot last touched, the slider being moved, stays where it was on the screen)
-            val sizeKey = LocalDensity.current.let { it.density to it.fontScale }
-            val touchY = remember { floatArrayOf(0f) }
-            val pageH = remember { intArrayOf(0) }
-            val keepAt = remember { floatArrayOf(-1f) }
-            val lastSize = remember { arrayOf(sizeKey) }
-            if (lastSize[0] != sizeKey) {
-                if (pageH[0] > 0) keepAt[0] = (scroll.value + touchY[0]) / pageH[0]
-                lastSize[0] = sizeKey
-            }
-            val keepScope = rememberCoroutineScope()
-            Box(Modifier.fillMaxSize().imePadding().pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        e.changes.firstOrNull()?.let { if (it.pressed) touchY[0] = it.position.y }
-                    }
-                }
-            }) {
-             Column(Modifier.fillMaxSize().verticalScroll(scroll).onSizeChanged { sz ->
-                 val f = keepAt[0]
-                 if (f >= 0f && pageH[0] > 0 && sz.height != pageH[0]) {
-                     keepAt[0] = -1f
-                     val to = (f * sz.height - touchY[0]).toInt().coerceAtLeast(0)
-                     keepScope.launch { scroll.scrollTo(to) }
-                 }
-                 pageH[0] = sz.height
-             }.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                if (withPreview && !pinPreview) SettingsMapPreview(engine, 170)
-                if (cardsPreview && !pinCards) SettingsCardsPreview(engine, car = cat == 14, maxHeightDp = cardsMaxH)
-                if (clusterPreview && !pinPreview) DriverDisplayPreview(engine, prefs, 150, vehicleOnly = cat == 20)
-                // (in portrait the page name is already in the bar above, so only its short description starts the page)
-                if (!narrowS) Text(sections[cat].title, color = c.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
-                Text(sections[cat].sub, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = if (narrowS) 2.dp else 0.dp, bottom = 16.dp))
-                Column(Modifier.widthIn(max = 820.dp)) {
-                    when (cat) {
-                        0 -> MapStyleSection(prefs, engine)
-                        1 -> LightSection(prefs)
-                        2 -> WeatherSection(prefs)
-                        3 -> OnTheMapSection(prefs, engine)
-                        4 -> ArrowSection(prefs, engine)
-                        5 -> RoutesSection(prefs, engine)
-                        6 -> GuidanceSection(prefs, engine)
-                        7 -> AlertsSection(prefs, engine)
-                        8 -> SoundSection(prefs, engine)
-                        9 -> WhileDrivingSection(prefs)
-                        10 -> { PlacesSection(engine); MyRoutesGroup(engine, onShown = onClose); GpxGroup(engine, onShown = onClose); PhoneLinkGroup(prefs); SharingGroups(prefs) }
-                        11 -> FuelSection(prefs, engine)
-                        12 -> { OfflineMapsContent(prefs, engine); OfflinePlacesGroup(engine) }
-                        13 -> ScreenSection(prefs, engine)
-                        14 -> AndroidAutoSection(prefs)
-                        15 -> PerformanceSection(prefs)
-                        16 -> KeysSection(prefs, engine)
-                        17 -> AboutSection(prefs, engine)
-                        19 -> DriverDisplaySection(prefs)
-                        20 -> VehicleSection(prefs)
-                        else -> BasicsSection(prefs, engine)
-                    }
-                }
-             }
-             // soft edges: the settings fade out under whatever is pinned above them (and into the bottom of the screen) instead
-             // of being cut off by a hard line. Each edge only shows while there is more to scroll that way
-             val topFade by androidx.compose.animation.core.animateFloatAsState(if (scroll.value > 0) 1f else 0f, label = "topFade")
-             val bottomFade by androidx.compose.animation.core.animateFloatAsState(if (scroll.value < scroll.maxValue) 1f else 0f, label = "bottomFade")
-             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(28.dp).graphicsLayer { alpha = topFade }
-                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.bg, c.bg.copy(alpha = 0.7f), Color.Transparent))))
-             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).graphicsLayer { alpha = bottomFade }
-                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, c.bg.copy(alpha = 0.7f), c.bg))))
-            }
-           }
-          }
+        }
+        if (narrowS) DestinationNav(dest, vertical = false) { pick ->
+            highlight = null; query = ""
+            when (pick) { "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; else -> mapHome = true }
         }
     }
     }
@@ -1757,13 +1901,13 @@ private fun SNudgeArrows(title: String, x: Int, y: Int, move: (Int, Int) -> Unit
     }
 }
 
-/** Which tab of the driver's display page a setting lives on, by its English title, so a jump
- *  from the settings search opens the tab that holds it instead of a page where it is hidden.
- *  Four tabs: Map (Classic/Immersive), Arrow (Arrow HUD), Card and route (Classic/Immersive)
- *  and Alerts (every style). The header's own settings (show on the panel, visual style,
- *  style by day and night, HUD colour) are always on show, so they need no tab. The old
- *  "Arrow HUD ..." titles are kept alongside the new short ones, so a jump naming either
- *  lands on the Arrow tab. */
+/** Which Advanced disclosure of the Panel destination a setting lives in, by its English
+ *  title, so a jump from the settings search opens it instead of a page where it is hidden.
+ *  Four disclosures, the old four tabs: Map (Classic/Immersive), Arrow (Arrow HUD),
+ *  Card and route (Classic/Immersive) and Alerts (every style). The essential settings
+ *  (show on the panel, style, HUD colour, text and window size, arrival, alerts) are
+ *  always on show, so they need no disclosure. The old "Arrow HUD ..." titles are kept
+ *  alongside the new short ones, so a jump naming either lands on the Arrow disclosure. */
 private fun driverTabFor(title: String): String? = when (title) {
     "Immersive HUD zoom", "Immersive HUD tilt", "Immersive HUD transparency",
     "Street lamps in Immersive HUD",
@@ -1817,13 +1961,12 @@ private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
 }
 
 /**
- * The vehicle itself, its own menu beside the driver's display, in five groups
- * by where each control shows: the model (the imported GLB or the built-in
- * Polo, the classic car model and the colour), the vehicle breathing with no
- * route (Arrow HUD), the car or arrow on the map, and its lighting.
- * Everything that used to sit on the driver's
- * display's Arrow and Car tabs lives here now, on the same preferences, so
- * nothing the driver picked moves.
+ * The vehicle itself, its own destination beside the panel: the model
+ * (the imported GLB, the classic car model and the colour) and the
+ * conjugated lighting groups on show, the fifteen individual lights
+ * behind their disclosure and size, breathing, angle, position and the
+ * car on the map behind Advanced. Everything lives on the same
+ * preferences as before, so nothing the driver picked moves.
  */
 @Composable
 private fun VehicleSection(prefs: Prefs) {
@@ -1851,6 +1994,26 @@ private fun VehicleSection(prefs: Prefs) {
         }.start()
     }
     val hasVehicle = ImportedVehicle.info(prefs) != null
+    // fine adjustment behind disclosures: the fifteen individual lights
+    // (with the template) and Advanced (size, breathing, angle, position
+    // and the car on the map). A jump from the settings search opens the
+    // disclosure holding that setting
+    var individualOpen by rememberSaveable { mutableStateOf(false) }
+    var vehicleAdvancedOpen by rememberSaveable { mutableStateOf(false) }
+    val vehicleHighlight = LocalSettingHighlight.current
+    androidx.compose.runtime.LaunchedEffect(vehicleHighlight) {
+        vehicleHighlight?.let { h ->
+            when {
+                h in setOf("Vehicle size", "Vehicle breathing size", "Vehicle view angle",
+                    "Vehicle camera height", "Vehicle position", "Car left/right",
+                    "Car up/down", "Car and arrow size", "Far away · zoom 13 or less",
+                    "Far · zoom 14", "Medium · zoom 15", "Close · zoom 16",
+                    "Very close · zoom 17 or more") -> vehicleAdvancedOpen = true
+                h in setOf("Download lighting template", "Vehicle lighting profile") ||
+                    LightId.ALL.any { it.label == h } -> individualOpen = true
+            }
+        }
+    }
     pending?.let { picked ->
         VehicleImportConfirm(prefs, picked,
             onCancel = { pending = null },
@@ -1989,53 +2152,6 @@ private fun VehicleSection(prefs: Prefs) {
             "#F07C28" to L.t("Orange"), "#D7263D" to L.t("Red"), "#8E1B2E" to L.t("Burgundy"), "#7B4FC9" to L.t("Purple"), "#E86FA8" to L.t("Pink"), "#C9A27A" to L.t("Champagne"), "#6B4A35" to L.t("Brown"),
     ), prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7")) { prefs.put(PreferenceKeys.CAR_COLOUR, it) }
     }
-    SGroup(L.t("No route (Arrow HUD)"),
-        footer = L.t("The vehicle breathing while no route guides") + " " +
-            L.t("Position and size apply straight away.")) {
-        SSlider(L.t("Vehicle size"), prefs.clusterArrowPoloSize().toFloat(), 50f..200f, "%",
-            sub = L.t("The vehicle breathing on the driver's display while no route guides"),
-            steps = 29, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, it) }
-        SSlider(L.t("Vehicle breathing size"), prefs.clusterArrowPoloBreath().toFloat(), 0f..200f, "%",
-            sub = L.t("How much the vehicle rises, falls and shines while it waits; 0 is still"),
-            steps = 39, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, it) }
-        if (hasVehicle) SSlider(L.t("Vehicle view angle"), prefs.clusterArrowPoloAngle().toFloat(), 0f..350f, "°",
-            sub = L.t("40° is the front three-quarter, 0° the side, 220° the rear three-quarter"),
-            steps = 34, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, it) }
-        if (hasVehicle) SChoice(L.t("Vehicle camera height"),
-            listOf("0" to L.t("Low"), "1" to L.t("Usual"), "2" to L.t("High")),
-            prefs.clusterArrowPoloCam().toString(),
-            L.t("How high the camera looks at the breathing vehicle")) {
-            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_CAM, it.toInt()) }
-        SNudgeArrows(L.t("Vehicle position"),
-            prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
-            move = { dx, dy ->
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX,
-                    (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0) + dx).coerceIn(-2000, 2000))
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY,
-                    (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0) + dy).coerceIn(-2000, 2000))
-            },
-            reset = {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0)
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0)
-            })
-    }
-    val carPitch = if ("hud" in prefs.clusterStylesInUse()) prefs.clusterHudPitch()
-        else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
-    val carMaxY = (((0.75 - (0.35 + ((carPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
-    SGroup(L.t("On the map"),
-        footer = L.t("The car or the arrow on the driver's display map") + " " +
-            L.t("Position and size apply straight away.")) {
-        SSlider(L.t("Car left/right"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
-            sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
-        SSlider(L.t("Car up/down"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY).toFloat(), -10f..carMaxY.toFloat(), "",
-            sub = L.t("− moves up; + moves down"), steps = carMaxY + 9, reset = -2f) { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, it) }
-        SItem(L.t("Car and arrow size"), L.t("Percentage of the main screen size, by map zoom"))
-        SSlider(L.t("Far away · zoom 13 or less"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 55f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
-        SSlider(L.t("Far · zoom 14"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 70f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
-        SSlider(L.t("Medium · zoom 15"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 85f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
-        SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
-        SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
-    }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // the imported vehicle, read here so importing or removing it
     // recomposes the lighting rows onto that model (remember keyed by
@@ -2089,6 +2205,30 @@ private fun VehicleSection(prefs: Prefs) {
                     prefs.putVehicleLightPcts(
                         members.map { id -> id.key }, it.toInt()) }
         }
+        if (modes.values.any { it == "breath" })
+            SToggle(prefs, L.t("Vehicle lights breathing"),
+                PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true,
+                L.t("The lights in breathing mode rise and fall; off, they hold steady"))
+    }
+    if (hasVehicle) SDisclosure(L.t("Individual lights"), open = individualOpen,
+        onToggle = { individualOpen = !individualOpen }) {
+    SGroup {
+        // the fifteen fixed ids, one row each; an id this model has no
+        // material for is left out rather than shown dead. The template to
+        // fill in and import back lives here with them
+        val modes = prefs.vehicleLightModes()
+        val pcts = prefs.vehicleLightPcts()
+        val savedForLights = prefs.s(profileKey, "")
+        val available = LightId.ALL.filter {
+            (VehicleLightingProfile.fromJson(savedForLights)
+                ?.takeIf { it.model == vehicleId } ?: detectedProfile)
+                ?.materialsOf(it)?.isNotEmpty() == true }
+        fun modeOptions(turn: Boolean) = if (turn) listOf(
+            "auto" to L.t("Automatic"), "blink" to L.t("Blinking"),
+            "on" to L.t("On"), "off" to L.t("Off"))
+        else listOf(
+            "auto" to L.t("Automatic"), "on" to L.t("On"),
+            "off" to L.t("Off"), "breath" to L.t("Breathing"))
         for (id in available) {
             SChoice(L.t(id.label), modeOptions(id.isTurn),
                 modes[id.key] ?: "auto",
@@ -2100,10 +2240,6 @@ private fun VehicleSection(prefs: Prefs) {
                     0f..200f, "%", steps = 39, reset = 100f) {
                     prefs.putVehicleLightPcts(listOf(id.key), it.toInt()) }
         }
-        if (modes.values.any { it == "breath" })
-            SToggle(prefs, L.t("Vehicle lights breathing"),
-                PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true,
-                L.t("The lights in breathing mode rise and fall; off, they hold steady"))
         SItem(L.t("Download lighting template"),
             L.t("The fifteen fixed ids with no materials yet, to fill in and import back")) {
             SButton(L.t("Download template")) {
@@ -2121,9 +2257,60 @@ private fun VehicleSection(prefs: Prefs) {
             else L.t("Saved manual mapping")) {
             SButton(L.t("Reset")) { prefs.put(profileKey, "") }
         }
+
+    }
+    }
+    SDisclosure(L.t("Advanced"), open = vehicleAdvancedOpen,
+        onToggle = { vehicleAdvancedOpen = !vehicleAdvancedOpen }) {
+    SGroup(L.t("No route (Arrow HUD)"),
+        footer = L.t("The vehicle breathing while no route guides") + " " +
+            L.t("Position and size apply straight away.")) {
+        SSlider(L.t("Vehicle size"), prefs.clusterArrowPoloSize().toFloat(), 50f..200f, "%",
+            sub = L.t("The vehicle breathing on the driver's display while no route guides"),
+            steps = 29, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, it) }
+        SSlider(L.t("Vehicle breathing size"), prefs.clusterArrowPoloBreath().toFloat(), 0f..200f, "%",
+            sub = L.t("How much the vehicle rises, falls and shines while it waits; 0 is still"),
+            steps = 39, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, it) }
+        if (hasVehicle) SSlider(L.t("Vehicle view angle"), prefs.clusterArrowPoloAngle().toFloat(), 0f..350f, "°",
+            sub = L.t("40° is the front three-quarter, 0° the side, 220° the rear three-quarter"),
+            steps = 34, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, it) }
+        if (hasVehicle) SChoice(L.t("Vehicle camera height"),
+            listOf("0" to L.t("Low"), "1" to L.t("Usual"), "2" to L.t("High")),
+            prefs.clusterArrowPoloCam().toString(),
+            L.t("How high the camera looks at the breathing vehicle")) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_CAM, it.toInt()) }
+        SNudgeArrows(L.t("Vehicle position"),
+            prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
+            move = { dx, dy ->
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX,
+                    (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0) + dx).coerceIn(-2000, 2000))
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY,
+                    (prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0) + dy).coerceIn(-2000, 2000))
+            },
+            reset = {
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0)
+                prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0)
+            })
+    }
+    val carPitch = if ("hud" in prefs.clusterStylesInUse()) prefs.clusterHudPitch()
+        else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
+    val carMaxY = (((0.75 - (0.35 + ((carPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
+    SGroup(L.t("On the map"),
+        footer = L.t("The car or the arrow on the driver's display map") + " " +
+            L.t("Position and size apply straight away.")) {
+        SSlider(L.t("Car left/right"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
+            sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
+        SSlider(L.t("Car up/down"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY).toFloat(), -10f..carMaxY.toFloat(), "",
+            sub = L.t("− moves up; + moves down"), steps = carMaxY + 9, reset = -2f) { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, it) }
+        SItem(L.t("Car and arrow size"), L.t("Percentage of the main screen size, by map zoom"))
+        SSlider(L.t("Far away · zoom 13 or less"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 55f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
+        SSlider(L.t("Far · zoom 14"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 70f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
+        SSlider(L.t("Medium · zoom 15"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 85f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
+        SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
+        SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
+    }
     }
 }
-
 
 /**
  * The import confirmation and the pinned preview must never render at the
@@ -2237,20 +2424,21 @@ private fun VehicleImportConfirm(prefs: Prefs, pending: ImportedVehicle.Pending,
 }
 
 @Composable
-private fun DriverDisplaySection(prefs: Prefs) {
-    val c = LocalVw.current
+private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (String) -> Unit) {
+    // Only the edited profile's controls show: Classic, Immersive and Arrow
+    // are self-contained profiles, and editing one never unsets another.
+    // [editing] is the selector's pick above the preview: with style by day
+    // and night off picking also activates it; with it on the selector only
+    // chooses between the day and night profiles. A search jump may point
+    // it at a third profile so that setting can be shown, without
+    // activating it - the "Editing: ..." line above says whose these are.
     val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
-    // Immersive HUD is a profile of its own: while it is on, only its own controls show here
-    // (colour, zoom, tilt, transparency, places) and classic's are hidden, untouched, for when
-    // classic comes back - nothing has to be unset to make the HUD look right
-    // with the style by context on, both halves of the day can be set up here: the
-    // controls of every style in use show together, each profile untouched by the other
-    val stylesInUse = prefs.clusterStylesInUse()
-    val hud = "hud" in stylesInUse
-    // Arrow HUD: black, no map, the next turn alone; classic's and Immersive's map controls
-    // are hidden while it is on, untouched, as Immersive hides classic's
-    val arrowHud = "arrow" in stylesInUse
-    val classicInUse = "classic" in stylesInUse
+    val hud = editing == "hud"
+    val arrowHud = editing == "arrow"
+    val classicInUse = editing == "classic"
+    val editHud = hud
+    val editClassic = classicInUse
+    val editAlertHud = !classicInUse
     val clusterFull = prefs.clusterEffectiveDetail() == "full"
     val clusterDetailOn = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
     // The one zoom value, including the old Closer/Normal/Further choice until it is folded in (each old
@@ -2258,76 +2446,103 @@ private fun DriverDisplaySection(prefs: Prefs) {
     val zoomTotal = (prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 70 +
         prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)).coerceIn(-290, 320)
     val cardAnchor = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
-    // four tabs, one showing at a time under the live preview, instead of one long page
-    // to scroll through, and never an empty one: Map and Card and route hold the map
-    // styles' controls (Classic/Immersive), Arrow holds Arrow HUD's, and Alerts holds
-    // every style's. Arrow alone: Arrow and Alerts. Classic/Immersive: Map, Card and
-    // route and Alerts. Mixed by day and night: all four, each with its style's controls
-    val tabs = buildList {
-        if (cluster) {
-            if (classicInUse || hud) add("map" to L.t("Map"))
-            if (arrowHud) add("arrow" to L.t("Arrow"))
-            if (classicInUse || hud) add("cardroute" to L.t("Card and route"))
-            add("alerts" to L.t("Alerts"))
-        }
-    }
-    var tab by rememberSaveable { mutableStateOf("map") }
-    // which profile the tabs edit while Classic and a HUD are in use together: each
-    // profile keeps its own sizes, and the selector at the top of the tab picks whose
-    // are on show, so neither is out of reach. With one style in use it is that one
-    var editProfile by rememberSaveable { mutableStateOf("classic") }
-    val editHud = hud && (!classicInUse || editProfile == "hud")
-    val editClassic = classicInUse && (!hud || editProfile != "hud")
-    val editAlertHud = (hud || arrowHud) && (!classicInUse || editProfile == "hud")
-    // a jump from the settings search opens the tab holding that setting, and the
-    // profile holding it where the setting is one profile's own
+    // fine adjustment behind Advanced, the old four tabs as disclosures in
+    // it; a jump from the settings search opens Advanced and the disclosure
+    // holding that setting, and points the editing at its profile
+    var advancedOpen by rememberSaveable { mutableStateOf(false) }
+    var openAdv by rememberSaveable { mutableStateOf<String?>(null) }
     val highlight = LocalSettingHighlight.current
     androidx.compose.runtime.LaunchedEffect(highlight) {
         highlight?.let { h ->
-            // the arrival address toggle lives on the Arrow tab while Arrow is in use
-            val t = if (h == "Destination address on arrival" && arrowHud) "arrow"
-                else driverTabFor(h)
-            t?.let { want -> if (tabs.any { it.first == want }) tab = want }
             when (h) {
                 "Immersive HUD zoom", "Immersive HUD tilt", "Immersive HUD transparency",
-                "Street lamps in Immersive HUD", "Places in Immersive HUD" ->
-                    if (hud) editProfile = "hud"
+                "Street lamps in Immersive HUD", "Places in Immersive HUD", "HUD colour" ->
+                    if (editing == "classic") onEditing("hud")
                 "Colours", "Font", "Map source", "Map detail", "3D detail", "Buildings",
                 "Trees", "Street lamps", "Map details", "Zoom", "Tilt", "Show places",
+                "Fuel stations", "Fast food", "Bakeries", "Convenience stores",
+                "Shopping centres", "Pharmacies", "Brand logos", "Sun in its real place",
                 "Card transparency", "Timeline transparency", "Mini map transparency" ->
-                    if (classicInUse) editProfile = "classic"
+                    if (editing != "classic") onEditing("classic")
+                "Arrow width", "Arrow height", "Arrow position", "Arrow tilt",
+                "Distance width", "Distance height", "Distance position",
+                "Trip place", "Trip position", "Trip width", "Trip height",
+                "Address position", "Address width", "Address height" ->
+                    if (editing != "arrow") onEditing("arrow")
+                // shared map/card controls: only Arrow has none of them, so
+                // from Arrow the editing moves to a map profile (the day or
+                // night one when style by day and night offers just that)
+                "Route view", "Card place", "Card width", "Card height", "Card position",
+                "Timeline place", "Timeline position", "Timeline width", "Timeline height",
+                "Mini map place", "Mini map position", "Mini map width", "Mini map height",
+                "Flatten the map to 2D at turns", "Tilt with speed",
+                "Circle the car when stopped", "Traffic overview when stopped" ->
+                    if (editing == "arrow") onEditing(
+                        if (prefs.clusterAutoStyle() &&
+                            "classic" !in setOf(prefs.clusterDayStyle(), prefs.clusterNightStyle()))
+                            "hud" else "classic")
+            }
+            // the essential controls below need no disclosure; everything
+            // else the old tabs held opens Advanced on its disclosure
+            val essential = h in setOf(
+                "Show on the panel", "Visual style", "Style by day and night",
+                "Day style", "Night style", "HUD colour", "Text size",
+                "Custom dimensions", "Map width", "Map height",
+                "Destination address on arrival", "Show alerts",
+                "Alert colour by kind", "Alert colour", "Speed limit sign")
+            if (!essential) driverTabFor(h)?.let { want ->
+                advancedOpen = true; openAdv = want
             }
         }
     }
-    // the style picked may have taken the open tab away: fall back to the first tab left
-    val active = if (tabs.any { it.first == tab }) tab else tabs.firstOrNull()?.first ?: "map"
-    // always on show, whichever tab is open, and only what defines the style: the panel
-    // on/off, the visual style (or day and night's), and the HUD colour. Everything
-    // else lives on its tab
+    // the essential, always on show under the selector and preview: the
+    // panel on/off, style by day and night, the HUD colour, this profile's
+    // text and window size, the arrival card and the alerts. Everything
+    // finer is behind Advanced below, once, on the same preferences
     SGroup {
         SToggle(prefs, L.t("Show on the panel"), PreferenceKeys.CLUSTER_MAP, true, L.t("On cars that offer it; applies when Android Auto reconnects"))
         if (cluster) {
-            // the visual style, only while style by day and night is off: with it on,
-            // Day style and Night style below are what counts, so this one would be dead
-            // classic as it always looked, or Immersive HUD (flat 2.5D, no buildings, the
-            // route, arrow and card in one glowing accent, day and night). A layer over
-            // the map colours on the Map tab, not a replacement for them
-            if (!prefs.clusterAutoStyle()) SChoice(L.t("Visual style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
-                prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic"),
-                L.t("Arrow HUD: the vehicle breathing with no route, the big arrow while guiding"), wrap = true) {
-                prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it)
+            // the style by context: off, the style picked in the selector is
+            // the style, as always; on, day and night each wear their own,
+            // swapping live as the light changes, and the selector chooses
+            // which of the two profiles is edited. Turning it on or off
+            // points the editing at a profile that is in use, so the
+            // controls below are never a dead profile's
+            val autoStyle = prefs.clusterAutoStyle()
+            SItem(L.t("Style by day and night"),
+                L.t("The driver's display wears one style by day and another by night, following the main screen's day and night"),
+                onClick = {
+                    prefs.put(PreferenceKeys.CLUSTER_AUTO_STYLE, !autoStyle)
+                    if (!autoStyle) {
+                        if (editing !in setOf(prefs.clusterDayStyle(), prefs.clusterNightStyle()))
+                            onEditing(prefs.clusterDayStyle())
+                    } else onEditing(
+                        prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic")
+                            .takeIf { it in setOf("classic", "hud", "arrow") } ?: "classic")
+                }) {
+                Switch(autoStyle, { on ->
+                    prefs.put(PreferenceKeys.CLUSTER_AUTO_STYLE, on)
+                    if (on) {
+                        if (editing !in setOf(prefs.clusterDayStyle(), prefs.clusterNightStyle()))
+                            onEditing(prefs.clusterDayStyle())
+                    } else onEditing(
+                        prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic")
+                            .takeIf { it in setOf("classic", "hud", "arrow") } ?: "classic")
+                })
             }
-            // the style by context: off, the style picked above is the style, as always;
-            // on, day and night each wear their own, swapping live as the light changes
-            SToggle(prefs, L.t("Style by day and night"), PreferenceKeys.CLUSTER_AUTO_STYLE, false,
-                L.t("The driver's display wears one style by day and another by night, following the main screen's day and night"))
-            if (prefs.clusterAutoStyle()) {
+            if (autoStyle) {
                 SChoice(L.t("Day style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
-                    prefs.clusterDayStyle(), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_DAY_STYLE, it) }
+                    prefs.clusterDayStyle(), wrap = true) {
+                    prefs.put(PreferenceKeys.CLUSTER_DAY_STYLE, it)
+                    if (editing !in setOf(it, prefs.clusterNightStyle())) onEditing(it)
+                }
                 SChoice(L.t("Night style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
-                    prefs.clusterNightStyle(), wrap = true) { prefs.put(PreferenceKeys.CLUSTER_NIGHT_STYLE, it) }
+                    prefs.clusterNightStyle(), wrap = true) {
+                    prefs.put(PreferenceKeys.CLUSTER_NIGHT_STYLE, it)
+                    if (editing !in setOf(prefs.clusterDayStyle(), it)) onEditing(it)
+                }
             }
-            if (hud || arrowHud) {
+            if (!classicInUse) {
                 SColours(L.t("HUD colour"), listOf(
                     "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
                     "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
@@ -2335,32 +2550,79 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     "#F2F2F6" to L.t("White")),
                     prefs.clusterHudColour()) { prefs.put(PreferenceKeys.CLUSTER_HUD_COLOUR, it) }
             }
+            // this profile's own text size, as its window size below is
+            SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
+                prefs.clusterText(editing).toString(),
+                L.t(if (arrowHud) "Distance, road and waiting message" else "Turn card and alerts")) {
+                prefs.put(prefs.clusterTextKey(editing), it.toInt()) }
+            // this profile's window size in px: off is automatic (the visible
+            // area the car reports, about 1010x376 here); on centres that
+            // window in it. A size stored before this switch existed is born
+            // on, kept as it was; turning off keeps the stored size for when
+            // it comes back on. A jump from the settings search to the
+            // width/height shows the sliders even while off, and moving one
+            // turns the switch on with it. Each style keeps its own size:
+            // moving it writes only the edited profile's keys
+            val (dimsKey, dimsWKey, dimsHKey) = prefs.clusterDimsKeys(editing)
+            val dimsOn = prefs.clusterMapDimsOn(editing)
+            SItem(L.t("Custom dimensions"),
+                L.t("Set the driver map size in pixels; off is automatic"),
+                onClick = {
+                    if (!dimsOn) {
+                        if (prefs.clusterMapW(editing) == 0) prefs.put(dimsWKey, 1010)
+                        if (prefs.clusterMapH(editing) == 0) prefs.put(dimsHKey, 376)
+                    }
+                    prefs.put(dimsKey, !dimsOn)
+                }) {
+                Switch(dimsOn, {
+                    if (it) {
+                        if (prefs.clusterMapW(editing) == 0) prefs.put(dimsWKey, 1010)
+                        if (prefs.clusterMapH(editing) == 0) prefs.put(dimsHKey, 376)
+                    }
+                    prefs.put(dimsKey, it)
+                })
+            }
+            if (dimsOn || highlight == "Map width" || highlight == "Map height") {
+                SSlider(L.t("Map width"), (if (prefs.clusterMapW(editing) == 0) 1010 else prefs.clusterMapW(editing)).toFloat(), 400f..1440f, " px",
+                    sub = L.t("Centred in the area the car shows"), steps = 103, reset = 1010f, live = true) {
+                    prefs.put(dimsKey, true)
+                    prefs.put(dimsWKey, it)
+                }
+                SSlider(L.t("Map height"), (if (prefs.clusterMapH(editing) == 0) 376 else prefs.clusterMapH(editing)).toFloat(), 200f..540f, " px",
+                    sub = L.t("Centred in the area the car shows"), steps = 67, reset = 376f, live = true) {
+                    prefs.put(dimsKey, true)
+                    prefs.put(dimsHKey, it)
+                }
+            }
+            // the destination's address in the last stretch and on arrival,
+            // in every style: on by default, as it only shows when it
+            // matters. Its card's place and size are behind Advanced (Arrow)
+            SToggle(prefs, L.t("Destination address on arrival"), PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true,
+                L.t("The number and street in the last 500 m, to check against the houses"))
+            SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
+                L.t("Speed, camera and hazard warnings below the turn card"))
+            if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
+                SToggle(prefs, L.t("Alert colour by kind"), PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true,
+                    L.t("Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest"))
+                if (!prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
+                    SColours(L.t("Alert colour"), listOf(
+                        "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
+                        "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
+                        "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
+                        "#F2F2F6" to L.t("White")),
+                        prefs.clusterAlertColour()) { prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) }
+            }
+            // the limit sign is its own element, independent of the alerts above
+            SToggle(prefs, L.t("Speed limit sign"), PreferenceKeys.CLUSTER_LIMIT_SIGN, true,
+                L.t("The road's speed limit in a corner of the driver's display"))
         }
     }
     if (!cluster) return
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((id, label) in tabs) {
-            val on = id == active
-            Box(Modifier.clip(RoundedCornerShape(50)).background(if (on) c.accent else c.tile)
-                .clickable { tab = id }.padding(horizontal = 16.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center) {
-                Text(label, color = if (on) Color.White else c.text, fontSize = 15.sp,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-            }
-        }
-    }
-    when (active) {
-        "map" -> {
+    SDisclosure(L.t("Advanced"), open = advancedOpen,
+        onToggle = { advancedOpen = !advancedOpen }) {
+    if (!arrowHud) SDisclosure(L.t("Map"), open = openAdv == "map",
+        onToggle = { openAdv = if (openAdv == "map") null else "map" }) {
         SGroup(L.t("Appearance"), footer = L.t("Map style and 3D changes apply straight away, like zoom and tilt.")) {
-            // Classic and Immersive in use together (style by day and night): pick which
-            // profile this tab edits, so neither one's controls are out of reach
-            if (classicInUse && hud) SChoice(L.t("Profile to edit"),
-                listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD"),
-                if (editHud) "hud" else "classic",
-                L.t("Each profile keeps its own sizes"), wrap = true) {
-                editProfile = it
-            }
             // the Immersive profile's own controls, while Immersive is the profile being
             // edited: Arrow HUD never wears that map (the breathing Polo waits, the arrow
             // guides), so under Arrow alone these would be dead controls
@@ -2472,57 +2734,14 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 SToggle(prefs, L.t("Traffic overview when stopped"), PreferenceKeys.CLUSTER_TRAFFIC_VIEW, false,
                     L.t("After 30 seconds stopped (lights, a queue), the map pulls back to a top-down view of the traffic round you, and back again when you move off"))
         }
-        SGroup(L.t("Window size")) {
-            // custom map dimensions in px, at the end of the Map tab: off is automatic
-            // (the visible area the car reports, about 1010x376 here); on centres that
-            // window in it. A size
-            // stored before this switch existed is born on, kept as it was; turning off
-            // keeps the stored size for when it comes back on. A jump from the settings
-            // search to the width/height shows the sliders even while off, and moving
-            // one turns the switch on with it
-            // each style keeps its own window size: the profile being edited
-            // above is whose size this is, and moving it writes only that
-            // profile's keys (Arrow HUD's lives on its own tab)
-            val dimsStyle = if (editHud) "hud" else "classic"
-            val (dimsKey, dimsWKey, dimsHKey) = prefs.clusterDimsKeys(dimsStyle)
-            val dimsOn = prefs.clusterMapDimsOn(dimsStyle)
-            SItem(L.t("Custom dimensions"),
-                L.t("Set the driver map size in pixels; off is automatic"),
-                onClick = {
-                    if (!dimsOn) {
-                        if (prefs.clusterMapW(dimsStyle) == 0) prefs.put(dimsWKey, 1010)
-                        if (prefs.clusterMapH(dimsStyle) == 0) prefs.put(dimsHKey, 376)
-                    }
-                    prefs.put(dimsKey, !dimsOn)
-                }) {
-                Switch(dimsOn, {
-                    if (it) {
-                        if (prefs.clusterMapW(dimsStyle) == 0) prefs.put(dimsWKey, 1010)
-                        if (prefs.clusterMapH(dimsStyle) == 0) prefs.put(dimsHKey, 376)
-                    }
-                    prefs.put(dimsKey, it)
-                })
-            }
-            if (dimsOn || highlight == "Map width" || highlight == "Map height") {
-                SSlider(L.t("Map width"), (if (prefs.clusterMapW(dimsStyle) == 0) 1010 else prefs.clusterMapW(dimsStyle)).toFloat(), 400f..1440f, " px",
-                    sub = L.t("Centred in the area the car shows"), steps = 103, reset = 1010f, live = true) {
-                    prefs.put(dimsKey, true)
-                    prefs.put(dimsWKey, it)
-                }
-                SSlider(L.t("Map height"), (if (prefs.clusterMapH(dimsStyle) == 0) 376 else prefs.clusterMapH(dimsStyle)).toFloat(), 200f..540f, " px",
-                    sub = L.t("Centred in the area the car shows"), steps = 67, reset = 376f, live = true) {
-                    prefs.put(dimsKey, true)
-                    prefs.put(dimsHKey, it)
-                }
-            }
-        }
-        }
-        "arrow" -> {
+    }
+    if (arrowHud) SDisclosure(L.t("Arrow"), open = openAdv == "arrow",
+        onToggle = { openAdv = if (openAdv == "arrow") null else "arrow" }) {
         // the big arrow and the distance block, sized and placed as the turn card is:
         // a percent slider and 20 px arrows each, from where they have always sat.
         // One group per element, in the same order as everywhere else: place,
         // position, width, height, then the element's own extra
-        SGroup(L.t("Arrow")) {
+        SGroup {
             SNudgeArrows(L.t("Arrow position"),
                 prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0),
                 move = { dx, dy ->
@@ -2583,13 +2802,9 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 PreferenceKeys.CLUSTER_ARROW_TOTAL_W, PreferenceKeys.CLUSTER_ARROW_TOTAL_H,
                 prefs.clusterArrowTotalWH())
         }
-        SGroup(L.t("Arrival")) {
-            // the destination's address in the last stretch and on arrival, in every
-            // style: on by default, as it only shows when it matters. Its one home is
-            // here while Arrow HUD is in use, and the Card and route tab otherwise, so
-            // it is reachable in every style and never shown twice
-            SToggle(prefs, L.t("Destination address on arrival"), PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true,
-                L.t("The number and street in the last 500 m, to check against the houses"))
+        // the arrival address card's place and size, while the address
+        // itself is switched on in the essential above
+        if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true)) SGroup(L.t("Arrival")) {
             // the arrival address card, apart from the next step: place and size as
             // the trip pill's, only while the address itself is switched on
             if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true)) {
@@ -2610,60 +2825,10 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.clusterArrowAddrWH())
             }
         }
-        SGroup(L.t("Window size")) {
-            // Arrow HUD's own window size in px, as the map styles have on
-            // the Map tab: off is automatic, on centres that window in the
-            // area the car shows, and it never resizes the other styles
-            val (aDimsKey, aDimsWKey, aDimsHKey) = prefs.clusterDimsKeys("arrow")
-            val aDimsOn = prefs.clusterMapDimsOn("arrow")
-            SItem(L.t("Custom dimensions"),
-                L.t("Set the driver map size in pixels; off is automatic"),
-                onClick = {
-                    if (!aDimsOn) {
-                        if (prefs.clusterMapW("arrow") == 0) prefs.put(aDimsWKey, 1010)
-                        if (prefs.clusterMapH("arrow") == 0) prefs.put(aDimsHKey, 376)
-                    }
-                    prefs.put(aDimsKey, !aDimsOn)
-                }) {
-                Switch(aDimsOn, {
-                    if (it) {
-                        if (prefs.clusterMapW("arrow") == 0) prefs.put(aDimsWKey, 1010)
-                        if (prefs.clusterMapH("arrow") == 0) prefs.put(aDimsHKey, 376)
-                    }
-                    prefs.put(aDimsKey, it)
-                })
-            }
-            if (aDimsOn || highlight == "Map width" || highlight == "Map height") {
-                SSlider(L.t("Map width"), (if (prefs.clusterMapW("arrow") == 0) 1010 else prefs.clusterMapW("arrow")).toFloat(), 400f..1440f, " px",
-                    sub = L.t("Centred in the area the car shows"), steps = 103, reset = 1010f, live = true) {
-                    prefs.put(aDimsKey, true)
-                    prefs.put(aDimsWKey, it)
-                }
-                SSlider(L.t("Map height"), (if (prefs.clusterMapH("arrow") == 0) 376 else prefs.clusterMapH("arrow")).toFloat(), 200f..540f, " px",
-                    sub = L.t("Centred in the area the car shows"), steps = 67, reset = 376f, live = true) {
-                    prefs.put(aDimsKey, true)
-                    prefs.put(aDimsHKey, it)
-                }
-            }
-        }
-        SGroup(L.t("Text")) {
-            // Arrow HUD's own text size: the distance, the road, the trip
-            // figures and the waiting message, apart from the map styles'
-            SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
-                prefs.clusterText("arrow").toString(), L.t("Distance, road and waiting message")) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_TEXT, it.toInt()) }
-        }
-        }
-        "cardroute" -> {
-        SGroup(L.t("Card and route"), footer = L.t("Place, size and adjustments apply straight away.")) {
-            // Classic and Immersive in use together (style by day and night): pick which
-            // profile this tab edits, so neither one's controls are out of reach
-            if (classicInUse && hud) SChoice(L.t("Profile to edit"),
-                listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD"),
-                if (editHud) "hud" else "classic",
-                L.t("Each profile keeps its own sizes"), wrap = true) {
-                editProfile = it
-            }
+    }
+    if (!arrowHud) SDisclosure(L.t("Card and route"), open = openAdv == "cardroute",
+        onToggle = { openAdv = if (openAdv == "cardroute") null else "cardroute" }) {
+        SGroup(footer = L.t("Place, size and adjustments apply straight away.")) {
             // one choice instead of a switch each: the timeline, the mini map, both or neither. Until it is
             // picked it reads as whatever the two old switches said, so the display does not jump
             SChoice(L.t("Route view"), listOf("timeline" to L.t("Route timeline"), "minimap" to L.t("Route mini map"),
@@ -2761,34 +2926,10 @@ private fun DriverDisplaySection(prefs: Prefs) {
                 0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
                 steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_MINI_ALPHA, it) }
         }
-        if (!arrowHud) SGroup(L.t("Arrival")) {
-            // the destination's address toggle, while Arrow HUD is not in use (with
-            // Arrow in use its home is the Arrow tab's Arrival group, beside the
-            // address card's own place and size)
-            SToggle(prefs, L.t("Destination address on arrival"), PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true,
-                L.t("The number and street in the last 500 m, to check against the houses"))
-        }
-        SGroup(L.t("Text")) {
-            // the edited profile's own text size, as its window size is
-            val textStyle = if (editHud) "hud" else "classic"
-            SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
-                prefs.clusterText(textStyle).toString(), L.t("Turn card and alerts")) {
-                prefs.put(prefs.clusterTextKey(textStyle), it.toInt()) }
-        }
-        }
-        "alerts" -> {
-        SGroup(L.t("Alerts")) {
-            // Classic beside a HUD: the alert and limit sizes are per profile, so pick
-            // which profile's sizes this tab edits (the HUDs share theirs)
-            if (classicInUse && (hud || arrowHud)) SChoice(L.t("Profile to edit"),
-                listOf("classic" to L.t("Classic"),
-                    "hud" to if (hud) "Immersive HUD" else "Arrow HUD"),
-                if (editAlertHud) "hud" else "classic",
-                L.t("Each profile keeps its own sizes"), wrap = true) {
-                editProfile = it
-            }
-            SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
-                L.t("Speed, camera and hazard warnings below the turn card"))
+    }
+    SDisclosure(L.t("Alerts"), open = openAdv == "alerts",
+        onToggle = { openAdv = if (openAdv == "alerts") null else "alerts" }) {
+        if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) SGroup {
             if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
                 SNudgeArrows(L.t("Alert position"),
                     prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0),
@@ -2811,23 +2952,10 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     PreferenceKeys.CLUSTER_ALERT_W, PreferenceKeys.CLUSTER_ALERT_H,
                     prefs.clusterAlertWH())
             }
-            if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
-                SToggle(prefs, L.t("Alert colour by kind"), PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true,
-                    L.t("Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest"))
-                if (!prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
-                    SColours(L.t("Alert colour"), listOf(
-                        "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
-                        "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
-                        "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
-                        "#F2F2F6" to L.t("White")),
-                        prefs.clusterAlertColour()) { prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) }
-            }
         }
         // the limit sign is its own element, independent of the alerts above
-        SGroup(L.t("Speed limit sign"),
+        if (prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) SGroup(
             footer = L.t("The speed limit sign is independent of the alerts")) {
-            SToggle(prefs, L.t("Speed limit sign"), PreferenceKeys.CLUSTER_LIMIT_SIGN, true,
-                L.t("The road's speed limit in a corner of the driver's display"))
             if (prefs.b(PreferenceKeys.CLUSTER_LIMIT_SIGN, true)) SNudgeArrows(L.t("Speed limit sign position"),
                 prefs.i(PreferenceKeys.CLUSTER_LIMIT_PX, 0), prefs.i(PreferenceKeys.CLUSTER_LIMIT_PY, 0),
                 move = { dx, dy ->
@@ -2851,14 +2979,8 @@ private fun DriverDisplaySection(prefs: Prefs) {
                     prefs.clusterLimitWH())
             }
         }
-        // Arrow alone has no Card and route tab, so the text size (turn card and
-        // alerts) keeps a home here; with a map style in use it is on that tab
-        if (arrowHud && !classicInUse && !hud) SGroup(L.t("Text")) {
-            SChoice(L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
-                prefs.clusterText("arrow").toString(), L.t("Distance, road and waiting message")) {
-                prefs.put(PreferenceKeys.CLUSTER_ARROW_TEXT, it.toInt()) }
-        }
-        }
+
+    }
     }
 }
 // ------------------------------------------------------------------ Performance

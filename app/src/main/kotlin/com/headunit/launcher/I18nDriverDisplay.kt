@@ -446,6 +446,12 @@ internal object I18nDriverDisplay {
         "Vehicle on the driver's display",
         "Show the imported vehicle in 3D on the panel while no route guides; off shows the waiting message",
         "Distance, road and waiting message",
+        "Advanced",
+        "Editing: {0}",
+        "Individual lights",
+        "What the driver sees on the panel",
+        "Model, colour and lighting",
+        "Route, cameras and voice",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -889,6 +895,12 @@ internal object I18nDriverDisplay {
         "Veículo no ecrã do condutor",
         "Mostrar o veículo importado em 3D no painel enquanto não há rota; desligado mostra a mensagem de espera",
         "Distância, estrada e mensagem de espera",
+        "Avançado",
+        "A editar: {0}",
+        "Luzes individuais",
+        "O que o condutor vê no painel",
+        "Modelo, cor e iluminação",
+        "Rota, câmaras e voz",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1330,6 +1342,12 @@ internal object I18nDriverDisplay {
         "Veículo na tela do motorista",
         "Mostrar o veículo importado em 3D no painel enquanto não há rota; desligado mostra a mensagem de espera",
         "Distância, via e mensagem de espera",
+        "Avançado",
+        "Editando: {0}",
+        "Luzes individuais",
+        "O que o motorista vê no painel",
+        "Modelo, cor e iluminação",
+        "Rota, radares e voz",
     ),
     )
 
