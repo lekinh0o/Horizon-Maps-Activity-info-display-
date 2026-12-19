@@ -12,12 +12,20 @@ import com.google.android.filament.MaterialInstance
  */
 object VehicleMaterialMapper {
 
+    /**
+     * [instances] is in GLB material order, null where no instance
+     * could be matched to that material by name - a null is skipped,
+     * never replaced by another material's instance. [excluded]
+     * holds the rolling-gear indices: whatever a profile says, a
+     * wheel is bound to no channel and takes no body colour.
+     */
     fun bind(controller: VehicleLightingController, profile: VehicleLightingProfile,
-             instances: Array<MaterialInstance>) {
+             instances: Array<MaterialInstance?>,
+             excluded: Set<Int> = emptySet()) {
         fun mats(id: LightId): Array<MaterialInstance> =
             profile.materialsOf(id)
-                .filter { it in instances.indices }
-                .map { instances[it] }
+                .filter { it in instances.indices && it !in excluded }
+                .mapNotNull { instances[it] }
                 .toTypedArray()
         controller.bind(LightId.ALL.associateWith { mats(it) })
         controller.setBreathingEffect(profile.breathing)
@@ -25,8 +33,9 @@ object VehicleMaterialMapper {
 
     /** The paint materials, for the colour picker; empty when none was detected. */
     fun paint(profile: VehicleLightingProfile,
-              instances: Array<MaterialInstance>): List<MaterialInstance> =
+              instances: Array<MaterialInstance?>,
+              excluded: Set<Int> = emptySet()): List<MaterialInstance> =
         profile.materialsOf(LightId.PAINT)
-            .filter { it in instances.indices }
-            .map { instances[it] }
+            .filter { it in instances.indices && it !in excluded }
+            .mapNotNull { instances[it] }
 }

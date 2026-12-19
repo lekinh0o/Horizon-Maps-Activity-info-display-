@@ -969,10 +969,9 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                         }
                     }
-                    // ---- Vehicle: its own page beside Panel, in the same five
-                    // groups as the phone (model, no route, on the map, lighting,
-                    // and the lighting editor, which is on the phone only);
-                    // importing a GLB is on the phone, switching models works here
+                    // ---- Vehicle: its own page beside Panel, in the same
+                    // groups as the phone (model, no route, on the map,
+                    // lighting); importing a GLB is on the phone
                     else -> {
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
@@ -1200,12 +1199,6 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     L.t("The lights in breathing mode rise and fall; off, they hold steady"),
                                     prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true)) {
                                     prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, it) }
-                            }
-                        }
-                        if (hasVehicle) item {
-                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
-                                Text(L.t("Lighting editor (advanced)"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(L.t("Only on the phone, in the Vehicle settings"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

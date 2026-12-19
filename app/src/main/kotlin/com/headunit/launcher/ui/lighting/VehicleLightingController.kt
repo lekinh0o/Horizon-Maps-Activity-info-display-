@@ -43,12 +43,10 @@ class VehicleLightingController {
     private var breathingOn = true
     private var night = false
     private var breathingEffect = BreathingEffect()
-    private var testId: LightId? = null
-    private var highlight: Channel? = null
 
     /**
-     * The high and low beam levels as last computed, test override and
-     * breathing included, each the stronger of its two sides: the
+     * The high and low beam levels as last computed, breathing
+     * included, each the stronger of its two sides: the
      * view's light beams read these, so the cone in the air follows
      * the very same state as the lens emissive. The high beam throws
      * the long cone, the low beam the shorter, wider, lower one.
@@ -60,15 +58,6 @@ class VehicleLightingController {
 
     /** The profile's breathing shape; ids not listed hold steady in breath mode. */
     fun setBreathingEffect(effect: BreathingEffect) { breathingEffect = effect }
-
-    /** Editor test: force one id lit, whatever its mode says. */
-    fun setTestId(id: LightId?) { testId = id }
-
-    /** Editor selection: one material shown in magenta so it can be found. */
-    fun setHighlight(mats: Array<MaterialInstance>?) {
-        highlight?.let { applyDirect(it, 0.0f) }
-        highlight = mats?.let { Channel(it, 2.4f, 0.2f, 2.4f) }
-    }
 
     /**
      * Hand over the model's material instances, already split by fixed
@@ -121,19 +110,15 @@ class VehicleLightingController {
             VehicleLightingAnimator.breathing(elapsedSeconds, breathingEffect)
             else 1.0f
         val blink = VehicleLightingAnimator.blink(elapsedSeconds)
-        // every channel's desired level first, the editor's test
-        // included, so shared materials can be arbitrated below
-        // instead of the last channel written winning by order
+        // every channel's desired level first, so shared materials
+        // can be arbitrated below instead of the last channel
+        // written winning by order
         val desired = FloatArray(LightId.ALL.size)
         for (i in LightId.ALL.indices) {
             val id = LightId.ALL[i]
             desired[i] = level(modes[i], autoLit(id),
                 if (id in breathingEffect.sets) breath else 1.0f,
                 blink) * pcts[i] / 100.0f
-        }
-        testId?.let { id ->
-            val i = LightId.ALL.indexOf(id)
-            if (i >= 0) desired[i] = if (id.isTurn) blink else 1.0f
         }
         highBeamLevel = maxOf(
             desired[LightId.ALL.indexOf(LightId.HIGH_BEAM_L)],
@@ -144,7 +129,6 @@ class VehicleLightingController {
             desired[LightId.ALL.indexOf(LightId.LOW_BEAM_R)],
         ).coerceIn(0.0f, 2.0f)
         applyArbitrated(desired)
-        highlight?.let { applyDirect(it, 1.0f) }
     }
 
     /** Automatic: DRLs always, beams and taillights by night, the rest dark. */
@@ -187,12 +171,6 @@ class VehicleLightingController {
                 writeEmissive(mat, best, bestLevel)
             }
         }
-    }
-
-    /** One channel written straight, for the editor's magenta highlight. */
-    private fun applyDirect(channel: Channel, level: Float) {
-        channel.last = level
-        for (mat in channel.mats) writeEmissive(mat, channel, level)
     }
 
     private fun writeEmissive(mat: MaterialInstance, channel: Channel,

@@ -29,7 +29,7 @@ data class MaterialBounds(
     val centreZ: Float get() = (minZ + maxZ) / 2.0f
 }
 
-/** Everything the detector and the editor need to know about a model. */
+/** Everything the detector and the menus need to know about a model. */
 data class VehicleModelInfo(
     val materials: List<ModelMaterial>,
     val bounds: Map<Int, MaterialBounds>,
@@ -84,7 +84,12 @@ object VehicleModelAnalyzer {
                     (extras.has("colorChangeTarget") &&
                         !extras.optBoolean("colorChangeTarget", true)) ||
                         extras.optString("role").lowercase() in
-                            listOf("wheel", "tyre", "tire", "brake")
+                            listOf("wheel", "tyre", "tire", "brake") ||
+                        // the setas Polo marks its wheel finishes
+                        // "wheel-isolated" in this extra; that is the
+                        // model saying the same lock in other words
+                        "wheel" in extras.optString("vehicleLightingProfile")
+                            .lowercase()
                 } ?: false,
             ))
         }

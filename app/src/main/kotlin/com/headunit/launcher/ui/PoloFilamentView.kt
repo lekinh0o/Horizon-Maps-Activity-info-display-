@@ -108,8 +108,6 @@ class PoloFilamentView(
     private var breathPct = 100
     private var night = false
     private var lightProfileJson = ""
-    private var lightTest = ""
-    private var lightHighlight = -1
     private val lighting = VehicleLightingController()
     private var profile: VehicleLightingProfile? = null
     private var detectedProfile: VehicleLightingProfile? = null
@@ -190,7 +188,7 @@ class PoloFilamentView(
     private val beams = ArrayList<Beam>()
     // the model's material instances in GLB material order, matched by
     // name (see orderedMaterials): every profile index goes through this
-    private var orderedMats: Array<MaterialInstance>? = null
+    private var orderedMats: Array<MaterialInstance?>? = null
     private var beamVertexBuffer: VertexBuffer? = null
     private var beamIndexBuffer: IndexBuffer? = null
 
@@ -361,7 +359,7 @@ class PoloFilamentView(
      */
     private fun orderedMaterials(model: FilamentAsset,
                                  info: VehicleModelInfo):
-            Array<MaterialInstance> {
+            Array<MaterialInstance?> {
         val instances = model.instance.materialInstances
         val byName = HashMap<String, ArrayDeque<MaterialInstance>>()
         for (instance in instances) {
@@ -371,27 +369,43 @@ class PoloFilamentView(
         }
         val used = java.util.Collections.newSetFromMap(
             java.util.IdentityHashMap<MaterialInstance, Boolean>())
-        val ordered = Array(info.materials.size) { index ->
+        // a material with no instance under its own name - an orphan
+        // the GLB declares but no mesh wears, like the setas Polo's
+        // amber indicator #22 - gets null, never another material's
+        // instance. The old fallback handed it instances[index] in
+        // gltfio's first-use order, which on that model is the alloy
+        // wheel finish: the wheel was stolen from its own index,
+        // every later index shifted onto the wrong piece, and a lamp
+        // channel's emissive landed on the front wheel, lit salmon
+        // in the import confirmation while other apps showed the
+        // same GLB clean. Only when gltfio names nothing at all and
+        // the counts agree is index order the contract left standing
+        val indexOrder = byName.isEmpty() &&
+            instances.size == info.materials.size
+        val ordered = Array<MaterialInstance?>(info.materials.size) { index ->
             val named = byName[info.materials[index].name]
                 ?.firstOrNull { it !in used }
             val picked = named
-                ?: instances.getOrNull(index)?.takeIf { it !in used }
-                ?: instances.firstOrNull { it !in used }
-                ?: instances[index.coerceIn(instances.indices)]
-            used.add(picked)
+                ?: if (indexOrder) instances.getOrNull(index) else null
+            if (picked != null) used.add(picked)
             picked
         }
         orderedMats = ordered
         Log.i("HorizonVehicle", "material instances matched by name: " +
             ordered.joinToString(", ") {
-                try { it.name ?: "?" } catch (e: Throwable) { "?" }
+                try { it?.name ?: "(unmatched)" } catch (e: Throwable) { "?" }
             })
         return ordered
     }
 
+    /** The rolling-gear material indices, bound to no channel ever. */
+    private fun wheelIndices(info: VehicleModelInfo): Set<Int> =
+        info.materials.filter { VehicleLightDetector.isWheelGear(it) }
+            .map { it.index }.toSet()
+
     private fun collectMaterials(model: FilamentAsset, glb: ByteArray) {
         // universal lighting: analyse the GLB, detect each optical set, and let
-        // a saved profile (the editor's manual mapping) win over detection.
+        // a saved profile (an imported mapping) win over detection.
         // No material count or index is assumed - a different vehicle GLB gets
         // its own detection and its own profile, with no code change
         val info = VehicleModelAnalyzer.analyze(glb)
@@ -408,19 +422,20 @@ class PoloFilamentView(
         val detected = VehicleLightDetector.detect(vehicleKey, info)
         // a profile saved before the paint detection learned that "lack"
         // hides inside "black" may still list plastic/chrome/leather as
-        // paint; cleanPaint takes those out (a hand-mapped set is kept)
+        // paint, and any profile may list a wheel where no wheel
+        // belongs; cleanProfile takes both out
         val saved = VehicleLightingProfile.fromJson(lightProfileJson)
             ?.takeIf { it.model == vehicleKey }
-            ?.let { VehicleLightDetector.cleanPaint(it, info) }
+            ?.let { VehicleLightDetector.cleanProfile(it, info) }
         val inForce = saved ?: detected
         profile = inForce
         detectedProfile = detected
         // the material instances live on the asset's instance (FilamentAsset
         // itself has no getMaterialInstances in the Java API)
         val mats = orderedMaterials(model, info)
-        paint.addAll(VehicleMaterialMapper.paint(inForce, mats))
-        VehicleMaterialMapper.bind(lighting, inForce, mats)
-        applyEditorState(mats)
+        val wheels = wheelIndices(info)
+        paint.addAll(VehicleMaterialMapper.paint(inForce, mats, wheels))
+        VehicleMaterialMapper.bind(lighting, inForce, mats, wheels)
         try {
             buildBeams(inForce, info, mats, model)
         } catch (e: Throwable) {
@@ -429,16 +444,6 @@ class PoloFilamentView(
             Log.w("HorizonVehicle", "light beams not built", e)
             destroyBeams()
         }
-    }
-
-    /** Editor test/highlight, re-applied when the settings move them. */
-    private fun applyEditorState(mats: Array<MaterialInstance>? = null) {
-        lighting.setTestId(
-            LightId.of(lightTest).takeIf { it != LightId.NONE })
-        val instances = mats ?: orderedMats
-        lighting.setHighlight(
-            if (lightHighlight in (instances?.indices ?: IntRange.EMPTY))
-                arrayOf(instances!![lightHighlight]) else null)
     }
 
     /** The picked colour on the paint; the lamps are the controller's. */
@@ -517,8 +522,7 @@ class PoloFilamentView(
                  sizePct: Int, px: Int, py: Int, breathPct: Int,
                  lightModes: Map<LightId, String>,
                  lightPcts: Map<LightId, Int>, lightsBreathing: Boolean,
-                 lightProfileJson: String, lightTest: String, lightHighlight: Int,
-                 night: Boolean, modelBytes: ByteArray? = null,
+                 lightProfileJson: String, night: Boolean, modelBytes: ByteArray? = null,
                  vehicleKey: String? = null) {
         val vehicleChanged = vehicleKey != null && vehicleKey != this.vehicleKey &&
             modelBytes != null
@@ -530,8 +534,6 @@ class PoloFilamentView(
         val colourChanged = colour != this.colour
         val nightChanged = night != this.night
         val profileChanged = lightProfileJson != this.lightProfileJson
-        val editorChanged = lightTest != this.lightTest ||
-            lightHighlight != this.lightHighlight
         this.active = active
         this.colour = colour
         this.angleDeg = angleDeg
@@ -542,8 +544,6 @@ class PoloFilamentView(
         this.breathPct = breathPct
         this.night = night
         this.lightProfileJson = lightProfileJson
-        this.lightTest = lightTest
-        this.lightHighlight = lightHighlight
         lighting.setState(lightModes, lightPcts, lightsBreathing, night)
         if (failed || destroyed || superseded) return
         try {
@@ -558,21 +558,30 @@ class PoloFilamentView(
                     ?.takeIf { it.model == this.vehicleKey }
                     ?.let { savedProfile ->
                         modelInfo?.let {
-                            VehicleLightDetector.cleanPaint(savedProfile, it)
+                            VehicleLightDetector.cleanProfile(savedProfile, it)
                         } ?: savedProfile
                     } ?: detectedProfile
                 if (inForce != null) {
                     profile = inForce
                     paint.clear()
-                    val mats = orderedMats ?: model.instance.materialInstances
-                    paint.addAll(VehicleMaterialMapper.paint(inForce, mats))
-                    VehicleMaterialMapper.bind(lighting, inForce, mats)
+                    // never the raw gltfio order: that is first-use
+                    // order, and profile indices would land on the
+                    // wrong pieces (the lit-wheel bug)
+                    val mats = orderedMats
+                        ?: modelInfo?.let { orderedMaterials(model, it) }
+                    if (mats != null) {
+                        val wheels = modelInfo?.let { wheelIndices(it) }
+                            ?: emptySet()
+                        paint.addAll(VehicleMaterialMapper.paint(
+                            inForce, mats, wheels))
+                        VehicleMaterialMapper.bind(lighting, inForce, mats,
+                            wheels)
+                    }
                     applyMaterials()
                     try {
                         modelInfo?.let { info ->
-                            buildBeams(inForce, info,
-                                orderedMats ?: model.instance.materialInstances,
-                                model)
+                            if (mats != null)
+                                buildBeams(inForce, info, mats, model)
                         }
                     } catch (e: Throwable) {
                         Log.w("HorizonVehicle", "light beams not rebuilt", e)
@@ -580,7 +589,6 @@ class PoloFilamentView(
                     }
                 }
             }
-            if (editorChanged) applyEditorState()
             if (colourChanged) applyMaterials()
             if (nightChanged) {
                 indirectLight?.intensity = if (night) NIGHT_AMBIENT else DAY_AMBIENT
@@ -697,7 +705,7 @@ class PoloFilamentView(
      */
     private fun buildBeams(profile: VehicleLightingProfile,
                            info: VehicleModelInfo,
-                           mats: Array<MaterialInstance>,
+                           mats: Array<MaterialInstance?>,
                            model: FilamentAsset) {
         destroyBeams()
         val eng = engine ?: return
@@ -708,7 +716,7 @@ class PoloFilamentView(
             Log.i("HorizonVehicle", "no transparent material: no light beams")
             return
         }
-        val sourceMaterial = mats[sourceIndex].material
+        val sourceMaterial = mats[sourceIndex]?.material
         if (sourceMaterial == null) {
             Log.i("HorizonVehicle", "beam material unavailable: no light beams")
             return

@@ -1228,8 +1228,6 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             lightPcts = prefs.vehicleLightPcts().mapKeys { LightId.of(it.key) },
             lightsBreathing = prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true),
             lightProfileJson = prefs.s(PreferenceKeys.CLUSTER_VEHICLE_IMPORTED_PROFILE, ""),
-            lightTest = prefs.s(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_TEST, ""),
-            lightHighlight = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT, -1),
             night = night,
             modelBytes = bytes,
             vehicleKey = vid,

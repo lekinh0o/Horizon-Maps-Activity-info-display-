@@ -10,19 +10,18 @@ import kotlin.math.abs
  * colour, spatial region (front/rear, height, side, all relative to the
  * model's own bounds), size, and left/right symmetry, and only a score built
  * from at least two kinds of evidence is assigned at all. Confidence says how
- * much evidence agreed; anything under the bar is left unassigned for the
- * manual editor rather than guessed.
+ * much evidence agreed; anything under the bar is left unassigned rather than guessed.
  *
  * The model's nose is +Z and its left is +X, as glTF cars are usually authored
  * (and as the Polo is). A model authored the other way round will score its
- * front lights as rear ones at low confidence - the editor fixes it in one
- * tap per set, and the saved profile keeps the fix.
+ * front lights as rear ones at low confidence - an imported
+ * profile fixes it, and the saved profile keeps the fix.
  */
 object VehicleLightDetector {
 
     // name semantics per fixed id. The generic headlight words sit in
     // both beams: a lamp that only says "farol" scores for high and
-    // low alike and wears both, until the editor splits it. The fog
+    // low alike and wears both, until a profile splits it. The fog
     // words sit in the low beam, where the bumper lamp now lives.
     private val headlightWords = listOf(
         "headlight", "headlamp", "head_light", "projector", "farol",
@@ -85,6 +84,25 @@ object VehicleLightDetector {
         "wheel", "wheels", "hub", "rim", "rims", "aro", "aros", "roda",
         "rodas", "brake", "breaks", "caliper", "disc", "disco", "freio")
 
+    // the rolling gear itself: a wheel, hub, tyre or brake disc is
+    // never a lamp and never body paint, whatever else its name or
+    // place suggests - the setas Polo's alloy finish is named
+    // "Wheel | alloy finish (isolated)" and still came up lit salmon
+    // in the import confirmation, because a channel's emissive
+    // reached its instance through the material matching (see
+    // PoloFilamentView.orderedMaterials). The veto here, in
+    // cleanProfile and in the mapper is the belt to that fix's
+    // braces: no profile, detected or hand-mapped, lights a wheel
+    private val wheelGearWords = listOf(
+        "wheel", "wheels", "hub", "rim", "rims", "aro", "aros", "roda",
+        "rodas", "tyre", "tire", "pneu", "caliper", "breaks", "disc",
+        "disco")
+
+    /** Rolling gear by its own name, or locked by the model itself. */
+    fun isWheelGear(material: ModelMaterial): Boolean =
+        material.colourLocked ||
+            named(tokenise(material.name), wheelGearWords)
+
     // lamp furniture, not the lamp: a housing, bezel, recess or clear lens
     // that declares no emissive of its own must not glow as the headlight
     // just because its nodes say "projector" and "fog" (the optics v3
@@ -137,8 +155,10 @@ object VehicleLightDetector {
         val nameWords = tokenise(
             (listOf(material.name) + bounds.nodeNames).joinToString(" "))
         // a legacy lens kept for looks (the Polo's old fused atlas split) is not
-        // the light itself; the editor can still assign it by hand
+        // the light itself; a profile can still assign it
         if ("_old" in material.name.lowercase()) return 0
+        // rolling gear is not a lamp and not paint, full stop
+        if (isWheelGear(material)) return 0
         // plastic, chrome, leather and friends are not paint, even when a
         // node above them mentions the painted panel they sit on
         if (id == LightId.PAINT && neverPaint(material)) return 0
@@ -239,7 +259,7 @@ object VehicleLightDetector {
     /**
      * Detect a whole profile: each material goes to its best-scoring ids
      * when the score clears the bar, confidence from the score. Materials that
-     * clear nothing stay unassigned - the editor lists them as candidates.
+     * clear nothing stay unassigned.
      */
     fun detect(model: String, info: VehicleModelInfo): VehicleLightingProfile {
         val byId = HashMap<LightId, MutableList<Int>>()
@@ -287,48 +307,33 @@ object VehicleLightDetector {
     }
 
     /**
-     * A saved profile with the paint detection's old mistakes taken out:
-     * materials that name themselves trim/interior/glass/rubber leave the
-     * paint set, so a profile saved while "lack" still matched inside
-     * "black" stops painting the seats without a reset. A paint set the
-     * driver mapped by hand is left exactly as they set it.
+     * A saved profile with the detection's old mistakes taken out.
+     * Rolling gear leaves every set, paint and lamps alike, even from
+     * a hand-mapped profile: no mapping the driver made on purpose
+     * paints or lights the wheels, so a wheel in there is a leftover
+     * from an older detection (or a config written against another
+     * model's indices), not a choice. Trim/interior/glass/rubber
+     * leave the paint set, so a profile saved while "lack" still
+     * matched inside "black" stops painting the seats without a
+     * reset; a paint set mapped by hand keeps everything else.
      */
-    fun cleanPaint(profile: VehicleLightingProfile,
-                   info: VehicleModelInfo): VehicleLightingProfile {
-        val paint = profile.assignments.firstOrNull {
-            it.id == LightId.PAINT } ?: return profile
-        // the rolling gear leaves the paint set even from a hand-mapped
-        // profile: no mapping the driver made on purpose paints the
-        // wheels with the body, so a wheel in there is a leftover from
-        // an older detection, not a choice
-        val wheelWords = listOf("wheel", "wheels", "hub", "rim", "rims",
-            "aro", "aros", "roda", "rodas", "tyre", "tire", "pneu",
-            "brake", "breaks", "caliper")
-        val kept = paint.materials.filter { index ->
-            info.materials.getOrNull(index)?.let { material ->
-                !material.colourLocked &&
-                    !named(tokenise(material.name), wheelWords) &&
-                    (paint.manual || !neverPaint(material))
-            } ?: false
-        }
-        if (kept == paint.materials) return profile
-        return profile.copy(assignments = profile.assignments.mapNotNull { a ->
-            when {
-                a.id != LightId.PAINT -> a
-                kept.isEmpty() -> null
-                else -> a.copy(materials = kept)
+    fun cleanProfile(profile: VehicleLightingProfile,
+                     info: VehicleModelInfo): VehicleLightingProfile {
+        var changed = false
+        val cleaned = profile.assignments.mapNotNull { a ->
+            val kept = a.materials.filter { index ->
+                info.materials.getOrNull(index)?.let { material ->
+                    !isWheelGear(material) &&
+                        (a.id != LightId.PAINT || a.manual ||
+                            !neverPaint(material))
+                } ?: false
             }
-        })
-    }
-
-    /** Materials worth offering in the editor: detected, emissive, or lamp-sized at an end. */
-    fun candidates(info: VehicleModelInfo, profile: VehicleLightingProfile): List<ModelMaterial> =
-        info.materials.filter { material ->
-            val bounds = info.bounds[material.index]
-            profile.idOf(material.index) != LightId.NONE ||
-                material.emissive?.any { it > 0.02f } == true ||
-                (bounds != null && bounds.triangles in 1..4000 &&
-                    ((bounds.centreZ - info.minZ) / info.length.coerceAtLeast(0.001f))
-                        .let { it > 0.8f || it < 0.2f })
+            if (kept == a.materials) a
+            else {
+                changed = true
+                if (kept.isEmpty()) null else a.copy(materials = kept)
+            }
         }
+        return if (changed) profile.copy(assignments = cleaned) else profile
+    }
 }

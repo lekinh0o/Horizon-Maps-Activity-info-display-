@@ -723,11 +723,8 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_POLO_HEAD_PCT = "clusterarrowpoloheadpct"
     const val CLUSTER_ARROW_POLO_DRL_PCT = "clusterarrowpolodrlpct"
     const val CLUSTER_ARROW_POLO_TAIL_PCT = "clusterarrowpolotailpct"
-    /** The lighting editor: the saved per-model profile JSON (empty = automatic
-     *  detection), the function being test-lit, and the material highlighted. */
+    /** The saved per-model lighting profile JSON (empty = automatic detection). */
     const val CLUSTER_ARROW_POLO_LIGHT_PROFILE = "clusterarrowpololightprofile"
-    const val CLUSTER_ARROW_POLO_LIGHT_TEST = "clusterarrowpololighttest"
-    const val CLUSTER_ARROW_POLO_LIGHT_HIGHLIGHT = "clusterarrowpololighthighlight"
     /** The fifteen fixed lighting ids' modes and intensities, as JSON
      *  objects keyed by id ("drl_l" to "auto", "low_beam_r" to 120).
      *  The pre-ids keys above are read once as the migration source
