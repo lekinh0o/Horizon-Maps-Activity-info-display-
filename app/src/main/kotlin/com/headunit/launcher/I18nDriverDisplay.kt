@@ -465,6 +465,7 @@ internal object I18nDriverDisplay {
         "Couldn't play the imported video or GIF",
         "No video or GIF imported yet",
         "Import a video or GIF on the phone, in the Vehicle settings",
+        "More settings",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -927,6 +928,7 @@ internal object I18nDriverDisplay {
         "Não foi possível reproduzir o vídeo ou GIF importado",
         "Ainda sem vídeo ou GIF importado",
         "Importe um vídeo ou GIF no telemóvel, nas definições do Veículo",
+        "Mais ajustes",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1387,6 +1389,7 @@ internal object I18nDriverDisplay {
         "Não foi possível reproduzir o vídeo ou GIF importado",
         "Nenhum vídeo ou GIF importado ainda",
         "Importe um vídeo ou GIF no celular, nas configurações do Veículo",
+        "Mais ajustes",
     ),
     )
 

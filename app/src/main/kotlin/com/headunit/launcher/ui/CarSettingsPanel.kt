@@ -192,7 +192,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                     }
                     // ---- Panel: the driver's display, essential only. The big style selector
                     // at the top, whose profile is being edited, its window size read back,
-                    // text size, HUD colour, alerts and the vehicle with no route. The old
+                    // text size, HUD colour and alerts; the waiting face lives once, on the
+                    // Vehicle page. The old
                     // Map / Arrow / Card and route / Alerts tabs (positions, widths, heights,
                     // transparency, fine zoom, places) are on the phone, behind Advanced
                     2 -> {
@@ -270,25 +271,6 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         if (cluster) item { SetSwitch("st-clualert", L.t("Show alerts"), L.t("Speed, camera and hazard warnings below the turn card"),
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
-                        // the waiting face with no route guiding, the same
-                        // selector as the Vehicle page (Vehicle only with a
-                        // model imported, Video or GIF only with a file;
-                        // importing either is on the phone)
-                        if (cluster) item {
-                            val hasVehicle = ImportedVehicle.info(prefs) != null
-                            SetChoice("st-cluvehnoroute", L.t("Waiting screen"),
-                                listOf("phrase" to L.t("Phrase")) +
-                                    (if (WaitingMedia.info(prefs) != null)
-                                        listOf("media" to L.t("Video or GIF"))
-                                    else emptyList()) +
-                                    (if (hasVehicle) listOf(
-                                        "vehicle" to L.t("Vehicle"))
-                                    else emptyList()),
-                                prefs.clusterWaitingFace(hasVehicle,
-                                    WaitingMedia.info(prefs) != null),
-                                L.t("What Arrow HUD shows while no route guides")) {
-                                prefs.setClusterWaitingFace(it) }
-                        }
                     }
                     // ---- Vehicle: the waiting-face selector and the conjugated lighting groups,
                     // with Automatic in plain sight in every group. Importing, colour, the

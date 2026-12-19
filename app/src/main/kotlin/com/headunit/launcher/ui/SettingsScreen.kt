@@ -229,30 +229,44 @@ private fun DestinationNav(dest: String, vertical: Boolean, onPick: (String) -> 
 }
 
 /**
- * The Map destination's home: the four old list headings (Map, Driving,
- * You, Device - Basics included under Device) as four rows, each opening
- * onto its existing sections, which keep their numbers and open as
- * subpages with a back arrow. At most the four rows (plus the banners
- * above them) are on show at once.
+ * The Map destination's home: the sections the driver actually opens
+ * (map style, on the map, alerts, voice, places) straight as rows, and
+ * everything else - weather, fuel, electric, keys, offline, backup -
+ * behind one "More settings", grouped as before. Sections keep their
+ * numbers and open as subpages with a back arrow; the settings search
+ * jumps straight to any of them, hidden or not.
  */
 @Composable
 private fun MapHomeSection(onOpen: (Int) -> Unit) {
     val c = LocalVw.current
     var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
+    val essential = listOf(0, 3, 7, 8, 10)
     val groups = listOf(
-        "MAP" to listOf(0, 1, 2, 3, 4),
-        "DRIVING" to listOf(5, 6, 7, 8, 9),
-        "YOU" to listOf(10, 11, 12),
+        "MAP" to listOf(1, 2, 4),
+        "DRIVING" to listOf(5, 6, 9),
+        "YOU" to listOf(11, 12),
         "DEVICE" to listOf(13, 14, 15, 16, 17, 18),
     )
-    for ((heading, members) in groups) {
-        SDisclosure(L.t(heading), open = openGroup == heading,
-            onToggle = { openGroup = if (openGroup == heading) null else heading }) {
-            SGroup {
-                for (i in members) {
-                    val sec = sections[i]
-                    SItem(sec.title, sec.sub, onClick = { onOpen(i) }) {
-                        Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.size(22.dp))
+    SGroup {
+        for (i in essential) {
+            val sec = sections[i]
+            SItem(sec.title, sec.sub, onClick = { onOpen(i) }) {
+                Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+    SDisclosure(L.t("More settings"), open = moreOpen,
+        onToggle = { moreOpen = !moreOpen }) {
+        for ((heading, members) in groups) {
+            SDisclosure(L.t(heading), open = openGroup == heading,
+                onToggle = { openGroup = if (openGroup == heading) null else heading }) {
+                SGroup {
+                    for (i in members) {
+                        val sec = sections[i]
+                        SItem(sec.title, sec.sub, onClick = { onOpen(i) }) {
+                            Icon(Icons.Rounded.ChevronRight, null, tint = c.sub, modifier = Modifier.size(22.dp))
+                        }
                     }
                 }
             }
@@ -1995,11 +2009,12 @@ private fun VehicleSection(prefs: Prefs) {
         }.start()
     }
     val hasVehicle = ImportedVehicle.info(prefs) != null
-    // fine adjustment behind disclosures: the fifteen individual lights
-    // (with the template) and Advanced (size, breathing, angle, position
-    // and the car on the map). A jump from the settings search opens the
+    // fine adjustment behind disclosures: the lighting (conjugated
+    // groups and the fifteen individual ids, with the template, behind
+    // one level) and Advanced (size, breathing, angle, position and the
+    // car on the map). A jump from the settings search opens the
     // disclosure holding that setting
-    var individualOpen by rememberSaveable { mutableStateOf(false) }
+    var lightingOpen by rememberSaveable { mutableStateOf(false) }
     var vehicleAdvancedOpen by rememberSaveable { mutableStateOf(false) }
     val vehicleHighlight = LocalSettingHighlight.current
     androidx.compose.runtime.LaunchedEffect(vehicleHighlight) {
@@ -2010,8 +2025,10 @@ private fun VehicleSection(prefs: Prefs) {
                     "Car up/down", "Car and arrow size", "Far away · zoom 13 or less",
                     "Far · zoom 14", "Medium · zoom 15", "Close · zoom 16",
                     "Very close · zoom 17 or more") -> vehicleAdvancedOpen = true
-                h in setOf("Download lighting template", "Vehicle lighting profile") ||
-                    LightId.ALL.any { it.label == h } -> individualOpen = true
+                h in setOf("Download lighting template", "Vehicle lighting profile",
+                    "Vehicle lights breathing") ||
+                    LightId.ALL.any { it.label == h } ||
+                    LightGroup.entries.any { it.label == h } -> lightingOpen = true
             }
         }
     }
@@ -2237,8 +2254,10 @@ private fun VehicleSection(prefs: Prefs) {
             ?.let { VehicleModelAnalyzer.analyze(it) }
             ?.let { info -> VehicleLightDetector.detect(vehicleId, info) }
     }
-    if (hasVehicle) SGroup(L.t("Lighting"),
-        footer = L.t("The lights of the vehicle while it waits with no route")) {
+    if (hasVehicle) SDisclosure(L.t("Lighting"),
+        L.t("The lights of the vehicle while it waits with no route"),
+        open = lightingOpen, onToggle = { lightingOpen = !lightingOpen }) {
+    SGroup {
         // the fifteen fixed ids, conjugated first (one row sets the
         // whole set) and then one row per id. An id this model has no
         // material for is left out rather than shown dead
@@ -2283,8 +2302,6 @@ private fun VehicleSection(prefs: Prefs) {
                 PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true,
                 L.t("The lights in breathing mode rise and fall; off, they hold steady"))
     }
-    if (hasVehicle) SDisclosure(L.t("Individual lights"), open = individualOpen,
-        onToggle = { individualOpen = !individualOpen }) {
     SGroup {
         // the fifteen fixed ids, one row each; an id this model has no
         // material for is left out rather than shown dead. The template to
@@ -2558,20 +2575,18 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // the essential controls below need no disclosure; everything
             // else the old tabs held opens Advanced on its disclosure
             val essential = h in setOf(
-                "Show on the panel", "Visual style", "Style by day and night",
-                "Day style", "Night style", "HUD colour", "Text size",
-                "Custom dimensions", "Map width", "Map height",
-                "Destination address on arrival", "Show alerts",
-                "Alert colour by kind", "Alert colour", "Speed limit sign")
-            if (!essential) driverTabFor(h)?.let { want ->
-                advancedOpen = true; openAdv = want
+                "Show on the panel", "Visual style", "HUD colour", "Text size",
+                "Custom dimensions", "Map width", "Map height", "Show alerts")
+            if (!essential) {
+                advancedOpen = true; openAdv = driverTabFor(h)
             }
         }
     }
     // the essential, always on show under the selector and preview: the
-    // panel on/off, style by day and night, the HUD colour, this profile's
-    // text and window size, the arrival card and the alerts. Everything
-    // finer is behind Advanced below, once, on the same preferences
+    // panel on/off, the HUD colour, this profile's text and window size
+    // and the alerts switch. Style by day and night, the arrival card,
+    // alert colours and the limit sign live at the top of Advanced, and
+    // everything finer behind it, once, on the same preferences
     SGroup {
         SToggle(prefs, L.t("Show on the panel"), PreferenceKeys.CLUSTER_MAP, true, L.t("On cars that offer it; applies when Android Auto reconnects"))
         if (cluster) {
@@ -2581,40 +2596,6 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // which of the two profiles is edited. Turning it on or off
             // points the editing at a profile that is in use, so the
             // controls below are never a dead profile's
-            val autoStyle = prefs.clusterAutoStyle()
-            SItem(L.t("Style by day and night"),
-                L.t("The driver's display wears one style by day and another by night, following the main screen's day and night"),
-                onClick = {
-                    prefs.put(PreferenceKeys.CLUSTER_AUTO_STYLE, !autoStyle)
-                    if (!autoStyle) {
-                        if (editing !in setOf(prefs.clusterDayStyle(), prefs.clusterNightStyle()))
-                            onEditing(prefs.clusterDayStyle())
-                    } else onEditing(
-                        prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic")
-                            .takeIf { it in setOf("classic", "hud", "arrow") } ?: "classic")
-                }) {
-                Switch(autoStyle, { on ->
-                    prefs.put(PreferenceKeys.CLUSTER_AUTO_STYLE, on)
-                    if (on) {
-                        if (editing !in setOf(prefs.clusterDayStyle(), prefs.clusterNightStyle()))
-                            onEditing(prefs.clusterDayStyle())
-                    } else onEditing(
-                        prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic")
-                            .takeIf { it in setOf("classic", "hud", "arrow") } ?: "classic")
-                })
-            }
-            if (autoStyle) {
-                SChoice(L.t("Day style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
-                    prefs.clusterDayStyle(), wrap = true) {
-                    prefs.put(PreferenceKeys.CLUSTER_DAY_STYLE, it)
-                    if (editing !in setOf(it, prefs.clusterNightStyle())) onEditing(it)
-                }
-                SChoice(L.t("Night style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
-                    prefs.clusterNightStyle(), wrap = true) {
-                    prefs.put(PreferenceKeys.CLUSTER_NIGHT_STYLE, it)
-                    if (editing !in setOf(prefs.clusterDayStyle(), it)) onEditing(it)
-                }
-            }
             if (!classicInUse) {
                 SColours(L.t("HUD colour"), listOf(
                     "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
@@ -2670,29 +2651,65 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // the destination's address in the last stretch and on arrival,
             // in every style: on by default, as it only shows when it
             // matters. Its card's place and size are behind Advanced (Arrow)
-            SToggle(prefs, L.t("Destination address on arrival"), PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true,
-                L.t("The number and street in the last 500 m, to check against the houses"))
             SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
                 L.t("Speed, camera and hazard warnings below the turn card"))
-            if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
-                SToggle(prefs, L.t("Alert colour by kind"), PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true,
-                    L.t("Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest"))
-                if (!prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
-                    SColours(L.t("Alert colour"), listOf(
-                        "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
-                        "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
-                        "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
-                        "#F2F2F6" to L.t("White")),
-                        prefs.clusterAlertColour()) { prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) }
-            }
-            // the limit sign is its own element, independent of the alerts above
-            SToggle(prefs, L.t("Speed limit sign"), PreferenceKeys.CLUSTER_LIMIT_SIGN, true,
-                L.t("The road's speed limit in a corner of the driver's display"))
         }
     }
     if (!cluster) return
     SDisclosure(L.t("Advanced"), open = advancedOpen,
         onToggle = { advancedOpen = !advancedOpen }) {
+    SGroup(L.t("Panel")) {
+        val autoStyle = prefs.clusterAutoStyle()
+        SItem(L.t("Style by day and night"),
+            L.t("The driver's display wears one style by day and another by night, following the main screen's day and night"),
+            onClick = {
+                prefs.put(PreferenceKeys.CLUSTER_AUTO_STYLE, !autoStyle)
+                if (!autoStyle) {
+                    if (editing !in setOf(prefs.clusterDayStyle(), prefs.clusterNightStyle()))
+                        onEditing(prefs.clusterDayStyle())
+                } else onEditing(
+                    prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic")
+                        .takeIf { it in setOf("classic", "hud", "arrow") } ?: "classic")
+            }) {
+            Switch(autoStyle, { on ->
+                prefs.put(PreferenceKeys.CLUSTER_AUTO_STYLE, on)
+                if (on) {
+                    if (editing !in setOf(prefs.clusterDayStyle(), prefs.clusterNightStyle()))
+                        onEditing(prefs.clusterDayStyle())
+                } else onEditing(
+                    prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic")
+                        .takeIf { it in setOf("classic", "hud", "arrow") } ?: "classic")
+            })
+        }
+        if (autoStyle) {
+            SChoice(L.t("Day style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
+                prefs.clusterDayStyle(), wrap = true) {
+                prefs.put(PreferenceKeys.CLUSTER_DAY_STYLE, it)
+                if (editing !in setOf(it, prefs.clusterNightStyle())) onEditing(it)
+            }
+            SChoice(L.t("Night style"), listOf("classic" to L.t("Classic"), "hud" to "Immersive HUD", "arrow" to "Arrow HUD"),
+                prefs.clusterNightStyle(), wrap = true) {
+                prefs.put(PreferenceKeys.CLUSTER_NIGHT_STYLE, it)
+                if (editing !in setOf(prefs.clusterDayStyle(), it)) onEditing(it)
+            }
+        }
+        SToggle(prefs, L.t("Destination address on arrival"), PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true,
+            L.t("The number and street in the last 500 m, to check against the houses"))
+        if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
+            SToggle(prefs, L.t("Alert colour by kind"), PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true,
+                L.t("Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest"))
+            if (!prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
+                SColours(L.t("Alert colour"), listOf(
+                    "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
+                    "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
+                    "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"), "#3DDC84" to L.t("Green"),
+                    "#F2F2F6" to L.t("White")),
+                    prefs.clusterAlertColour()) { prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) }
+        }
+        // the limit sign is its own element, independent of the alerts above
+        SToggle(prefs, L.t("Speed limit sign"), PreferenceKeys.CLUSTER_LIMIT_SIGN, true,
+            L.t("The road's speed limit in a corner of the driver's display"))
+    }
     if (!arrowHud) SDisclosure(L.t("Map"), open = openAdv == "map",
         onToggle = { openAdv = if (openAdv == "map") null else "map" }) {
         SGroup(L.t("Appearance"), footer = L.t("Map style and 3D changes apply straight away, like zoom and tilt.")) {
