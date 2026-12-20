@@ -466,9 +466,12 @@ internal object I18nDriverDisplay {
         "No video or GIF imported yet",
         "Import a video or GIF on the phone, in the Vehicle settings",
         "More settings",
-        "Window outline",
-        "Frame and size of the driver window, in the preview and on the panel",
-        "Window outline on the driver's display",
+        "Display container (overlay)",
+        "Neon frame you align to the car display; everything stays inside it",
+        "Display container on the driver's display",
+        "Container position",
+        "Container width",
+        "Container height",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -932,9 +935,12 @@ internal object I18nDriverDisplay {
         "Ainda sem vídeo ou GIF importado",
         "Importe um vídeo ou GIF no telemóvel, nas definições do Veículo",
         "Mais ajustes",
-        "Contorno da janela",
-        "Moldura e tamanho da janela do condutor, na pré-visualização e no painel",
-        "Contorno da janela no ecrã do condutor",
+        "Contentor do ecrã (overlay)",
+        "Moldura néon para alinhar ao ecrã do carro; tudo fica dentro dela",
+        "Contentor do ecrã do condutor",
+        "Posição do contentor",
+        "Largura do contentor",
+        "Altura do contentor",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1396,9 +1402,12 @@ internal object I18nDriverDisplay {
         "Nenhum vídeo ou GIF importado ainda",
         "Importe um vídeo ou GIF no celular, nas configurações do Veículo",
         "Mais ajustes",
-        "Contorno da janela",
-        "Moldura e tamanho da janela do motorista, no preview e no painel",
-        "Contorno da janela na tela do motorista",
+        "Contêiner da tela (overlay)",
+        "Moldura neon para alinhar ao display do carro; tudo fica dentro dela",
+        "Contêiner da tela do motorista",
+        "Posição do contêiner",
+        "Largura do contêiner",
+        "Altura do contêiner",
     ),
     )
 

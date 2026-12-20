@@ -246,27 +246,76 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 else L.t("Turn card and alerts")) {
                                 prefs.put(prefs.clusterTextKey(editStyle), it.toInt()) }
                         }
-                        // the edited style's window, read back only: setting it in pixels
-                        // is fine tuning and lives on the phone
-                        if (cluster) item {
-                            val big = LocalCarBigTargets.current
-                            val dimsOn = prefs.clusterMapDimsOn(editStyle)
-                            val winW = prefs.clusterMapW(editStyle).takeIf { it != 0 } ?: 1010
-                            val winH = prefs.clusterMapH(editStyle).takeIf { it != 0 } ?: 376
-                            Row(Modifier.fillMaxWidth().heightIn(min = if (big) 64.dp else 52.dp).clip(RoundedCornerShape(14.dp)).background(c.tile)
-                                .padding(horizontal = 14.dp, vertical = if (big) 12.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(L.t("Window size"), color = c.text, fontSize = if (big) 18.sp else 17.sp, fontWeight = FontWeight.Medium,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Text(if (dimsOn) "$winW×$winH px" else L.t("Automatic"), color = c.text,
-                                    fontSize = if (big) 18.sp else 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        // the display container (overlay), the same switch
+                        // as the phone: the neon rectangle aligned to the
+                        // physical display, everything inside it. Size and
+                        // position step 20 px a tap, big targets, live on
+                        // the panel behind this card
+                        if (cluster) {
+                            val containerOn = prefs.clusterWindowOutline()
+                            val (dimsKey, dimsWKey, dimsHKey) =
+                                prefs.clusterDimsKeys(editStyle)
+                            item { SetSwitch("st-clucontainer",
+                                L.t("Display container (overlay)"),
+                                L.t("Neon frame you align to the car display; everything stays inside it"),
+                                containerOn) {
+                                if (it) {
+                                    if (prefs.clusterMapW(editStyle) == 0)
+                                        prefs.put(dimsWKey, 1010)
+                                    if (prefs.clusterMapH(editStyle) == 0)
+                                        prefs.put(dimsHKey, 376)
+                                    prefs.put(dimsKey, true)
+                                }
+                                prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, it)
+                            } }
+                            if (containerOn) {
+                                val winW = prefs.clusterMapW(editStyle)
+                                    .takeIf { it != 0 } ?: 1010
+                                val winH = prefs.clusterMapH(editStyle)
+                                    .takeIf { it != 0 } ?: 376
+                                val (contX, contY) = prefs.clusterContainerXY()
+                                item { SetStepper("st-clucontw",
+                                    L.t("Container width"), "$winW px",
+                                    minus = { prefs.put(dimsWKey,
+                                        (winW - 20).coerceIn(400, 1440)) },
+                                    plus = { prefs.put(dimsWKey,
+                                        (winW + 20).coerceIn(400, 1440)) }) }
+                                item { SetStepper("st-cluconth",
+                                    L.t("Container height"), "$winH px",
+                                    minus = { prefs.put(dimsHKey,
+                                        (winH - 20).coerceIn(200, 540)) },
+                                    plus = { prefs.put(dimsHKey,
+                                        (winH + 20).coerceIn(200, 540)) }) }
+                                item { SetArrows("st-clucontpos",
+                                    L.t("Container position"), contX, contY,
+                                    move = { dx, dy ->
+                                        prefs.put(PreferenceKeys.CLUSTER_CONTAINER_X,
+                                            (contX + dx).coerceIn(-720, 720))
+                                        prefs.put(PreferenceKeys.CLUSTER_CONTAINER_Y,
+                                            (contY + dy).coerceIn(-270, 270))
+                                    },
+                                    reset = {
+                                        prefs.put(PreferenceKeys.CLUSTER_CONTAINER_X, 0)
+                                        prefs.put(PreferenceKeys.CLUSTER_CONTAINER_Y, 0)
+                                    }) }
+                            } else item {
+                                // container off: the edited style's window,
+                                // read back only, as before
+                                val big = LocalCarBigTargets.current
+                                val dimsOn = prefs.clusterMapDimsOn(editStyle)
+                                val winW = prefs.clusterMapW(editStyle)
+                                    .takeIf { it != 0 } ?: 1010
+                                val winH = prefs.clusterMapH(editStyle)
+                                    .takeIf { it != 0 } ?: 376
+                                Row(Modifier.fillMaxWidth().heightIn(min = if (big) 64.dp else 52.dp).clip(RoundedCornerShape(14.dp)).background(c.tile)
+                                    .padding(horizontal = 14.dp, vertical = if (big) 12.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(L.t("Window size"), color = c.text, fontSize = if (big) 18.sp else 17.sp, fontWeight = FontWeight.Medium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(if (dimsOn) "$winW×$winH px" else L.t("Automatic"), color = c.text,
+                                        fontSize = if (big) 18.sp else 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
                             }
                         }
-                        // the window outline on the panel itself, the same
-                        // switch as the phone: frame and size over the
-                        // window, to check it against the picked size
-                        if (cluster) item { SetSwitch("st-cluoutline", L.t("Window outline"),
-                            L.t("Frame and size of the driver window, in the preview and on the panel"),
-                            prefs.clusterWindowOutline()) { prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, it) } }
                         if (cluster && ("hud" in stylesInUse || "arrow" in stylesInUse)) item {
                             SetChoice("st-cluhudcol", L.t("HUD colour"), listOf(
                                 "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),
@@ -382,6 +431,70 @@ private fun RowScope.SetButton(id: String, text: String, fill: Color, fg: Color,
     Box(Modifier.weight(1f).height(if (big) 56.dp else 44.dp).clip(RoundedCornerShape(14.dp)).background(fill)
         .then(if (enabled) Modifier.carTap(id, act) else Modifier).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
         Text(text, color = fg, fontSize = if (big) 16.sp else 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+
+/** A size stepped 20 px a tap: minus, the value, plus, big targets. */
+@Composable
+private fun SetStepper(id: String, title: String, value: String,
+                       minus: () -> Unit, plus: () -> Unit) {
+    val c = LocalVw.current
+    val big = LocalCarBigTargets.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tile)
+        .padding(horizontal = 14.dp, vertical = if (big) 12.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, color = c.text, fontSize = if (big) 18.sp else 17.sp,
+            fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        for ((glyph, act) in listOf("−" to minus, "+" to plus)) {
+            Box(Modifier.size(if (big) 56.dp else 44.dp)
+                .clip(RoundedCornerShape(14.dp)).background(c.line)
+                .carTap(id + glyph, act), contentAlignment = Alignment.Center) {
+                Text(glyph, color = c.text, fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold)
+            }
+            if (glyph == "−") Text(value, color = c.text,
+                fontSize = if (big) 18.sp else 17.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+/** Arrows that move something on the panel 20 px a tap, with reset. */
+@Composable
+private fun SetArrows(id: String, title: String, x: Int, y: Int,
+                      move: (Int, Int) -> Unit, reset: () -> Unit) {
+    val c = LocalVw.current
+    val big = LocalCarBigTargets.current
+    fun signed(v: Int) = (if (v > 0) "+" else "") + "$v"
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        .background(c.tile)
+        .padding(horizontal = 14.dp, vertical = if (big) 12.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title + " · x " + signed(x) + " · y " + signed(y), color = c.text,
+            fontSize = if (big) 18.sp else 17.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            for ((glyph, dx, dy) in listOf(Triple("◀", -20, 0),
+                    Triple("▲", 0, -20), Triple("▼", 0, 20), Triple("▶", 20, 0))) {
+                Box(Modifier.size(if (big) 56.dp else 44.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(c.line)
+                    .carTap(id + glyph) { move(dx, dy) },
+                    contentAlignment = Alignment.Center) {
+                    Text(glyph, color = c.text, fontSize = 18.sp)
+                }
+            }
+            Box(Modifier.height(if (big) 56.dp else 44.dp)
+                .clip(RoundedCornerShape(14.dp)).background(c.line)
+                .carTap(id + "-reset", reset)
+                .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Text(L.t("Reset"), color = c.text, fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium)
+            }
+        }
     }
 }
 

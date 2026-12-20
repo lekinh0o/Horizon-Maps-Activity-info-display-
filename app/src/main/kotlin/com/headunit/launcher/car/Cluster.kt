@@ -492,15 +492,43 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val base = visible ?: Rect(0, 0, width, height)
         // custom dimensions off in the header: automatic, whatever size is stored
         val style = effStyle()
-        if (!prefs.clusterMapDimsOn(style)) return base
+        // the display container on defines the useful area itself: its size
+        // is the picked window size (the menus seed 1010x376), its offset
+        // aligns it to the physical glass, and everything lays out inside
+        val container = prefs.clusterWindowOutline()
+        if (!container && !prefs.clusterMapDimsOn(style)) return base
         val w = prefs.clusterMapW(style); val h = prefs.clusterMapH(style)
-        if (w == 0 && h == 0) return base
-        val ew = (if (w == 0) base.width() else w).coerceIn(1, width.coerceAtLeast(1))
-        val eh = (if (h == 0) base.height() else h).coerceIn(1, height.coerceAtLeast(1))
+        if (!container && w == 0 && h == 0) return base
+        val ew = (if (w == 0) (if (container) 1010 else base.width()) else w)
+            .coerceIn(1, width.coerceAtLeast(1))
+        val eh = (if (h == 0) (if (container) 376 else base.height()) else h)
+            .coerceIn(1, height.coerceAtLeast(1))
         val cx = (base.left + base.right) / 2; val cy = (base.top + base.bottom) / 2
-        val left = (cx - ew / 2).coerceIn(0, (width - ew).coerceAtLeast(0))
-        val top = (cy - eh / 2).coerceIn(0, (height - eh).coerceAtLeast(0))
+        val (ox, oy) = if (container) prefs.clusterContainerXY() else 0 to 0
+        val left = (cx - ew / 2 + ox).coerceIn(0, (width - ew).coerceAtLeast(0))
+        val top = (cy - eh / 2 + oy).coerceIn(0, (height - eh).coerceAtLeast(0))
         return Rect(left, top, left + ew, top + eh)
+    }
+    /** A full-screen waiting face (vehicle, video/GIF) held inside the
+     *  display container while it is on, the whole surface while off. */
+    private fun placeInContainer(v: android.view.View) {
+        val lp = v.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (prefs.clusterWindowOutline()) {
+            val a = effectiveVisible()
+            if (lp.width != a.width() || lp.height != a.height() ||
+                lp.leftMargin != a.left || lp.topMargin != a.top) {
+                lp.width = a.width(); lp.height = a.height()
+                lp.leftMargin = a.left; lp.topMargin = a.top
+                v.layoutParams = lp
+            }
+        } else if (lp.width != FrameLayout.LayoutParams.MATCH_PARENT ||
+            lp.height != FrameLayout.LayoutParams.MATCH_PARENT ||
+            lp.leftMargin != 0 || lp.topMargin != 0) {
+            lp.width = FrameLayout.LayoutParams.MATCH_PARENT
+            lp.height = FrameLayout.LayoutParams.MATCH_PARENT
+            lp.leftMargin = 0; lp.topMargin = 0
+            v.layoutParams = lp
+        }
     }
     private fun applyMapInset(m: com.headunit.launcher.MapBinding) {
         val a = effectiveVisible()
@@ -520,11 +548,14 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         val area = effectiveVisible()
         val style = effStyle()
-        val selW = if (prefs.clusterMapDimsOn(style) && prefs.clusterMapW(style) != 0) prefs.clusterMapW(style) else 1010
-        val selH = if (prefs.clusterMapDimsOn(style) && prefs.clusterMapH(style) != 0) prefs.clusterMapH(style) else 376
-        val label = if (selW == area.width() && selH == area.height())
+        val selW = if (prefs.clusterMapW(style) != 0) prefs.clusterMapW(style) else 1010
+        val selH = if (prefs.clusterMapH(style) != 0) prefs.clusterMapH(style) else 376
+        val (ox, oy) = prefs.clusterContainerXY()
+        val at = if (ox == 0 && oy == 0) ""
+            else " · x${if (ox > 0) "+" else ""}$ox y${if (oy > 0) "+" else ""}$oy"
+        val label = (if (selW == area.width() && selH == area.height())
             "${area.width()}×${area.height()} px · ${"%.2f".format(area.width().toFloat() / area.height().toFloat())}:1"
-        else "$selW×$selH → ${area.width()}×${area.height()} px · ${"%.2f".format(area.width().toFloat() / area.height().toFloat())}:1"
+        else "$selW×$selH → ${area.width()}×${area.height()} px · ${"%.2f".format(area.width().toFloat() / area.height().toFloat())}:1") + at
         if (v.visibility != android.view.View.VISIBLE) v.visibility = android.view.View.VISIBLE
         v.show(area, label)
     }
@@ -830,7 +861,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val m = map ?: return
         // map size in px picked in the menus: reframe and replace everything, live
         val dimsStyle = effStyle()
-        val dims = "$dimsStyle|${prefs.clusterMapDimsOn(dimsStyle)}x${prefs.clusterMapW(dimsStyle)}x${prefs.clusterMapH(dimsStyle)}"
+        val (contX, contY) = prefs.clusterContainerXY()
+        val dims = "$dimsStyle|${prefs.clusterMapDimsOn(dimsStyle)}x${prefs.clusterMapW(dimsStyle)}x${prefs.clusterMapH(dimsStyle)}" +
+            "|${prefs.clusterWindowOutline()}x${contX}x${contY}"
         if (dims != dimsSet) { dimsSet = dims; lastMeSent = null; lastCamSent = null; applyMapInset(m); placeCard(); placeTimeline(); placeMini(); placeLimitSign() }
         updateWindowOutline()
         val e = ClusterLink.engine
@@ -1284,6 +1317,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             vehicleView = v; vehicleViewId = vid
             vehicleErrorView?.visibility = android.view.View.GONE
         }
+        placeInContainer(v)
         v.setState(
             active = true,
             colour = android.graphics.Color.parseColor(
@@ -1366,6 +1400,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             mediaView = v; mediaViewId = mid
             vehicleErrorView?.visibility = android.view.View.GONE
         }
+        placeInContainer(v)
         v.setState(
             active = true,
             file = file,
@@ -3099,7 +3134,7 @@ class ClusterLimitSignView(ctx: android.content.Context) : android.view.View(ctx
     }
 }
 
-/** The driver window's outline: a frame on the window's real edges with its
+/** The display container: a neon rectangle on the useful area's real edges with its
  *  size and proportion written inside the top-left corner, so the picked
  *  size can be checked on the glass. Drawn only while its switch is on. */
 class ClusterWindowOutlineView(ctx: android.content.Context) : android.view.View(ctx) {
@@ -3114,12 +3149,20 @@ class ClusterWindowOutlineView(ctx: android.content.Context) : android.view.View
         super.onDraw(canvas)
         if (rect.width() <= 0 || rect.height() <= 0) return
         val dens = resources.displayMetrics.density
-        val inset = 2f * dens
+        val inset = 3f * dens
+        // the neon tube of the reference: a wide soft halo, the cyan body
+        // and a near-white core, so the rectangle reads on the glass at a
+        // glance while it is aligned to the physical display
         paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeWidth = 2f * dens
-        paint.color = 0xFF22D3EE.toInt()
-        canvas.drawRect(rect.left + inset, rect.top + inset,
-            rect.right - inset, rect.bottom - inset, paint)
+        paint.strokeJoin = android.graphics.Paint.Join.ROUND
+        for ((wDp, col) in listOf(10f to 0x3322D3EE, 5f to 0x8822D3EE,
+                2.5f to 0xFF22D3EE.toInt(), 1f to 0xFFE8FBFF.toInt())) {
+            paint.strokeWidth = wDp * dens
+            paint.color = col
+            canvas.drawRoundRect(rect.left + inset, rect.top + inset,
+                rect.right - inset, rect.bottom - inset,
+                6f * dens, 6f * dens, paint)
+        }
         paint.style = android.graphics.Paint.Style.FILL
         paint.typeface = android.graphics.Typeface.create(
             android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)

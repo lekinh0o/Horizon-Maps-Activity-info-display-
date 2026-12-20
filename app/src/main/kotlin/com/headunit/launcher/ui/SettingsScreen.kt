@@ -2577,7 +2577,9 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // else the old tabs held opens Advanced on its disclosure
             val essential = h in setOf(
                 "Show on the panel", "Visual style", "HUD colour", "Text size",
-                "Custom dimensions", "Map width", "Map height", "Window outline", "Show alerts")
+                "Custom dimensions", "Map width", "Map height",
+                "Display container (overlay)", "Container position",
+                "Container width", "Container height", "Show alerts")
             if (!essential) {
                 advancedOpen = true; openAdv = driverTabFor(h)
             }
@@ -2620,7 +2622,54 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // moving it writes only the edited profile's keys
             val (dimsKey, dimsWKey, dimsHKey) = prefs.clusterDimsKeys(editing)
             val dimsOn = prefs.clusterMapDimsOn(editing)
-            SItem(L.t("Custom dimensions"),
+            // the display container (overlay): the neon rectangle aligned
+            // to the car's physical display; while on it is the useful
+            // area and map, card, timeline, alerts and the HUDs all stay
+            // inside it. Its size is the window size below, its position
+            // the 20 px arrows; the same switch and arrows in the car
+            val containerOn = prefs.clusterWindowOutline()
+            SItem(L.t("Display container (overlay)"),
+                L.t("Neon frame you align to the car display; everything stays inside it"),
+                onClick = {
+                    if (!containerOn) {
+                        if (prefs.clusterMapW(editing) == 0) prefs.put(dimsWKey, 1010)
+                        if (prefs.clusterMapH(editing) == 0) prefs.put(dimsHKey, 376)
+                        prefs.put(dimsKey, true)
+                    }
+                    prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, !containerOn)
+                }) {
+                Switch(containerOn, {
+                    if (it) {
+                        if (prefs.clusterMapW(editing) == 0) prefs.put(dimsWKey, 1010)
+                        if (prefs.clusterMapH(editing) == 0) prefs.put(dimsHKey, 376)
+                        prefs.put(dimsKey, true)
+                    }
+                    prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, it)
+                })
+            }
+            if (containerOn || highlight == "Container position") {
+                val (contX, contY) = prefs.clusterContainerXY()
+                SNudgeArrows(L.t("Container position"), contX, contY,
+                    move = { dx, dy ->
+                        // reached from the search while off: moving it
+                        // turns the container on, never a dead arrow
+                        if (!containerOn) {
+                            if (prefs.clusterMapW(editing) == 0) prefs.put(dimsWKey, 1010)
+                            if (prefs.clusterMapH(editing) == 0) prefs.put(dimsHKey, 376)
+                            prefs.put(dimsKey, true)
+                            prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, true)
+                        }
+                        prefs.put(PreferenceKeys.CLUSTER_CONTAINER_X,
+                            (contX + dx).coerceIn(-720, 720))
+                        prefs.put(PreferenceKeys.CLUSTER_CONTAINER_Y,
+                            (contY + dy).coerceIn(-270, 270))
+                    },
+                    reset = {
+                        prefs.put(PreferenceKeys.CLUSTER_CONTAINER_X, 0)
+                        prefs.put(PreferenceKeys.CLUSTER_CONTAINER_Y, 0)
+                    })
+            }
+            if (!containerOn) SItem(L.t("Custom dimensions"),
                 L.t("Set the driver map size in pixels; off is automatic"),
                 onClick = {
                     if (!dimsOn) {
@@ -2637,23 +2686,19 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                     prefs.put(dimsKey, it)
                 })
             }
-            if (dimsOn || highlight == "Map width" || highlight == "Map height") {
-                SSlider(L.t("Map width"), (if (prefs.clusterMapW(editing) == 0) 1010 else prefs.clusterMapW(editing)).toFloat(), 400f..1440f, " px",
+            if (containerOn || dimsOn || highlight == "Map width" || highlight == "Map height" ||
+                highlight == "Container width" || highlight == "Container height") {
+                SSlider(L.t(if (containerOn) "Container width" else "Map width"), (if (prefs.clusterMapW(editing) == 0) 1010 else prefs.clusterMapW(editing)).toFloat(), 400f..1440f, " px",
                     sub = L.t("Centred in the area the car shows"), steps = 103, reset = 1010f, live = true) {
                     prefs.put(dimsKey, true)
                     prefs.put(dimsWKey, it)
                 }
-                SSlider(L.t("Map height"), (if (prefs.clusterMapH(editing) == 0) 376 else prefs.clusterMapH(editing)).toFloat(), 200f..540f, " px",
+                SSlider(L.t(if (containerOn) "Container height" else "Map height"), (if (prefs.clusterMapH(editing) == 0) 376 else prefs.clusterMapH(editing)).toFloat(), 200f..540f, " px",
                     sub = L.t("Centred in the area the car shows"), steps = 67, reset = 376f, live = true) {
                     prefs.put(dimsKey, true)
                     prefs.put(dimsHKey, it)
                 }
             }
-            // the window outline: frame and size in the preview above and
-            // on the panel itself, to check the picked size against what
-            // the car really shows; off by default, same switch in the car
-            SToggle(prefs, L.t("Window outline"), PreferenceKeys.CLUSTER_WINDOW_OUTLINE, false,
-                L.t("Frame and size of the driver window, in the preview and on the panel"))
             // the destination's address in the last stretch and on arrival,
             // in every style: on by default, as it only shows when it
             // matters. Its card's place and size are behind Advanced (Arrow)
@@ -3889,9 +3934,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     // below edit that profile, so its proportion is the one to check
     val dimsStyle = editingStyle ?: effStyle
     val (winW, winH) = prefs.clusterWindowWH(dimsStyle)
-    val selW = if (prefs.clusterMapDimsOn(dimsStyle) && prefs.clusterMapW(dimsStyle) != 0) prefs.clusterMapW(dimsStyle) else 1010
-    val selH = if (prefs.clusterMapDimsOn(dimsStyle) && prefs.clusterMapH(dimsStyle) != 0) prefs.clusterMapH(dimsStyle) else 376
     val outlineOn = prefs.clusterWindowOutline()
+    val selW = if ((outlineOn || prefs.clusterMapDimsOn(dimsStyle)) && prefs.clusterMapW(dimsStyle) != 0) prefs.clusterMapW(dimsStyle) else 1010
+    val selH = if ((outlineOn || prefs.clusterMapDimsOn(dimsStyle)) && prefs.clusterMapH(dimsStyle) != 0) prefs.clusterMapH(dimsStyle) else 376
+    val (contX, contY) = prefs.clusterContainerXY()
     val k = if (boxW > 0 && boxH > 0)
         minOf(boxW / dens / winW.toFloat(), boxH / dens / winH.toFloat()) else 0.3f
     val nudgeK = k * dens
@@ -4562,16 +4608,24 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
         // the window's size and proportion, always readable while the
         // sliders move; when the car clamps the picked size to its surface
         // both numbers show, picked first, so the difference is plain
-        Text(if (selW == winW && selH == winH)
+        Text((if (selW == winW && selH == winH)
                 "$winW×$winH px · ${"%.2f".format(winW.toFloat() / winH.toFloat())}:1"
-            else "$selW×$selH → $winW×$winH px · ${"%.2f".format(winW.toFloat() / winH.toFloat())}:1",
+            else "$selW×$selH → $winW×$winH px · ${"%.2f".format(winW.toFloat() / winH.toFloat())}:1") +
+            if (outlineOn && (contX != 0 || contY != 0))
+                " · x${if (contX > 0) "+" else ""}$contX y${if (contY > 0) "+" else ""}$contY"
+            else "",
             color = Color.White, fontSize = 12.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
                 .clip(RoundedCornerShape(10.dp)).background(Color(0x99000000))
                 .padding(horizontal = 10.dp, vertical = 4.dp))
-        if (outlineOn) Box(Modifier.fillMaxSize()
-            .border(2.dp, c.accent, RoundedCornerShape(20.dp)))
+        // the container's neon tube in the preview, as on the panel
+        if (outlineOn) {
+            Box(Modifier.fillMaxSize()
+                .border(5.dp, Color(0x5522D3EE), RoundedCornerShape(20.dp)))
+            Box(Modifier.fillMaxSize()
+                .border(2.dp, Color(0xFF22D3EE), RoundedCornerShape(20.dp)))
+        }
     }
     }
 }

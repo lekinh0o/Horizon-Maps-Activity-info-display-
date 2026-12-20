@@ -475,10 +475,17 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_MAP_W = "clusterarrowmapw"
     const val CLUSTER_ARROW_MAP_H = "clusterarrowmaph"
     const val CLUSTER_ARROW_MAP_DIMS = "clusterarrowmapdims"
-    /** Outline of the driver's window, drawn in the phone preview and on the
-     *  panel itself with its size in px and proportion, so the picked size can
-     *  be checked against what the car really shows. Off by default. */
+    /** The display container (overlay): a neon rectangle the driver aligns
+     *  to the car's physical display; while on it defines the useful area -
+     *  map, card, timeline, mini map, alerts, sign and the HUDs all lay out
+     *  inside it - and its frame and size draw in the phone preview and on
+     *  the panel itself. Off by default; the key keeps its old outline name
+     *  so a switch already on stays on. */
     const val CLUSTER_WINDOW_OUTLINE = "clusterwinoutline"
+    /** The container's offset from the centre of the area the car shows, in
+     *  px, moved 20 px a tap in both menus to align it to the glass. */
+    const val CLUSTER_CONTAINER_X = "clustercontainerx"
+    const val CLUSTER_CONTAINER_Y = "clustercontainery"
     /** The cluster surface the car last offered (the stream size, e.g.
      *  1024x384), written by the cluster itself: a picked window wider or
      *  taller than it is clamped there, so the preview clamps the same way
@@ -1409,8 +1416,12 @@ class Prefs(ctx: Context) {
             else clusterMapW(style) != 0 || clusterMapH(style) != 0
         } else clusterMapDimsOn()
     }
-    /** The window outline switch, shared by the phone and car menus. */
+    /** The display container switch, shared by the phone and car menus. */
     fun clusterWindowOutline(): Boolean = b(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, false)
+    /** The container's offset from centre, in px, clamped to the glass. */
+    fun clusterContainerXY(): Pair<Int, Int> =
+        i(PreferenceKeys.CLUSTER_CONTAINER_X, 0).coerceIn(-720, 720) to
+            i(PreferenceKeys.CLUSTER_CONTAINER_Y, 0).coerceIn(-270, 270)
     /** The cluster surface the car last offered, 0x0 until it connects. */
     fun clusterSurfaceWH(): Pair<Int, Int> =
         i(PreferenceKeys.CLUSTER_SURFACE_W, 0) to i(PreferenceKeys.CLUSTER_SURFACE_H, 0)
@@ -1419,7 +1430,8 @@ class Prefs(ctx: Context) {
      *  exactly as the cluster clamps it - one proportion for the sliders,
      *  the preview and the panel. */
     fun clusterWindowWH(style: String): Pair<Int, Int> {
-        val on = clusterMapDimsOn(style)
+        // the container on defines the area itself, custom dimensions or not
+        val on = clusterMapDimsOn(style) || clusterWindowOutline()
         var w = if (on && clusterMapW(style) != 0) clusterMapW(style) else 1010
         var h = if (on && clusterMapH(style) != 0) clusterMapH(style) else 376
         val (sw, sh) = clusterSurfaceWH()
