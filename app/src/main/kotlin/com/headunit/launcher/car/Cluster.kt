@@ -3157,7 +3157,7 @@ class ClusterWindowOutlineView(ctx: android.content.Context) : android.view.View
         // glance while it is aligned to the physical display
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeJoin = android.graphics.Paint.Join.ROUND
-        for ((wDp, col) in listOf(10f to 0x3322D3EE, 5f to 0x8822D3EE,
+        for ((wDp, col) in listOf(10f to 0x3322D3EE.toInt(), 5f to 0x8822D3EE.toInt(),
                 2.5f to 0xFF22D3EE.toInt(), 1f to 0xFFE8FBFF.toInt())) {
             paint.strokeWidth = wDp * dens
             paint.color = col

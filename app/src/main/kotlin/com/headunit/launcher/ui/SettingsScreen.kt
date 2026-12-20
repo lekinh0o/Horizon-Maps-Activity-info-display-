@@ -4658,9 +4658,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
         Text((if (selW == winW && selH == winH)
                 "$winW×$winH px · ${"%.2f".format(winW.toFloat() / winH.toFloat())}:1"
             else "$selW×$selH → $winW×$winH px · ${"%.2f".format(winW.toFloat() / winH.toFloat())}:1") +
-            if (outlineOn && (contX != 0 || contY != 0))
+            (if (outlineOn && (contX != 0 || contY != 0))
                 " · x${if (contX > 0) "+" else ""}$contX y${if (contY > 0) "+" else ""}$contY"
-            else "",
+            else ""),
             color = Color.White, fontSize = 12.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
