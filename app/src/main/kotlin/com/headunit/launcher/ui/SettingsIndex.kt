@@ -453,6 +453,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Container width", "Display container width in pixels", "Map", 19),
     SettingRef("Container height", "Display container height in pixels", "Map", 19),
     SettingRef("Place icons and traffic on the panel", "Fuel and charger icons, traffic colours and signal search on the driver's display; off lightens it", "Map", 19),
+    SettingRef("Panel sharpness (pixel ratio)", "Pixel ratio of the driver's display map; higher is sharper and heavier", "Map", 19),
     SettingRef("Alert colour by kind", "Alert colour by kind on the driver's display", "Alerts", 19),
     SettingRef("Alert colour", "Alert colour on the driver's display", "Alerts", 19),
     SettingRef("Alert width", "Scales it sideways; it still wraps its content", "Alerts", 19),

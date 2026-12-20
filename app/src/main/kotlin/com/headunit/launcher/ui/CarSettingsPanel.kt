@@ -329,6 +329,17 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster) item { SetSwitch("st-cluextras", L.t("Place icons and traffic on the panel"),
                             L.t("Off lightens the panel: no fuel or charger icons, traffic colours or signal search there"),
                             prefs.b(PreferenceKeys.CLUSTER_MAP_EXTRAS, true)) { prefs.put(PreferenceKeys.CLUSTER_MAP_EXTRAS, it) } }
+                        // the panel pixel ratio, the same preference as the
+                        // phone slider: steps of 5, applies on reconnect
+                        if (cluster) {
+                            val prPct = prefs.clusterPixelRatioPct()
+                            item { SetStepper("st-cludpr",
+                                L.t("Panel sharpness (pixel ratio)"), "$prPct%",
+                                minus = { prefs.put(PreferenceKeys.CLUSTER_PIXEL_RATIO,
+                                    (prPct - 5).coerceIn(100, 150)) },
+                                plus = { prefs.put(PreferenceKeys.CLUSTER_PIXEL_RATIO,
+                                    (prPct + 5).coerceIn(100, 150)) }) }
+                        }
                     }
                     // ---- Vehicle: the waiting-face selector and the conjugated lighting groups,
                     // with Automatic in plain sight in every group. Importing, colour, the

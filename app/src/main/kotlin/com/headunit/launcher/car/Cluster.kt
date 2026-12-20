@@ -156,9 +156,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // with edge smoothing: the driver's display has few pixels, and without it the edges of the buildings and roads were
             // jagged and flickered as the map moved (zoidbergdk #566). 2x is enough at this size (4x was the
             // single most cuttable GPU cost on this second map, for no visible gain over 2x)
-            // pixelRatio x1.1, not x1.3 (perf pack 3 B1): the x1.3 supersampling was
-            // the biggest single GPU cut left on this second map; MSAA 2 stays
-            val m = MapBinding(p.context, true, 1f, (dens * 1.1f).coerceIn(1.1f, 2.5f), smoothing = 2, lean = true)
+            // pixel ratio picked in both menus (100-150%, default 130, the
+            // sharpness this map always had; 110 was visibly softer in the
+            // car for little gain). Read at creation: applies on reconnect
+            val prMult = prefs.clusterPixelRatioPct() / 100f
+            val m = MapBinding(p.context, true, 1f, (dens * prMult).coerceIn(1f, 2.5f), smoothing = 2, lean = true)
             // the camera beat here is ~15/s: cap the render at 20 so the map's own animations
             // (flowing light, blinking) can't run free at 60 between camera moves, with headroom
             // over the beat so no camera update is ever dropped by the cap

@@ -475,6 +475,8 @@ internal object I18nDriverDisplay {
         "Arrow size in pixels, by map zoom",
         "Place icons and traffic on the panel",
         "Off lightens the panel: no fuel or charger icons, traffic colours or signal search there",
+        "Panel sharpness (pixel ratio)",
+        "Higher is sharper and heavier; applies when Android Auto reconnects",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -947,6 +949,8 @@ internal object I18nDriverDisplay {
         "Tamanho da seta em pixels, por zoom do mapa",
         "Ícones de locais e trânsito no painel",
         "Desligado alivia o painel: sem ícones de posto ou carregador, cores de trânsito nem procura de semáforos lá",
+        "Nitidez do painel (pixel ratio)",
+        "Mais alto é mais nítido e mais pesado; aplica-se quando o Android Auto reconectar",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1417,6 +1421,8 @@ internal object I18nDriverDisplay {
         "Tamanho da seta em pixels, por zoom do mapa",
         "Ícones de locais e trânsito no painel",
         "Desligado deixa o painel mais leve: sem ícones de posto ou carregador, cores de trânsito nem busca de semáforos nele",
+        "Nitidez do painel (pixel ratio)",
+        "Mais alto é mais nítido e mais pesado; vale quando o Android Auto reconectar",
     ),
     )
 

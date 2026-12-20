@@ -489,6 +489,12 @@ internal object PreferenceKeys {
      *  as they always showed. Off lightens that second map; the main
      *  screen is untouched either way. */
     const val CLUSTER_MAP_EXTRAS = "clustermapextras"
+    /** The panel map's pixel ratio as a percent (100-150, steps of 5):
+     *  higher is sharper and heavier. 130 is the sharpness the panel
+     *  always had; 110 proved visibly softer in the car. Read when the
+     *  cluster map is created, so it applies on reconnect; the phone
+     *  preview recreates its map and follows straight away. */
+    const val CLUSTER_PIXEL_RATIO = "clusterpixelratio"
     const val CLUSTER_CONTAINER_X = "clustercontainerx"
     const val CLUSTER_CONTAINER_Y = "clustercontainery"
     /** The cluster surface the car last offered (the stream size, e.g.
@@ -1429,6 +1435,9 @@ class Prefs(ctx: Context) {
     }
     /** The display container switch, shared by the phone and car menus. */
     fun clusterWindowOutline(): Boolean = b(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, false)
+    /** The panel pixel ratio percent, snapped to steps of 5. */
+    fun clusterPixelRatioPct(): Int =
+        ((i(PreferenceKeys.CLUSTER_PIXEL_RATIO, 130).coerceIn(100, 150) + 2) / 5 * 5)
     /** The container's offset from centre, in px, clamped to the glass. */
     /** The car/arrow place on the map in px, migrated from the old scale. */
     fun clusterCarXPx(): Int =

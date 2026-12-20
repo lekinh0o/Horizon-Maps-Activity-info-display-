@@ -2758,6 +2758,15 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             SToggle(prefs, L.t("Place icons and traffic on the panel"),
                 PreferenceKeys.CLUSTER_MAP_EXTRAS, true,
                 L.t("Off lightens the panel: no fuel or charger icons, traffic colours or signal search there"))
+            // the panel map's pixel ratio: sharper against heavier, in
+            // steps of 5; the preview follows at once, the panel itself
+            // on reconnect (its map is created then)
+            SSlider(L.t("Panel sharpness (pixel ratio)"),
+                prefs.clusterPixelRatioPct().toFloat(), 100f..150f, "%",
+                sub = L.t("Higher is sharper and heavier; applies when Android Auto reconnects"),
+                steps = 9, reset = 130f, live = true) {
+                prefs.put(PreferenceKeys.CLUSTER_PIXEL_RATIO, it)
+            }
         }
     }
     if (!cluster) return
@@ -3768,10 +3777,16 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     // let go on leaving, set up as the cluster's is: MSAA 2 and the same
     // 20 fps cap, not MSAA 4 uncapped as it was
     var map by remember { mutableStateOf<MapBinding?>(null) }
+    // the preview wears the picked pixel ratio too: changing it lets the
+    // map go (DisposableEffect destroys it) and the block below remakes it
+    val prPct = prefs.clusterPixelRatioPct()
+    val mapPr = remember { arrayOf(0) }
+    if (map != null && mapPr[0] != prPct) map = null
     if (map == null && !vehicleOnly && !arrowHud &&
         prefs.b(PreferenceKeys.CLUSTER_MAP, true)) {
         val dens = ctx.resources.displayMetrics.density
-        map = MapBinding(ctx, true, 1f, (dens * 1.1f).coerceIn(1.1f, 2.5f),
+        mapPr[0] = prPct
+        map = MapBinding(ctx, true, 1f, (dens * (prPct / 100f)).coerceIn(1f, 2.5f),
             smoothing = 2, lean = true).apply {
             setMaxFps(20)
             setTheme("immersive")
