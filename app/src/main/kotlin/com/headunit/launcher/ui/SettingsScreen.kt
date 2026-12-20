@@ -1895,15 +1895,15 @@ private fun AndroidAutoSection(prefs: Prefs) {
  * Settings and on the same preferences: set them here on the phone before connecting. Map style, 3D,
  * zoom, tilt, positions and sizes all apply straight away on the driver's display.
  */
-/** Arrow buttons that nudge something on the driver's display 20 px a tap, with where it sits now
+/** Arrow buttons that nudge something on the driver's display 4 px a tap, with where it sits now
  *  (x/y in pixels from its place) and a reset back to the place itself. */
 @Composable
 private fun SNudgeArrows(title: String, x: Int, y: Int, move: (Int, Int) -> Unit, reset: () -> Unit) {
     val c = LocalVw.current
     fun signed(v: Int) = (if (v > 0) "+" else "") + "$v"
-    SItemStacked(title, L.t("Each tap moves it 20 px") + " · x " + signed(x) + " · y " + signed(y)) {
+    SItemStacked(title, L.t("Each tap moves it 4 px") + " · x " + signed(x) + " · y " + signed(y)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            for ((glyph, dx, dy) in listOf(Triple("◀", -20, 0), Triple("▲", 0, -20), Triple("▼", 0, 20), Triple("▶", 20, 0))) {
+            for ((glyph, dx, dy) in listOf(Triple("◀", -4, 0), Triple("▲", 0, -4), Triple("▼", 0, 4), Triple("▶", 4, 0))) {
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(c.tile)
                     .clickable { move(dx, dy) }, contentAlignment = Alignment.Center) {
                     Text(glyph, color = c.text, fontSize = 18.sp)
@@ -1973,12 +1973,8 @@ private fun DriverPxSlider(title: String, pct: Int, basePx: Int,
                            save: (Int) -> Unit) {
     val lo = basePx * minPct / 100f
     val hi = basePx * maxPct / 100f
-    val stepPx = when {
-        basePx >= 400 -> 10f
-        basePx >= 120 -> 5f
-        basePx >= 50 -> 2f
-        else -> 1f
-    }
+    // 4 px a step, centred: the element grows 2 px to each side
+    val stepPx = 4f
     SSlider(L.t(title), basePx * pct / 100f, lo..hi, " px",
         sub = sub,
         steps = ((hi - lo) / stepPx).toInt() - 1,
@@ -2429,23 +2425,21 @@ private fun VehicleSection(prefs: Prefs) {
     SGroup(L.t("On the map"),
         footer = L.t("The car or the arrow on the driver's display map") + " " +
             L.t("Position and size apply straight away.")) {
-        // position in pixels of the reference window: one old step was
-        // 2% of its width (about 20 px) sideways, 4% of its height
-        // (about 15 px) up and down, so saved places read unchanged
-        SSlider(L.t("Car left/right"),
-            prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20) * 20f,
-            -400f..400f, " px",
-            sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f,
+        // position in pixels of the reference window, 4 px a step; a
+        // saved place on the old scale reads across in px, unchanged
+        SSlider(L.t("Car left/right"), prefs.clusterCarXPx().toFloat(),
+            -200f..200f, " px",
+            sub = L.t("0 is centred; + moves right"), steps = 99, reset = 0f,
             live = true) {
-            prefs.put(PreferenceKeys.CLUSTER_CAR_X,
-                kotlin.math.round(it / 20f).coerceIn(-20, 20)) }
-        SSlider(L.t("Car up/down"),
-            prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY) * 15f,
-            -150f..carMaxY * 15f, " px",
-            sub = L.t("− moves up; + moves down"), steps = carMaxY + 9,
-            reset = -30f, live = true) {
-            prefs.put(PreferenceKeys.CLUSTER_CAR_Y,
-                kotlin.math.round(it / 15f).coerceIn(-10, carMaxY)) }
+            prefs.put(PreferenceKeys.CLUSTER_CAR_X_PX,
+                kotlin.math.round(it).coerceIn(-200, 200)) }
+        SSlider(L.t("Car up/down"), prefs.clusterCarYPx().toFloat(),
+            -80f..carMaxY * 8f, " px",
+            sub = L.t("− moves up; + moves down"),
+            steps = (carMaxY * 8 + 80) / 4 - 1,
+            reset = -16f, live = true) {
+            prefs.put(PreferenceKeys.CLUSTER_CAR_Y_PX,
+                kotlin.math.round(it).coerceIn(-80, carMaxY * 8)) }
         SItem(L.t("Car and arrow size"), L.t("Arrow size in pixels, by map zoom"))
         DriverPxSlider("Far away · zoom 13 or less", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200), 64, minPct = 30, resetPct = 55) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
         DriverPxSlider("Far · zoom 14", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200), 64, minPct = 30, resetPct = 70) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
@@ -2742,12 +2736,12 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             if (containerOn || dimsOn || highlight == "Map width" || highlight == "Map height" ||
                 highlight == "Container width" || highlight == "Container height") {
                 SSlider(L.t(if (containerOn) "Container width" else "Map width"), (if (prefs.clusterMapW(editing) == 0) 1010 else prefs.clusterMapW(editing)).toFloat(), 400f..1440f, " px",
-                    sub = L.t("Centred in the area the car shows"), steps = 103, reset = 1010f, live = true) {
+                    sub = L.t("Centred in the area the car shows"), steps = 259, reset = 1010f, live = true) {
                     prefs.put(dimsKey, true)
                     prefs.put(dimsWKey, it)
                 }
                 SSlider(L.t(if (containerOn) "Container height" else "Map height"), (if (prefs.clusterMapH(editing) == 0) 376 else prefs.clusterMapH(editing)).toFloat(), 200f..540f, " px",
-                    sub = L.t("Centred in the area the car shows"), steps = 67, reset = 376f, live = true) {
+                    sub = L.t("Centred in the area the car shows"), steps = 84, reset = 376f, live = true) {
                     prefs.put(dimsKey, true)
                     prefs.put(dimsHKey, it)
                 }
@@ -3949,8 +3943,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
         val zoom = camEase[0]
         val pitch = camEase[1]
         val basePad = 0.35 + ((pitch - 40.0) / 35.0).coerceIn(0.0, 1.0) * 0.2
-        val pad = (basePad + (prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10) + 2) * 0.04).coerceIn(0.05, 0.75)
-        val sidePad = (prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20) * 0.02).coerceIn(-0.4, 0.4)
+        val pad = (basePad + (prefs.clusterCarYPx() + 16) / 200.0).coerceIn(0.05, 0.75)
+        val sidePad = (prefs.clusterCarXPx() / 500.0).coerceIn(-0.4, 0.4)
         map.setMe(pos, bearing, 0)
         map.cameraSet(pos, bearing, pitch, zoom, pad, sidePad)
         val band = when {

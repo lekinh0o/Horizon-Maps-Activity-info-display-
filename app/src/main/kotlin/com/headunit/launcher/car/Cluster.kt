@@ -1182,12 +1182,14 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // padding, whose centre sits at (1 + pad) / 2), so Y=-5 lifts the car about 6% of the window height
         // (roughly 23 px in a 376 px window), clear of the panel's bottom information bar. The clamps keep
         // the locator's centre inside 30-70% across and 52.5-87.5% down the visible area.
-        val carX = prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20)
-        val carY = prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10)
+        val carX = prefs.clusterCarXPx()
+        val carY = prefs.clusterCarYPx()
         // the traffic overview centres the car (the whole point is the traffic round it), easing
         // there and back; circling and normal driving keep the driver's own X/Y place exactly
-        val padTarget = if (overview) 0.0 else (basePad + (carY + 2) * 0.04).coerceIn(0.05, 0.75)
-        val sideTarget = if (overview) 0.0 else (carX * 0.02).coerceIn(-0.4, 0.4)
+        // in px now (4 px a step): 8 px up/down is one old step (0.04 of
+        // pad), 10 px sideways one old step (0.02 of side pad)
+        val padTarget = if (overview) 0.0 else (basePad + (carY + 16) / 200.0).coerceIn(0.05, 0.75)
+        val sideTarget = if (overview) 0.0 else (carX / 500.0).coerceIn(-0.4, 0.4)
         padNow = if (padNow < 0) padTarget else padNow + (padTarget - padNow) * 0.08
         if (kotlin.math.abs(padTarget - padNow) < 0.0005) padNow = padTarget
         sidePadNow = if (sidePadNow.isNaN()) sideTarget else sidePadNow + (sideTarget - sidePadNow) * 0.08

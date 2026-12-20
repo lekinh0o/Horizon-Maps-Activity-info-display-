@@ -534,6 +534,12 @@ internal object PreferenceKeys {
      *  lifts the locator away from the instrument panel's bottom information bar. */
     const val CLUSTER_CAR_X = "clustercarx"
     const val CLUSTER_CAR_Y = "clustercary"
+    /** The same place in pixels of the reference window (1010x376), moved
+     *  4 px a step: X -200..+200, Y -80..+80, -16 as it sits today. Absent,
+     *  the old scale above reads across (one X step was about 10 px on the
+     *  glass, one Y step about 8), so updating jumps nothing. */
+    const val CLUSTER_CAR_X_PX = "clustercarxpx"
+    const val CLUSTER_CAR_Y_PX = "clustercarypx"
     /** Legacy fine sideways nudge for the turn card, in percent of the visible area. Folded into
      *  CLUSTER_CARD_PX by the cluster (with the display's real geometry) the first time the card is
      *  placed; kept so an older backup still means the same place. */
@@ -1419,6 +1425,15 @@ class Prefs(ctx: Context) {
     /** The display container switch, shared by the phone and car menus. */
     fun clusterWindowOutline(): Boolean = b(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, false)
     /** The container's offset from centre, in px, clamped to the glass. */
+    /** The car/arrow place on the map in px, migrated from the old scale. */
+    fun clusterCarXPx(): Int =
+        if (has(PreferenceKeys.CLUSTER_CAR_X_PX))
+            i(PreferenceKeys.CLUSTER_CAR_X_PX, 0).coerceIn(-200, 200)
+        else i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20) * 10
+    fun clusterCarYPx(): Int =
+        if (has(PreferenceKeys.CLUSTER_CAR_Y_PX))
+            i(PreferenceKeys.CLUSTER_CAR_Y_PX, -16).coerceIn(-80, 80)
+        else i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, 10) * 8
     fun clusterContainerXY(): Pair<Int, Int> =
         i(PreferenceKeys.CLUSTER_CONTAINER_X, 0).coerceIn(-720, 720) to
             i(PreferenceKeys.CLUSTER_CONTAINER_Y, 0).coerceIn(-270, 270)

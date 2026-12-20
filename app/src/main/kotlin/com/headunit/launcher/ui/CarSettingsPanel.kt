@@ -249,7 +249,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         // the display container (overlay), the same switch
                         // as the phone: the neon rectangle aligned to the
                         // physical display, everything inside it. Size and
-                        // position step 20 px a tap, big targets, live on
+                        // position step 4 px a tap, big targets, live on
                         // the panel behind this card
                         if (cluster) {
                             val containerOn = prefs.clusterWindowOutline()
@@ -277,15 +277,15 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 item { SetStepper("st-clucontw",
                                     L.t("Container width"), "$winW px",
                                     minus = { prefs.put(dimsWKey,
-                                        (winW - 20).coerceIn(400, 1440)) },
+                                        (winW - 4).coerceIn(400, 1440)) },
                                     plus = { prefs.put(dimsWKey,
-                                        (winW + 20).coerceIn(400, 1440)) }) }
+                                        (winW + 4).coerceIn(400, 1440)) }) }
                                 item { SetStepper("st-cluconth",
                                     L.t("Container height"), "$winH px",
                                     minus = { prefs.put(dimsHKey,
-                                        (winH - 20).coerceIn(200, 540)) },
+                                        (winH - 4).coerceIn(200, 540)) },
                                     plus = { prefs.put(dimsHKey,
-                                        (winH + 20).coerceIn(200, 540)) }) }
+                                        (winH + 4).coerceIn(200, 540)) }) }
                                 item { SetArrows("st-clucontpos",
                                     L.t("Container position"), contX, contY,
                                     move = { dx, dy ->
@@ -435,7 +435,7 @@ private fun RowScope.SetButton(id: String, text: String, fill: Color, fg: Color,
 }
 
 
-/** A size stepped 20 px a tap: minus, the value, plus, big targets. */
+/** A size stepped 4 px a tap, centred: 2 px to each side. */
 @Composable
 private fun SetStepper(id: String, title: String, value: String,
                        minus: () -> Unit, plus: () -> Unit) {
@@ -462,7 +462,7 @@ private fun SetStepper(id: String, title: String, value: String,
     }
 }
 
-/** Arrows that move something on the panel 20 px a tap, with reset. */
+/** Arrows that move something on the panel 4 px a tap, with reset. */
 @Composable
 private fun SetArrows(id: String, title: String, x: Int, y: Int,
                       move: (Int, Int) -> Unit, reset: () -> Unit) {
@@ -478,8 +478,8 @@ private fun SetArrows(id: String, title: String, x: Int, y: Int,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            for ((glyph, dx, dy) in listOf(Triple("◀", -20, 0),
-                    Triple("▲", 0, -20), Triple("▼", 0, 20), Triple("▶", 20, 0))) {
+            for ((glyph, dx, dy) in listOf(Triple("◀", -4, 0),
+                    Triple("▲", 0, -4), Triple("▼", 0, 4), Triple("▶", 4, 0))) {
                 Box(Modifier.size(if (big) 56.dp else 44.dp)
                     .clip(RoundedCornerShape(14.dp)).background(c.line)
                     .carTap(id + glyph) { move(dx, dy) },
