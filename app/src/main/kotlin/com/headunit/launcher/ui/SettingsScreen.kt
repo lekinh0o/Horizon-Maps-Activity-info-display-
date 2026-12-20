@@ -2626,7 +2626,8 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 "Show on the panel", "Visual style", "HUD colour", "Text size",
                 "Custom dimensions", "Map width", "Map height",
                 "Display container (overlay)", "Container position",
-                "Container width", "Container height", "Show alerts")
+                "Container width", "Container height", "Show alerts",
+                "Place icons and traffic on the panel")
             if (!essential) {
                 advancedOpen = true; openAdv = driverTabFor(h)
             }
@@ -2751,6 +2752,12 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // matters. Its card's place and size are behind Advanced (Arrow)
             SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
                 L.t("Speed, camera and hazard warnings below the turn card"))
+            // the lean panel map's extra layers, as they always showed;
+            // off lightens it (no fuel/EV icons, traffic colours or the
+            // duplicated signal search there), live on panel and preview
+            SToggle(prefs, L.t("Place icons and traffic on the panel"),
+                PreferenceKeys.CLUSTER_MAP_EXTRAS, true,
+                L.t("Off lightens the panel: no fuel or charger icons, traffic colours or signal search there"))
         }
     }
     if (!cluster) return
@@ -3711,8 +3718,28 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     // Polo breathes and the turn, distance and alert stay the real ones - it used to
     // sit frozen between settings changes while the other pages' previews flowed
     var tick by remember { mutableIntStateOf(0) }
+    // parked (or stopped guiding) nothing in the preview moves: the beat
+    // only recomposes when the glided place, heading or route distance
+    // really changed, or once a second as a heartbeat for the light and
+    // alerts - it used to recompose the whole preview, timeline and mini
+    // map 15 times a second standing still. The over-limit sign pulses
+    // on the tick, so that keeps the fast beat while it shows
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (true) { kotlinx.coroutines.delay(66L); tick++ }
+        var lastKey = ""
+        var stillBeats = 0
+        while (true) {
+            val st0 = engine.clusterState()
+            val p0 = st0?.first ?: engine.fix?.pos
+            val key = "${p0?.lat}|${p0?.lon}|${st0?.second}|${engine.eta?.dist?.toInt()}|${engine.eta == null}"
+            if (key != lastKey || engine.overLimit) {
+                lastKey = key; stillBeats = 0; tick++
+                kotlinx.coroutines.delay(66L)
+            } else {
+                stillBeats++
+                if (stillBeats >= 4) { stillBeats = 0; tick++ }
+                kotlinx.coroutines.delay(250L)
+            }
+        }
     }
     val tickNow = tick
     // guiding the real route, as the cluster reads it (its waiting face is eta == null)
@@ -3744,7 +3771,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     if (map == null && !vehicleOnly && !arrowHud &&
         prefs.b(PreferenceKeys.CLUSTER_MAP, true)) {
         val dens = ctx.resources.displayMetrics.density
-        map = MapBinding(ctx, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f),
+        map = MapBinding(ctx, true, 1f, (dens * 1.1f).coerceIn(1.1f, 2.5f),
             smoothing = 2, lean = true).apply {
             setMaxFps(20)
             setTheme("immersive")
@@ -3821,6 +3848,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     val styleKey = "$source|$cols|$font|$detail|$night|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|" +
+        "${prefs.b(PreferenceKeys.CLUSTER_MAP_EXTRAS, true)}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_SUN, false)}|${prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)}|" +
         "$hud|${prefs.clusterHudColour()}|${prefs.clusterHudLamps()}|$arrowHud|" +
         (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") +
@@ -3849,6 +3877,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             }
             // terrain off, as on the real display: it occludes the location-indicator car model
             map?.setExtras(extras, extras, extras, false, false, extras, extras)
+            map?.setLeanExtras(prefs.b(PreferenceKeys.CLUSTER_MAP_EXTRAS, true))
             map?.setLightOpts(MapBinding.LightOpts(sunReal = !hudFlat && prefs.b(PreferenceKeys.CLUSTER_SUN, false)))
             // as on the real display: the car model is classic's alone, the HUDs preview
             // their neon arrow whatever the switch stands at

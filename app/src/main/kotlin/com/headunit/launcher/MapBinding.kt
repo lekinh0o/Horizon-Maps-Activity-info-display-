@@ -143,6 +143,30 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private var lite = false
     private var hideTraffic = false
     private var trafficOn = true
+    // the lean maps' (driver's display, its preview) extra layers - place
+    // icons, traffic colours and the signal search along the route - as
+    // they always showed; the panel switch can take them off that second
+    // map to lighten it. The main screen never reads this
+    private var leanExtras = !lean || prefs.b(PreferenceKeys.CLUSTER_MAP_EXTRAS, true)
+    private fun extrasShown() = !lean || leanExtras
+
+    /** Place icons, traffic and signal search on the lean panel map, live. */
+    fun setLeanExtras(on: Boolean) {
+        if (!lean || on == leanExtras) return
+        leanExtras = on
+        main0.post {
+            try {
+                val st = style
+                if (st != null && st.styleLayerExists("dl-poi-icons"))
+                    st.setStyleLayerProperty("dl-poi-icons", "visibility",
+                        com.mapbox.bindgen.Value.valueOf(
+                            if (on && (poiFuel || poiEv || poiPark)) "visible" else "none"))
+            } catch (e: Throwable) { }
+            applyTraffic()
+        }
+        // back on while guiding: search the signals for the route already set
+        if (on && main.size >= 2) loadSignalsAlong(main)
+    }
     private var routing = false
     var tiltNow = 0.0
         private set
@@ -1699,7 +1723,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private var beamScale = -1.0
     // last beam actually placed: same car, heading, camera and speed again
     // in the same tick needs no ten fresh pixelForCoordinate calls
-    private var beamKey = DoubleArray(0)
+    private val beamKey = DoubleArray(9)
+    private var beamKeyValid = false
 
     private fun pushBeam() {
         // the old map-layer beam is kept hidden: the map engine placed its picture a cone-length behind the car, so the light
@@ -1751,18 +1776,20 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val bv = beamView
         val p = me
         val night = (lightPreset == "night" || lightPreset == "dusk") && !daylightOutside
-        if (p == null || !beamOn || !night || satellite || bv.parent == null) { bv.clear(); beamKey = DoubleArray(0); return }
+        if (p == null || !beamOn || !night || satellite || bv.parent == null) { bv.clear(); beamKeyValid = false; return }
         val cam = try { mbMap.cameraState } catch (e: Throwable) { null }
         if (cam != null) {
             val k = beamKey
-            if (k.size == 9 && bv.on &&
+            if (beamKeyValid && bv.on &&
                 Math.abs(k[0] - p.lat) < 1e-9 && Math.abs(k[1] - p.lon) < 1e-9 &&
                 Math.abs(k[2] - meHeading) < 0.01 && Math.abs(k[3] - cam.center.latitude()) < 1e-9 &&
                 Math.abs(k[4] - cam.center.longitude()) < 1e-9 && Math.abs(k[5] - cam.bearing) < 0.01 &&
                 Math.abs(k[6] - cam.zoom) < 0.001 && Math.abs(k[7] - beamSpeed) < 0.1 &&
                 Math.abs(k[8] - cam.pitch) < 0.01) return
-            beamKey = doubleArrayOf(p.lat, p.lon, meHeading, cam.center.latitude(),
-                cam.center.longitude(), cam.bearing, cam.zoom, beamSpeed, cam.pitch)
+            k[0] = p.lat; k[1] = p.lon; k[2] = meHeading
+            k[3] = cam.center.latitude(); k[4] = cam.center.longitude()
+            k[5] = cam.bearing; k[6] = cam.zoom; k[7] = beamSpeed; k[8] = cam.pitch
+            beamKeyValid = true
         }
         try {
             val g = beamGeom(p) ?: run { bv.clear(); return }
@@ -2182,7 +2209,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             try {
                 if (st.styleLayerExists("dl-poi-icons")) {
                     st.setStyleLayerProperty("dl-poi-icons", "filter", poiFilter())
-                    st.setStyleLayerProperty("dl-poi-icons", "visibility", com.mapbox.bindgen.Value.valueOf(if (fuel || ev || park) "visible" else "none"))
+                    st.setStyleLayerProperty("dl-poi-icons", "visibility", com.mapbox.bindgen.Value.valueOf(if ((fuel || ev || park) && extrasShown()) "visible" else "none"))
                 }
             } catch (e: Throwable) { }
         }
@@ -2217,7 +2244,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 .textAnchor(TextAnchor.TOP).textOffset(listOf(0.0, 1.3)).textOptional(true).textMaxWidth(8.0)
                 .minZoom(10.5)
             l.filter(Expression.fromRaw(poiFilter().toJson()))
-            if (!(poiFuel || poiEv || poiPark)) l.visibility(Visibility.NONE)
+            if (!(poiFuel || poiEv || poiPark) || !extrasShown()) l.visibility(Visibility.NONE)
             addL(st, l)
         } catch (e: Throwable) { android.util.Log.w("MapBinding", "place icons", e) }
     }
@@ -3171,6 +3198,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      * (from an earlier route) are skipped, so a reroute usually needs little or nothing new.
      */
     private fun loadSignalsAlong(route: List<LL>) {
+        // on the lean panel map with its extras switched off, the main
+        // screen already searched these signals: don't duplicate it here
+        if (lean && !leanExtras) return
         if (route.size < 2 || route === sigRoute) return
         sigRoute = route
         val token = ++signalToken
@@ -3382,7 +3412,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .lineOpacity(trafficOpacity()).lineEmissiveStrength(1.0)
             .lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND)
             .minZoom(8.0)
-            .visibility(vis(trafficOn && hudColour == null && !(routing && hideTraffic))),
+            .visibility(vis(trafficOn && extrasShown() && hudColour == null && !(routing && hideTraffic))),
             // (the TomTom and OpenStreetMap maps have no layer slots: the traffic went on top of everything, and the green of the
             // free-flowing roads beside a motorway covered their names at night. It goes under the map's first names there.)
             labelBelow)
@@ -3848,7 +3878,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     private fun applyTraffic() {
-        try { layer("dl-traffic")?.visibility(vis(trafficOn && hudColour == null && !(routing && hideTraffic))) } catch (e: Throwable) { }
+        try { layer("dl-traffic")?.visibility(vis(trafficOn && extrasShown() && hudColour == null && !(routing && hideTraffic))) } catch (e: Throwable) { }
         try { (layer("dl-traffic") as? LineLayer)?.let { it.lineWidth(trafficWidth()); it.lineOffset(trafficOffset()); it.lineOpacity(trafficOpacity()) } } catch (e: Throwable) { }
     }
     // Driving with no route, the traffic lines are all there is to show it: they're drawn about 1.6 times as wide and fully solid,

@@ -326,6 +326,9 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         if (cluster) item { SetSwitch("st-clualert", L.t("Show alerts"), L.t("Speed, camera and hazard warnings below the turn card"),
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
+                        if (cluster) item { SetSwitch("st-cluextras", L.t("Place icons and traffic on the panel"),
+                            L.t("Off lightens the panel: no fuel or charger icons, traffic colours or signal search there"),
+                            prefs.b(PreferenceKeys.CLUSTER_MAP_EXTRAS, true)) { prefs.put(PreferenceKeys.CLUSTER_MAP_EXTRAS, it) } }
                     }
                     // ---- Vehicle: the waiting-face selector and the conjugated lighting groups,
                     // with Automatic in plain sight in every group. Importing, colour, the

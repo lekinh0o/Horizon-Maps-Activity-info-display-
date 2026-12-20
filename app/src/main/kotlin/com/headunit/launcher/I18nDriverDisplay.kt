@@ -473,6 +473,8 @@ internal object I18nDriverDisplay {
         "Container width",
         "Container height",
         "Arrow size in pixels, by map zoom",
+        "Place icons and traffic on the panel",
+        "Off lightens the panel: no fuel or charger icons, traffic colours or signal search there",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -943,6 +945,8 @@ internal object I18nDriverDisplay {
         "Largura do contentor",
         "Altura do contentor",
         "Tamanho da seta em pixels, por zoom do mapa",
+        "Ícones de locais e trânsito no painel",
+        "Desligado alivia o painel: sem ícones de posto ou carregador, cores de trânsito nem procura de semáforos lá",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1411,6 +1415,8 @@ internal object I18nDriverDisplay {
         "Largura do contêiner",
         "Altura do contêiner",
         "Tamanho da seta em pixels, por zoom do mapa",
+        "Ícones de locais e trânsito no painel",
+        "Desligado deixa o painel mais leve: sem ícones de posto ou carregador, cores de trânsito nem busca de semáforos nele",
     ),
     )
 

@@ -484,6 +484,11 @@ internal object PreferenceKeys {
     const val CLUSTER_WINDOW_OUTLINE = "clusterwinoutline"
     /** The container's offset from the centre of the area the car shows, in
      *  px, moved 20 px a tap in both menus to align it to the glass. */
+    /** Place icons (fuel/charger), traffic colours and the signal
+     *  search on the lean panel map (driver's display and its preview),
+     *  as they always showed. Off lightens that second map; the main
+     *  screen is untouched either way. */
+    const val CLUSTER_MAP_EXTRAS = "clustermapextras"
     const val CLUSTER_CONTAINER_X = "clustercontainerx"
     const val CLUSTER_CONTAINER_Y = "clustercontainery"
     /** The cluster surface the car last offered (the stream size, e.g.
