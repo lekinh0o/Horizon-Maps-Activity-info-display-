@@ -1979,7 +1979,7 @@ private fun DriverPxSlider(title: String, pct: Int, basePx: Int,
         sub = sub,
         steps = ((hi - lo) / stepPx).toInt() - 1,
         reset = basePx * resetPct / 100f, live = true) {
-        save(kotlin.math.round(it / basePx * 100f).coerceIn(minPct, maxPct))
+        save((it * 100f / basePx).roundToInt().coerceIn(minPct, maxPct))
     }
 }
 
@@ -2432,14 +2432,14 @@ private fun VehicleSection(prefs: Prefs) {
             sub = L.t("0 is centred; + moves right"), steps = 99, reset = 0f,
             live = true) {
             prefs.put(PreferenceKeys.CLUSTER_CAR_X_PX,
-                kotlin.math.round(it).coerceIn(-200, 200)) }
+                it.coerceIn(-200, 200)) }
         SSlider(L.t("Car up/down"), prefs.clusterCarYPx().toFloat(),
             -80f..carMaxY * 8f, " px",
             sub = L.t("− moves up; + moves down"),
             steps = (carMaxY * 8 + 80) / 4 - 1,
             reset = -16f, live = true) {
             prefs.put(PreferenceKeys.CLUSTER_CAR_Y_PX,
-                kotlin.math.round(it).coerceIn(-80, carMaxY * 8)) }
+                it.coerceIn(-80, carMaxY * 8)) }
         SItem(L.t("Car and arrow size"), L.t("Arrow size in pixels, by map zoom"))
         DriverPxSlider("Far away · zoom 13 or less", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200), 64, minPct = 30, resetPct = 55) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
         DriverPxSlider("Far · zoom 14", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200), 64, minPct = 30, resetPct = 70) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
