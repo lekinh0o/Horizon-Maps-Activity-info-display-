@@ -1961,19 +1961,57 @@ private fun driverTabFor(title: String): String? = when (title) {
     else -> null
 }
 
-/** One element's width and height sliders, apart from each other: width stretches it
- *  sideways, height stretches the whole element up and down. The element still wraps
- *  its content at any setting - nothing stretched empty, nothing cut off. Both read
- *  as the element's old one size until first moved, so nothing jumps. */
+/** A size slider in pixels, not percent: [basePx] is the element's size on
+ *  the glass at the old 100% in the reference window (1010x376), so a saved
+ *  percent reads as exactly the pixels it always drew - nothing jumps -
+ *  and moving the slider writes the percent those pixels mean. The stored
+ *  value stays the percent every drawing path already reads. */
+@Composable
+private fun DriverPxSlider(title: String, pct: Int, basePx: Int,
+                           minPct: Int = 10, maxPct: Int = 200,
+                           sub: String = "", resetPct: Int = 100,
+                           save: (Int) -> Unit) {
+    val lo = basePx * minPct / 100f
+    val hi = basePx * maxPct / 100f
+    val stepPx = when {
+        basePx >= 400 -> 10f
+        basePx >= 120 -> 5f
+        basePx >= 50 -> 2f
+        else -> 1f
+    }
+    SSlider(L.t(title), basePx * pct / 100f, lo..hi, " px",
+        sub = sub,
+        steps = ((hi - lo) / stepPx).toInt() - 1,
+        reset = basePx * resetPct / 100f, live = true) {
+        save(kotlin.math.round(it / basePx * 100f).coerceIn(minPct, maxPct))
+    }
+}
+
+/** One element's width and height sliders in pixels, apart from each other:
+ *  width stretches it sideways, height stretches the whole element up and
+ *  down. The element still wraps its content at any setting - nothing
+ *  stretched empty, nothing cut off. The base sizes are each element's
+ *  drawn size at 100% in the 1010x376 reference window. */
 @Composable
 private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
                      wKey: String, hKey: String, wh: Pair<Int, Int>) {
-    SSlider(L.t(titleW), wh.first.toFloat(), 10f..200f, "%",
-        sub = L.t("Scales it sideways; it still wraps its content"),
-        steps = 37, reset = 100f, live = true) { prefs.put(wKey, it) }
-    SSlider(L.t(titleH), wh.second.toFloat(), 10f..200f, "%",
-        sub = L.t("Scales it up and down; it still wraps its content"),
-        steps = 37, reset = 100f, live = true) { prefs.put(hKey, it) }
+    val (baseW, baseH) = when {
+        titleW.startsWith("Arrow") -> 262 to 262
+        titleW.startsWith("Distance") -> 200 to 100
+        titleW.startsWith("Trip") -> 380 to 64
+        titleW.startsWith("Address") -> 440 to 54
+        titleW.startsWith("Card") -> 440 to 132
+        titleW.startsWith("Timeline") -> 808 to 44
+        titleW.startsWith("Mini map") -> 132 to 132
+        titleW.startsWith("Alert") -> 380 to 56
+        else -> 56 to 56
+    }
+    DriverPxSlider(titleW, wh.first, baseW,
+        sub = L.t("Scales it sideways; it still wraps its content")) {
+        prefs.put(wKey, it) }
+    DriverPxSlider(titleH, wh.second, baseH,
+        sub = L.t("Scales it up and down; it still wraps its content")) {
+        prefs.put(hKey, it) }
 }
 
 /**
@@ -2356,12 +2394,14 @@ private fun VehicleSection(prefs: Prefs) {
     SGroup(L.t("No route (Arrow HUD)"),
         footer = L.t("The vehicle breathing while no route guides") + " " +
             L.t("Position and size apply straight away.")) {
-        SSlider(L.t("Vehicle size"), prefs.clusterArrowPoloSize().toFloat(), 50f..200f, "%",
-            sub = L.t("The vehicle breathing on the driver's display while no route guides"),
-            steps = 29, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, it) }
-        SSlider(L.t("Vehicle breathing size"), prefs.clusterArrowPoloBreath().toFloat(), 0f..200f, "%",
-            sub = L.t("How much the vehicle rises, falls and shines while it waits; 0 is still"),
-            steps = 39, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, it) }
+        DriverPxSlider("Vehicle size", prefs.clusterArrowPoloSize(), 1010,
+            minPct = 50,
+            sub = L.t("The vehicle breathing on the driver's display while no route guides")) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, it) }
+        DriverPxSlider("Vehicle breathing size", prefs.clusterArrowPoloBreath(), 20,
+            minPct = 0,
+            sub = L.t("How much the vehicle rises, falls and shines while it waits; 0 is still")) {
+            prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, it) }
         if (hasVehicle) SSlider(L.t("Vehicle view angle"), prefs.clusterArrowPoloAngle().toFloat(), 0f..350f, "°",
             sub = L.t("40° is the front three-quarter, 0° the side, 220° the rear three-quarter"),
             steps = 34, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, it) }
@@ -2389,16 +2429,29 @@ private fun VehicleSection(prefs: Prefs) {
     SGroup(L.t("On the map"),
         footer = L.t("The car or the arrow on the driver's display map") + " " +
             L.t("Position and size apply straight away.")) {
-        SSlider(L.t("Car left/right"), prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20).toFloat(), -20f..20f, "",
-            sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f) { prefs.put(PreferenceKeys.CLUSTER_CAR_X, it) }
-        SSlider(L.t("Car up/down"), prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY).toFloat(), -10f..carMaxY.toFloat(), "",
-            sub = L.t("− moves up; + moves down"), steps = carMaxY + 9, reset = -2f) { prefs.put(PreferenceKeys.CLUSTER_CAR_Y, it) }
-        SItem(L.t("Car and arrow size"), L.t("Percentage of the main screen size, by map zoom"))
-        SSlider(L.t("Far away · zoom 13 or less"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 55f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
-        SSlider(L.t("Far · zoom 14"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 70f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
-        SSlider(L.t("Medium · zoom 15"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 85f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
-        SSlider(L.t("Close · zoom 16"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 100f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
-        SSlider(L.t("Very close · zoom 17 or more"), prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200).toFloat(), 30f..200f, "%", steps = 33, reset = 115f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
+        // position in pixels of the reference window: one old step was
+        // 2% of its width (about 20 px) sideways, 4% of its height
+        // (about 15 px) up and down, so saved places read unchanged
+        SSlider(L.t("Car left/right"),
+            prefs.i(PreferenceKeys.CLUSTER_CAR_X, 0).coerceIn(-20, 20) * 20f,
+            -400f..400f, " px",
+            sub = L.t("0 is centred; + moves right"), steps = 39, reset = 0f,
+            live = true) {
+            prefs.put(PreferenceKeys.CLUSTER_CAR_X,
+                kotlin.math.round(it / 20f).coerceIn(-20, 20)) }
+        SSlider(L.t("Car up/down"),
+            prefs.i(PreferenceKeys.CLUSTER_CAR_Y, -2).coerceIn(-10, carMaxY) * 15f,
+            -150f..carMaxY * 15f, " px",
+            sub = L.t("− moves up; + moves down"), steps = carMaxY + 9,
+            reset = -30f, live = true) {
+            prefs.put(PreferenceKeys.CLUSTER_CAR_Y,
+                kotlin.math.round(it / 15f).coerceIn(-10, carMaxY)) }
+        SItem(L.t("Car and arrow size"), L.t("Arrow size in pixels, by map zoom"))
+        DriverPxSlider("Far away · zoom 13 or less", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200), 64, minPct = 30, resetPct = 55) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
+        DriverPxSlider("Far · zoom 14", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200), 64, minPct = 30, resetPct = 70) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
+        DriverPxSlider("Medium · zoom 15", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200), 64, minPct = 30, resetPct = 85) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
+        DriverPxSlider("Close · zoom 16", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200), 64, minPct = 30, resetPct = 100) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
+        DriverPxSlider("Very close · zoom 17 or more", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200), 64, minPct = 30, resetPct = 115) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
     }
     }
 }

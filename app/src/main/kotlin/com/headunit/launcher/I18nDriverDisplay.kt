@@ -472,6 +472,7 @@ internal object I18nDriverDisplay {
         "Container position",
         "Container width",
         "Container height",
+        "Arrow size in pixels, by map zoom",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -941,6 +942,7 @@ internal object I18nDriverDisplay {
         "Posição do contentor",
         "Largura do contentor",
         "Altura do contentor",
+        "Tamanho da seta em pixels, por zoom do mapa",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1408,6 +1410,7 @@ internal object I18nDriverDisplay {
         "Posição do contêiner",
         "Largura do contêiner",
         "Altura do contêiner",
+        "Tamanho da seta em pixels, por zoom do mapa",
     ),
     )
 
