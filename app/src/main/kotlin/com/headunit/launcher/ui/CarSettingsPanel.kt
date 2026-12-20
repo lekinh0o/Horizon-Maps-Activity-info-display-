@@ -261,6 +261,12 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     fontSize = if (big) 18.sp else 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         }
+                        // the window outline on the panel itself, the same
+                        // switch as the phone: frame and size over the
+                        // window, to check it against the picked size
+                        if (cluster) item { SetSwitch("st-cluoutline", L.t("Window outline"),
+                            L.t("Frame and size of the driver window, in the preview and on the panel"),
+                            prefs.clusterWindowOutline()) { prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, it) } }
                         if (cluster && ("hud" in stylesInUse || "arrow" in stylesInUse)) item {
                             SetChoice("st-cluhudcol", L.t("HUD colour"), listOf(
                                 "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"), "#FF4D5E" to L.t("Red"),

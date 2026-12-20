@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -464,7 +465,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                 // the card pages show the real turn card with an example turn, and the trip card and speed sign, at the chosen sizes and
                 // places, so each change can be seen as it's made, without a demo drive (ole1993)
                 if (cardsPreview && pinCards) SettingsCardsPreview(engine, car = page == 14, maxHeightDp = cardsMaxH)
-                if (clusterPreview && pinPreview) DriverDisplayPreview(engine, prefs, if (narrowS) 150 else 200, vehicleOnly = page == 20)
+                if (clusterPreview && pinPreview) DriverDisplayPreview(engine, prefs, if (narrowS) 150 else 200, vehicleOnly = page == 20, editingStyle = if (page == 20) "arrow" else editing)
                 // (the on-screen keyboard takes the bottom of the screen: the settings scroll in the space above it, so the box being
                 // typed in can be seen, smikkelvriend #200)
                 // (Text and button size and Text size make this page bigger or smaller too, and it jumped, losing the place: the
@@ -498,7 +499,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                  }.padding(horizontal = 4.dp, vertical = 4.dp)) {
                     if (withPreview && !pinPreview) SettingsMapPreview(engine, 170)
                     if (cardsPreview && !pinCards) SettingsCardsPreview(engine, car = page == 14, maxHeightDp = cardsMaxH)
-                    if (clusterPreview && !pinPreview) DriverDisplayPreview(engine, prefs, 150, vehicleOnly = page == 20)
+                    if (clusterPreview && !pinPreview) DriverDisplayPreview(engine, prefs, 150, vehicleOnly = page == 20, editingStyle = if (page == 20) "arrow" else editing)
                     Column(Modifier.widthIn(max = 820.dp)) {
                         when (page) {
                             -1 -> {
@@ -2576,7 +2577,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // else the old tabs held opens Advanced on its disclosure
             val essential = h in setOf(
                 "Show on the panel", "Visual style", "HUD colour", "Text size",
-                "Custom dimensions", "Map width", "Map height", "Show alerts")
+                "Custom dimensions", "Map width", "Map height", "Window outline", "Show alerts")
             if (!essential) {
                 advancedOpen = true; openAdv = driverTabFor(h)
             }
@@ -2648,6 +2649,11 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                     prefs.put(dimsHKey, it)
                 }
             }
+            // the window outline: frame and size in the preview above and
+            // on the panel itself, to check the picked size against what
+            // the car really shows; off by default, same switch in the car
+            SToggle(prefs, L.t("Window outline"), PreferenceKeys.CLUSTER_WINDOW_OUTLINE, false,
+                L.t("Frame and size of the driver window, in the preview and on the panel"))
             // the destination's address in the last stretch and on arrival,
             // in every style: on by default, as it only shows when it
             // matters. Its card's place and size are behind Advanced (Arrow)
@@ -3604,7 +3610,7 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
  * following the same settings.
  */
 @Composable
-private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int, vehicleOnly: Boolean = false) {
+private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int, vehicleOnly: Boolean = false, editingStyle: String? = null) {
     val c = LocalVw.current
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf("now") }
@@ -3874,14 +3880,29 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     var alertW by remember { mutableIntStateOf(0) }
     var alertH by remember { mutableIntStateOf(0) }
     val dens = LocalDensity.current.density
+    // the window as it really shows on the panel: the picked size clamped
+    // to the surface the car offered, as the cluster clamps it. The preview
+    // box below wears exactly this proportion - it used to be a fixed
+    // height whatever size was picked, so preview, sliders and panel each
+    // showed a different proportion
+    // the edited profile's window, not the active style's: the sliders
+    // below edit that profile, so its proportion is the one to check
+    val dimsStyle = editingStyle ?: effStyle
+    val (winW, winH) = prefs.clusterWindowWH(dimsStyle)
+    val selW = if (prefs.clusterMapDimsOn(dimsStyle) && prefs.clusterMapW(dimsStyle) != 0) prefs.clusterMapW(dimsStyle) else 1010
+    val selH = if (prefs.clusterMapDimsOn(dimsStyle) && prefs.clusterMapH(dimsStyle) != 0) prefs.clusterMapH(dimsStyle) else 376
+    val outlineOn = prefs.clusterWindowOutline()
     val k = if (boxW > 0 && boxH > 0)
-        minOf(boxW / dens / (if (!prefs.clusterMapDimsOn(effStyle) || prefs.clusterMapW(effStyle) == 0) 1010f else prefs.clusterMapW(effStyle).toFloat()), boxH / dens / (if (!prefs.clusterMapDimsOn(effStyle) || prefs.clusterMapH(effStyle) == 0) 376f else prefs.clusterMapH(effStyle).toFloat())) else 0.3f
+        minOf(boxW / dens / winW.toFloat(), boxH / dens / winH.toFloat()) else 0.3f
     val nudgeK = k * dens
     fun anchorXY(anchor: String): Pair<Float, Float> = when (anchor) {
         "tl" -> 0f to 0f; "bl" -> 0f to 1f; "tr" -> 1f to 0f; "br" -> 1f to 1f
         "cb" -> 0.5f to 1f; else -> 0.5f to 0f
     }
-    Box(Modifier.fillMaxWidth().widthIn(max = 820.dp).height(heightDp.dp).padding(bottom = 10.dp)
+    Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth()
+        .widthIn(max = minOf(820f, heightDp * winW.toFloat() / winH.toFloat()).dp)
+        .aspectRatio(winW.toFloat() / winH.toFloat())
         .clip(RoundedCornerShape(20.dp)).border(1.dp, c.line, RoundedCornerShape(20.dp))
         .background(Color(0xFF10151D))
         .onSizeChanged { boxW = it.width; boxH = it.height }) {
@@ -4538,6 +4559,20 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 }
             }
         }
+        // the window's size and proportion, always readable while the
+        // sliders move; when the car clamps the picked size to its surface
+        // both numbers show, picked first, so the difference is plain
+        Text(if (selW == winW && selH == winH)
+                "$winW×$winH px · ${"%.2f".format(winW.toFloat() / winH.toFloat())}:1"
+            else "$selW×$selH → $winW×$winH px · ${"%.2f".format(winW.toFloat() / winH.toFloat())}:1",
+            color = Color.White, fontSize = 12.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
+                .clip(RoundedCornerShape(10.dp)).background(Color(0x99000000))
+                .padding(horizontal = 10.dp, vertical = 4.dp))
+        if (outlineOn) Box(Modifier.fillMaxSize()
+            .border(2.dp, c.accent, RoundedCornerShape(20.dp)))
+    }
     }
 }
 

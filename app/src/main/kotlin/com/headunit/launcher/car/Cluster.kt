@@ -125,6 +125,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (!prefs.b(PreferenceKeys.CLUSTER_MAP, true)) return
         val s = surfaceContainer.surface ?: return
         width = surfaceContainer.width.coerceAtLeast(1); height = surfaceContainer.height.coerceAtLeast(1)
+        // remember the surface the car offered: a picked window bigger
+        // than it is clamped here, and the phone preview clamps the same
+        // way once it knows, so both keep the panel's proportion
+        if (prefs.i(PreferenceKeys.CLUSTER_SURFACE_W, 0) != width)
+            prefs.put(PreferenceKeys.CLUSTER_SURFACE_W, width)
+        if (prefs.i(PreferenceKeys.CLUSTER_SURFACE_H, 0) != height)
+            prefs.put(PreferenceKeys.CLUSTER_SURFACE_H, height)
         val existing = display
         if (existing != null) {
             existing.surface = s
@@ -363,6 +370,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val limitSign = ClusterLimitSignView(ctx).apply { visibility = android.view.View.GONE }
             root.addView(limitSign, FrameLayout.LayoutParams((56 * dens).toInt(), (56 * dens).toInt(), android.view.Gravity.TOP or android.view.Gravity.START))
             limitSignView = limitSign; limitSignNum = -1; limitSignOver = false
+            // the window outline, over everything: frame and size of the
+            // window as it really shows, only while its switch is on
+            val outline = ClusterWindowOutlineView(ctx).apply { visibility = android.view.View.GONE }
+            root.addView(outline, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            outlineView = outline
             owner.start()
             root.setViewTreeLifecycleOwner(owner)
             root.setViewTreeSavedStateRegistryOwner(owner)
@@ -441,6 +453,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var alertPlacedW = -1
     private var alertPlacedH = -1
     private var limitSignView: ClusterLimitSignView? = null
+    private var outlineView: ClusterWindowOutlineView? = null
     private var limitSignNum = -1
     private var limitSignOver = false
     private var limitSignPlacedPx = Int.MAX_VALUE
@@ -493,6 +506,27 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val a = effectiveVisible()
         m.viewInset = Rect(a.left.coerceAtLeast(0), a.top.coerceAtLeast(0),
             (width - a.right).coerceAtLeast(0), (height - a.bottom).coerceAtLeast(0))
+    }
+    /** The window outline over the panel, while its switch is on: the
+     *  frame of the window as it really shows (the picked size clamped to
+     *  this surface), labelled with its size and proportion - and with the
+     *  picked size first when the car clamped it, so the difference between
+     *  the sliders and the glass is plain. */
+    private fun updateWindowOutline() {
+        val v = outlineView ?: return
+        if (!prefs.clusterWindowOutline()) {
+            if (v.visibility != android.view.View.GONE) v.visibility = android.view.View.GONE
+            return
+        }
+        val area = effectiveVisible()
+        val style = effStyle()
+        val selW = if (prefs.clusterMapDimsOn(style) && prefs.clusterMapW(style) != 0) prefs.clusterMapW(style) else 1010
+        val selH = if (prefs.clusterMapDimsOn(style) && prefs.clusterMapH(style) != 0) prefs.clusterMapH(style) else 376
+        val label = if (selW == area.width() && selH == area.height())
+            "${area.width()}×${area.height()} px · ${"%.2f".format(area.width().toFloat() / area.height().toFloat())}:1"
+        else "$selW×$selH → ${area.width()}×${area.height()} px · ${"%.2f".format(area.width().toFloat() / area.height().toFloat())}:1"
+        if (v.visibility != android.view.View.VISIBLE) v.visibility = android.view.View.VISIBLE
+        v.show(area, label)
     }
     private var cardPos = -1
 
@@ -798,6 +832,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val dimsStyle = effStyle()
         val dims = "$dimsStyle|${prefs.clusterMapDimsOn(dimsStyle)}x${prefs.clusterMapW(dimsStyle)}x${prefs.clusterMapH(dimsStyle)}"
         if (dims != dimsSet) { dimsSet = dims; lastMeSent = null; lastCamSent = null; applyMapInset(m); placeCard(); placeTimeline(); placeMini(); placeLimitSign() }
+        updateWindowOutline()
         val e = ClusterLink.engine
         // day or night the same as the main car screen (it used to ask the driver's display alone, which could stay on night all day),
         // with Mapbox's driving map in the matching colours
@@ -1872,7 +1907,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { owner.stop() } catch (e: Throwable) { }
         dropVehicle(); vehicleRoot = null; vehicleErrorView = null
         vehicleBytes = null; vehicleBytesId = null; vehicleFailedId = null
-        map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; alertShown = null; alertPlacedPx = Int.MAX_VALUE; alertPlacedPy = Int.MAX_VALUE; alertPlacedW = -1; alertPlacedH = -1; limitSignView = null; limitSignNum = -1; limitSignOver = false; limitSignPlacedPx = Int.MAX_VALUE; limitSignPlacedPy = Int.MAX_VALUE
+        map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; outlineView = null; alertShown = null; alertPlacedPx = Int.MAX_VALUE; alertPlacedPy = Int.MAX_VALUE; alertPlacedW = -1; alertPlacedH = -1; limitSignView = null; limitSignNum = -1; limitSignOver = false; limitSignPlacedPx = Int.MAX_VALUE; limitSignPlacedPy = Int.MAX_VALUE
     }
 }
 
@@ -3061,5 +3096,44 @@ class ClusterLimitSignView(ctx: android.content.Context) : android.view.View(ctx
         val fm = paint.fontMetrics
         canvas.drawText(num.toString(), cx, cy - (fm.ascent + fm.descent) / 2f, paint)
         canvas.restore()
+    }
+}
+
+/** The driver window's outline: a frame on the window's real edges with its
+ *  size and proportion written inside the top-left corner, so the picked
+ *  size can be checked on the glass. Drawn only while its switch is on. */
+class ClusterWindowOutlineView(ctx: android.content.Context) : android.view.View(ctx) {
+    private var rect = Rect()
+    private var label = ""
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    fun show(r: Rect, text: String) {
+        if (r == rect && text == label) return
+        rect = Rect(r); label = text; invalidate()
+    }
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        if (rect.width() <= 0 || rect.height() <= 0) return
+        val dens = resources.displayMetrics.density
+        val inset = 2f * dens
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 2f * dens
+        paint.color = 0xFF22D3EE.toInt()
+        canvas.drawRect(rect.left + inset, rect.top + inset,
+            rect.right - inset, rect.bottom - inset, paint)
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.typeface = android.graphics.Typeface.create(
+            android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        paint.textAlign = android.graphics.Paint.Align.LEFT
+        paint.textSize = 13f * dens
+        val tw = paint.measureText(label)
+        val pad = 8f * dens
+        val boxH = paint.textSize + pad
+        paint.color = 0x99000000.toInt()
+        canvas.drawRect(rect.left + inset, rect.top + inset,
+            rect.left + inset + tw + pad * 2, rect.top + inset + boxH, paint)
+        paint.color = android.graphics.Color.WHITE
+        val fm = paint.fontMetrics
+        canvas.drawText(label, rect.left + inset + pad,
+            rect.top + inset + boxH / 2f - (fm.ascent + fm.descent) / 2f, paint)
     }
 }

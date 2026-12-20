@@ -475,6 +475,16 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_MAP_W = "clusterarrowmapw"
     const val CLUSTER_ARROW_MAP_H = "clusterarrowmaph"
     const val CLUSTER_ARROW_MAP_DIMS = "clusterarrowmapdims"
+    /** Outline of the driver's window, drawn in the phone preview and on the
+     *  panel itself with its size in px and proportion, so the picked size can
+     *  be checked against what the car really shows. Off by default. */
+    const val CLUSTER_WINDOW_OUTLINE = "clusterwinoutline"
+    /** The cluster surface the car last offered (the stream size, e.g.
+     *  1024x384), written by the cluster itself: a picked window wider or
+     *  taller than it is clamped there, so the preview clamps the same way
+     *  and both keep the same proportion. Absent until the car connects. */
+    const val CLUSTER_SURFACE_W = "clustersurfacew"
+    const val CLUSTER_SURFACE_H = "clustersurfaceh"
     /** Text size per visual style, like the window size: Classic keeps CLUSTER_TEXT,
      *  Immersive and Arrow each their own once picked, Classic's until then. */
     const val CLUSTER_HUD_TEXT = "clusterhudtext"
@@ -1398,6 +1408,24 @@ class Prefs(ctx: Context) {
             if (has(k)) b(k, false)
             else clusterMapW(style) != 0 || clusterMapH(style) != 0
         } else clusterMapDimsOn()
+    }
+    /** The window outline switch, shared by the phone and car menus. */
+    fun clusterWindowOutline(): Boolean = b(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, false)
+    /** The cluster surface the car last offered, 0x0 until it connects. */
+    fun clusterSurfaceWH(): Pair<Int, Int> =
+        i(PreferenceKeys.CLUSTER_SURFACE_W, 0) to i(PreferenceKeys.CLUSTER_SURFACE_H, 0)
+    /** [style]'s window as it really shows: the picked size (automatic is
+     *  about 1010x376), clamped to the surface the car offered once known,
+     *  exactly as the cluster clamps it - one proportion for the sliders,
+     *  the preview and the panel. */
+    fun clusterWindowWH(style: String): Pair<Int, Int> {
+        val on = clusterMapDimsOn(style)
+        var w = if (on && clusterMapW(style) != 0) clusterMapW(style) else 1010
+        var h = if (on && clusterMapH(style) != 0) clusterMapH(style) else 376
+        val (sw, sh) = clusterSurfaceWH()
+        if (sw > 0) w = w.coerceAtMost(sw)
+        if (sh > 0) h = h.coerceAtMost(sh)
+        return w to h
     }
     /** One style's text-size key; Classic's is the original CLUSTER_TEXT. */
     fun clusterTextKey(style: String): String = when (style) {
