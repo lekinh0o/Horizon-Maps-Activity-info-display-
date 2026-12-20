@@ -156,7 +156,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // with edge smoothing: the driver's display has few pixels, and without it the edges of the buildings and roads were
             // jagged and flickered as the map moved (zoidbergdk #566). 2x is enough at this size (4x was the
             // single most cuttable GPU cost on this second map, for no visible gain over 2x)
-            val m = MapBinding(p.context, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f), smoothing = 2)
+            // pixelRatio x1.1, not x1.3 (perf pack 3 B1): the x1.3 supersampling was
+            // the biggest single GPU cut left on this second map; MSAA 2 stays
+            val m = MapBinding(p.context, true, 1f, (dens * 1.1f).coerceIn(1.1f, 2.5f), smoothing = 2, lean = true)
             // the camera beat here is ~15/s: cap the render at 20 so the map's own animations
             // (flowing light, blinking) can't run free at 60 between camera moves, with headroom
             // over the beat so no camera update is ever dropped by the cap
@@ -885,6 +887,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // on the black screen (updateArrowHud's waiting face); a route starting swaps it
         // for the big arrow, and ending the route hands back to the message
         if (effArrow()) {
+            // map hidden behind Arrow HUD: its blinking animations rest too
+            m.setStill(true)
             updateArrowHud(e, night)
             updateAlert(e)
             updateLimitSign(e)
@@ -1106,6 +1110,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // the route, where the close-up matters more. No engine (the main screen away) means no
         // speed either, so neither ever starts from the last known place alone.
         val sp = e?.fix?.speed ?: 0.0
+        // lane pulse / turn pulse pause while standing, as on the main screen
+        // (only the main screen ever called setStill, so they redrew this map
+        // ~7x a second parked, through the idle guard)
+        m.setStill(sp < 0.8)
         val nowMs = android.os.SystemClock.elapsedRealtime()
         if (sp < 0.8) { if (clusterStoppedSince == 0L) clusterStoppedSince = nowMs }
         else if (sp > 2.5) clusterStoppedSince = 0L
@@ -2018,6 +2026,9 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     private var poloBreath = 100
     private var sig = ""
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val boldFace: android.graphics.Typeface by lazy {
+        android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+    }
 
     init {
         // the glow is a blur, which the hardware canvas skips: a software layer, redrawn only
@@ -2125,8 +2136,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             val glowA = ((if (night) 165 else 95) * (0.75f + 0.25f * breath * pulse)).toInt()
             val edge = lighten(accent, 0.35f)
             val filament = lighten(accent, 0.65f)
-            paint.typeface = android.graphics.Typeface.create(
-                android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            paint.typeface = boldFace
             paint.textAlign = android.graphics.Paint.Align.CENTER
             // sized to the window, then by the waiting face's own percent,
             // shrinking to fit rather than running off the glass
@@ -2167,7 +2177,8 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             canvas.drawText(waitingText, cx, baseline, paint)
             paint.typeface = android.graphics.Typeface.DEFAULT
             paint.textAlign = android.graphics.Paint.Align.LEFT
-            if (isShown) postInvalidateDelayed(72L)
+            // breathing zerada: a frase é uma foto, sem redraw com blur em software
+            if (isShown && breath > 0f) postInvalidateDelayed(72L)
             return
         }
         val dim = if (waiting) 0.35f else 1f

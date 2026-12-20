@@ -3729,20 +3729,41 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     // driver's display style or route state: the vehicle is what's being set
     if (vehicleOnly) poloPreview = true
     else if (poloFace[0] != guiding) { poloFace[0] = guiding; poloPreview = !guiding }
-    // its own map, made once for this page and let go on leaving, set up as the cluster's is
-    val map = remember {
+    val previewNight = when (mode) {
+        "day" -> false; "night" -> true
+        else -> engine.map.lightNow == "night" || engine.map.lightNow == "dusk"
+    }
+    val effStyle = if (vehicleOnly) "arrow" else prefs.clusterEffectiveStyle(previewNight)
+    val arrowHud = effStyle == "arrow"
+    // its own map, made only when a map face actually shows (Arrow HUD and
+    // the Vehicle page never draw it: it used to be created and started
+    // there anyway, a third live Mapbox map behind the waiting face),
+    // let go on leaving, set up as the cluster's is: MSAA 2 and the same
+    // 20 fps cap, not MSAA 4 uncapped as it was
+    var map by remember { mutableStateOf<MapBinding?>(null) }
+    if (map == null && !vehicleOnly && !arrowHud &&
+        prefs.b(PreferenceKeys.CLUSTER_MAP, true)) {
         val dens = ctx.resources.displayMetrics.density
-        MapBinding(ctx, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f),
-            smoothing = if (com.headunit.launcher.DeviceClass.strong()) 4 else 2).apply {
+        map = MapBinding(ctx, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f),
+            smoothing = 2, lean = true).apply {
+            setMaxFps(20)
             setTheme("immersive")
             setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
             val tok = MapboxRest.clean(prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""))
             if (tok.isNotEmpty()) setToken(tok)
         }
     }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        try { map.mapView.onStart() } catch (e: Throwable) { }
-        onDispose { try { map.destroy() } catch (e: Throwable) { } }
+    androidx.compose.runtime.DisposableEffect(map) {
+        val m = map
+        try { m?.mapView?.onStart() } catch (e: Throwable) { }
+        onDispose { try { m?.destroy() } catch (e: Throwable) { } }
+    }
+    // created once, then the style swaps to Arrow: pause the map whole
+    // instead of leaving it drawing behind the black face
+    androidx.compose.runtime.LaunchedEffect(map, arrowHud, vehicleOnly) {
+        val m = map ?: return@LaunchedEffect
+        try { if (arrowHud || vehicleOnly) m.carPause() else m.carResume() }
+        catch (e: Throwable) { }
     }
     // where you are, glided by the engine as the real display has it (clusterState:
     // dead-reckoned between fixes, so the preview flows instead of jumping once a
@@ -3786,12 +3807,6 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     // Arrow HUD's preview is the real state whenever it is picked: guiding, the real
     // next turn with its lanes and distance; no route, the breathing Polo. The Polo
     // chip swaps to the other face for adjusting (see poloPreview above)
-    val previewNight = when (mode) {
-        "day" -> false; "night" -> true
-        else -> engine.map.lightNow == "night" || engine.map.lightNow == "dusk"
-    }
-    val effStyle = if (vehicleOnly) "arrow" else prefs.clusterEffectiveStyle(previewNight)
-    val arrowHud = effStyle == "arrow"
     val hud = effStyle == "hud"
     val detail = if (hud) "lite" else prefs.clusterEffectiveDetail()
     val clusterFull = detail == "full"
@@ -3811,47 +3826,47 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
         (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") +
             prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100) else "")
     val applied = remember { arrayOf("") }
-    if (applied[0] != styleKey) {
+    if (map != null && applied[0] != styleKey) {
         applied[0] = styleKey
         try {
-            map.setMapDetail(detail)
-            map.setColours(if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols)
-            map.setCustom(cols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""),
+            map?.setMapDetail(detail)
+            map?.setColours(if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols)
+            map?.setCustom(cols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""),
                 prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
-            map.setFont(font)
+            map?.setFont(font)
             // Immersive HUD in the preview too: flat 2.5D (no buildings, trees or facades;
             // lamps as the HUD's own switch stands) and the accent on route, arrow and card,
             // day and night as picked above
             val hudFlat = hud
-            map.setHudStyle(if (hudFlat) prefs.clusterHudColour() else null)
+            map?.setHudStyle(if (hudFlat) prefs.clusterHudColour() else null)
             val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
-            map.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
-            map.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
-            map.lampsEnabled((hudFlat && prefs.clusterHudLamps()) || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)))
+            map?.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
+            map?.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
+            map?.lampsEnabled((hudFlat && prefs.clusterHudLamps()) || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)))
             if ((hudFlat && prefs.clusterHudLamps()) || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))) {
-                map.setDetailMinZoom(13.5)
-                map.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
+                map?.setDetailMinZoom(13.5)
+                map?.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
             }
             // terrain off, as on the real display: it occludes the location-indicator car model
-            map.setExtras(extras, extras, extras, false, false, extras, extras)
-            map.setLightOpts(MapBinding.LightOpts(sunReal = !hudFlat && prefs.b(PreferenceKeys.CLUSTER_SUN, false)))
+            map?.setExtras(extras, extras, extras, false, false, extras, extras)
+            map?.setLightOpts(MapBinding.LightOpts(sunReal = !hudFlat && prefs.b(PreferenceKeys.CLUSTER_SUN, false)))
             // as on the real display: the car model is classic's alone, the HUDs preview
             // their neon arrow whatever the switch stands at
             if (!hudFlat && !arrowHud && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
-                map.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
-                map.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
+                map?.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
+                map?.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
                     (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
-            } else map.setLocator("arrow", if (hudFlat) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
+            } else map?.setLocator("arrow", if (hudFlat) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
             val standard = hudFlat || cols != "mapbox" || font.isNotEmpty() || clusterFull ||
                 prefs.clusterColoursChoice() == "follow" || prefs.clusterSourceChoice() == "follow"
             when {
-                source == "osm" -> { map.nightStyle = night; map.recolourBase = cols != "mapbox"
-                    map.setStyleUrl(OsmStyle.json(night)) }
-                source == "tomtom" -> { map.nightStyle = night; map.recolourBase = true
-                    map.setStyleUrl(TomTomRest.styleUrl(ttKey, night, prefs.b(PreferenceKeys.TRAFFIC, true))) }
-                standard -> { map.nightStyle = night; map.recolourBase = false
-                    map.setLightPreset(if (night) "night" else "day"); map.setStyleUrl(map.baseStyle()) }
-                else -> map.setStyleUrl(if (night) "mapbox://styles/mapbox/navigation-night-v1"
+                source == "osm" -> { map?.nightStyle = night; map?.recolourBase = cols != "mapbox"
+                    map?.setStyleUrl(OsmStyle.json(night)) }
+                source == "tomtom" -> { map?.nightStyle = night; map?.recolourBase = true
+                    map?.setStyleUrl(TomTomRest.styleUrl(ttKey, night, prefs.b(PreferenceKeys.TRAFFIC, true))) }
+                standard -> { map?.nightStyle = night; map?.recolourBase = false
+                    map?.setLightPreset(if (night) "night" else "day"); map?.let { m2 -> m2.setStyleUrl(m2.baseStyle()) } }
+                else -> map?.setStyleUrl(if (night) "mapbox://styles/mapbox/navigation-night-v1"
                     else "mapbox://styles/mapbox/navigation-day-v1")
             }
         } catch (e: Throwable) { }
@@ -3867,38 +3882,38 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     val laneMarksApplied = remember { arrayOf<Any?>(null) }
     val laneSignApplied = remember { arrayOf<Any?>(null) }
     val routeShiftApplied = remember { arrayOf<Any?>(null) }
-    if (!arrowHud) try {
+    if (!arrowHud && map != null) try {
         if (routePts !== routeApplied[0]) {
             routeApplied[0] = routePts
-            map.setRoute(routePts, emptyList())
+            map?.setRoute(routePts, emptyList())
         }
         val destPt = if (guiding) engine.dest?.pos else routePts.lastOrNull()
         if (destPt != destApplied[0]) {
             destApplied[0] = destPt
-            map.setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
-            map.setDest(destPt)
+            map?.setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
+            map?.setDest(destPt)
         }
         val turnArrow = if (guiding) engine.clusterTurnArrow else emptyList()
         if (turnArrow !== turnArrowApplied[0]) {
             turnArrowApplied[0] = turnArrow
-            map.setTurnArrow(turnArrow)
+            map?.setTurnArrow(turnArrow)
         }
         val laneMarks = if (guiding) engine.clusterLaneMarks else emptyList()
         if (laneMarks !== laneMarksApplied[0]) {
             laneMarksApplied[0] = laneMarks
-            map.setLaneBands(if (guiding) engine.clusterLaneBands else emptyList(),
+            map?.setLaneBands(if (guiding) engine.clusterLaneBands else emptyList(),
                 if (guiding) engine.clusterLaneDivs else emptyList())
-            map.setLanes(laneMarks)
+            map?.setLanes(laneMarks)
         }
         val laneSign = if (guiding) engine.clusterLaneSign else null
         if (laneSign !== laneSignApplied[0]) {
             laneSignApplied[0] = laneSign
-            map.setLaneSign(laneSign?.first, laneSign?.second ?: emptyList())
+            map?.setLaneSign(laneSign?.first, laneSign?.second ?: emptyList())
         }
         val routeShift = if (guiding) engine.clusterRouteShift else emptyList()
         if (routeShift !== routeShiftApplied[0]) {
             routeShiftApplied[0] = routeShift
-            map.setRouteShift(routeShift)
+            map?.setRouteShift(routeShift)
         }
     } catch (e: Throwable) { }
     // the locator (car model and its colour, or the arrow and its colour) applied on
@@ -3910,14 +3925,14 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
         "${prefs.b(PreferenceKeys.MODEL_GLOW, true)}|${prefs.clusterHudColour()}|" +
         prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6")
     val locatorApplied = remember { arrayOf("") }
-    if (locatorApplied[0] != locatorKey) {
+    if (map != null && locatorApplied[0] != locatorKey) {
         locatorApplied[0] = locatorKey
         try {
             if (!hud && !arrowHud && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
-                map.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
-                map.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
+                map?.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
+                map?.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
                     (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
-            } else map.setLocator("arrow", if (hud) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
+            } else map?.setLocator("arrow", if (hud) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
         } catch (e: Throwable) { }
     }
     // camera at this display's zoom and tilt, the car where its X/Y place puts it, moved
@@ -3936,7 +3951,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
         else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)).toDouble()
     val camEase = remember { doubleArrayOf(-1.0, -1.0) }
     val arrowScaleApplied = remember { floatArrayOf(-1f) }
-    if (!arrowHud) try {
+    val lastCamSent = remember { arrayOf<DoubleArray?>(null) }
+    if (!arrowHud && map != null) try {
         camEase[0] = if (camEase[0] < 0) zoomTarget else camEase[0] + (zoomTarget - camEase[0]) * 0.05
         camEase[1] = if (camEase[1] < 0) pitchTarget else camEase[1] + (pitchTarget - camEase[1]) * 0.08
         if (kotlin.math.abs(pitchTarget - camEase[1]) < 0.05) camEase[1] = pitchTarget
@@ -3945,8 +3961,18 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
         val basePad = 0.35 + ((pitch - 40.0) / 35.0).coerceIn(0.0, 1.0) * 0.2
         val pad = (basePad + (prefs.clusterCarYPx() + 16) / 200.0).coerceIn(0.05, 0.75)
         val sidePad = (prefs.clusterCarXPx() / 500.0).coerceIn(-0.4, 0.4)
-        map.setMe(pos, bearing, 0)
-        map.cameraSet(pos, bearing, pitch, zoom, pad, sidePad)
+        // idle guard, as the cluster has: parked, the tick recomposes the
+        // overlays but the map is not asked to redraw the same picture
+        val lc = lastCamSent[0]
+        if (lc == null || kotlin.math.abs(lc[0] - pos.lat) >= 1e-7 ||
+            kotlin.math.abs(lc[1] - pos.lon) >= 1e-7 ||
+            kotlin.math.abs(((lc[2] - bearing + 540.0) % 360.0) - 180.0) >= 0.03 ||
+            kotlin.math.abs(lc[3] - pitch) >= 0.03 || kotlin.math.abs(lc[4] - zoom) >= 0.002 ||
+            kotlin.math.abs(lc[5] - pad) >= 0.0005 || kotlin.math.abs(lc[6] - sidePad) >= 0.0005) {
+            lastCamSent[0] = doubleArrayOf(pos.lat, pos.lon, bearing, pitch, zoom, pad, sidePad)
+            map?.setMe(pos, bearing, 0)
+            map?.cameraSet(pos, bearing, pitch, zoom, pad, sidePad)
+        }
         val band = when {
             zoom <= 13.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55)
             zoom <= 14.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70)
@@ -3958,7 +3984,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             else 1.2f * prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f * band / 100f
         if (kotlin.math.abs(arrowScale - arrowScaleApplied[0]) > 0.005f) {
             arrowScaleApplied[0] = arrowScale
-            map.setArrowScale(arrowScale)
+            map?.setArrowScale(arrowScale)
         }
     } catch (e: Throwable) { }
     // overlays in the cluster window's own units (about 1010x376 visible), shrunk by one factor to
@@ -4268,7 +4294,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
         } else if (prefs.b(PreferenceKeys.CLUSTER_MAP, true)) {
-            MapHost(map, Modifier.fillMaxSize(), cornerDp = 20)
+            map?.let { MapHost(it, Modifier.fillMaxSize(), cornerDp = 20) }
             // (touches stop here: the preview only shows, as on the map pages)
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })

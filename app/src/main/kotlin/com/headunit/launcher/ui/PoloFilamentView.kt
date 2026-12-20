@@ -132,6 +132,7 @@ class PoloFilamentView(
     // next change instead of redrawing the same car at 20 fps for ever
     private var animated = true
     private var dirtyFrames = 30
+    private var frameQueued = false
     private var stateSig = ""
     private var failed = false
     private var superseded = false
@@ -222,6 +223,7 @@ class PoloFilamentView(
     /** Retired by a newer view taking the process's one Engine; not an error. */
     private fun supersede() {
         superseded = true
+        frameQueued = false
         Choreographer.getInstance().removeFrameCallback(this)
         destroy()
     }
@@ -247,8 +249,9 @@ class PoloFilamentView(
         cam.setExposure(16.0f, 1.0f / 125.0f, 100.0f)
         vw.camera = cam
         vw.scene = sc
-        // a touch of bloom, so the lit lamps glow the way the sprite's do
-        vw.bloomOptions = vw.bloomOptions.apply { enabled = true }
+        // a touch of bloom, so the lit lamps glow the way the sprite's do -
+        // at night only: by day it was a full-screen pass for nothing
+        vw.bloomOptions = vw.bloomOptions.apply { enabled = night }
         applyRenderScale()
 
         // near-black behind the car, as the Arrow HUD's waiting face is
@@ -307,6 +310,7 @@ class PoloFilamentView(
                 view?.viewport = Viewport(0, 0, width, height)
                 placeCamera()
                 dirtyFrames = maxOf(dirtyFrames, 12)
+                postFrame()
             }
         }
         helper.attachTo(this)
@@ -586,7 +590,7 @@ class PoloFilamentView(
             lightModes.entries.joinToString(",") { "${it.key}=${it.value}" } + "|" +
             lightPcts.entries.joinToString(",") { "${it.key}=${it.value}" } +
             "|$lightsBreathing"
-        if (sig != stateSig) { stateSig = sig; dirtyFrames = maxOf(dirtyFrames, 12) }
+        if (sig != stateSig) { stateSig = sig; dirtyFrames = maxOf(dirtyFrames, 12); postFrame() }
         lighting.setState(lightModes, lightPcts, lightsBreathing, night)
         if (failed || destroyed || superseded) return
         try {
@@ -634,6 +638,9 @@ class PoloFilamentView(
             }
             if (colourChanged) applyMaterials()
             if (nightChanged) {
+                if (!bloomRetried) try {
+                    view?.let { v -> v.bloomOptions = v.bloomOptions.apply { enabled = night } }
+                } catch (e: Throwable) { }
                 indirectLight?.intensity = if (night) NIGHT_AMBIENT else DAY_AMBIENT
                 engine?.let { eng ->
                     val lm = eng.lightManager
@@ -662,15 +669,21 @@ class PoloFilamentView(
                 lastTouchX = event.x; lastTouchY = event.y
                 placeCamera()
                 dirtyFrames = maxOf(dirtyFrames, 12)
+                postFrame()
             }
         }
         return true
     }
 
+    private fun postFrame() {
+        if (frameQueued || failed || destroyed || superseded) return
+        frameQueued = true
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!failed && !destroyed && !superseded)
-            Choreographer.getInstance().postFrameCallback(this)
+        postFrame()
     }
 
     override fun onDetachedFromWindow() {
@@ -680,16 +693,20 @@ class PoloFilamentView(
     }
 
     override fun doFrame(frameTimeNanos: Long) {
+        frameQueued = false
         if (destroyed || failed || superseded) return
-        Choreographer.getInstance().postFrameCallback(this)
+        // inactive or a still scene with nothing dirty: stop asking for
+        // frames at all (setState/touch/resize post again on change)
+        // instead of waking the Choreographer 60x a second for ever
         if (!active) return
+        if (!interactive && !animated && dirtyFrames <= 0) return
+        postFrame()
         // the breathing is slow: 20 fps is plenty while waiting (preview, driver's display)
         // and cuts the GPU work to a third; the import confirmation keeps 30 so dragging the
         // car round stays smooth under the finger
         if (frameTimeNanos - lastFrameNanos < (if (interactive) 33_000_000L else 50_000_000L)) return
         // a still scene (no breathing, no blinking lights, no finger) is
         // drawn a few frames after each change and then left alone
-        if (!interactive && !animated && dirtyFrames <= 0) return
         lastFrameNanos = frameTimeNanos
         val helper = uiHelper ?: return
         val chain = swapChain ?: return
