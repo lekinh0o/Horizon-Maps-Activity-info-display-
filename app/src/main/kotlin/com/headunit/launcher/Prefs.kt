@@ -522,6 +522,15 @@ internal object PreferenceKeys {
     /** The waiting video or GIF the driver imported: stamp|size|kind|name,
      *  the file itself in the app's storage (WaitingMedia). */
     const val CLUSTER_WAITING_MEDIA = "clusterwaitingmedia"
+    /** The waiting video or GIF for day and for night, apart: each
+     *  stamp|size|kind|name as above. The single file imported before
+     *  this split reads as the night one, and either shows in the
+     *  other's light until both are imported, so updating jumps
+     *  nothing. */
+    const val CLUSTER_WAITING_MEDIA_DAY = "clusterwaitingmediaday"
+    const val CLUSTER_WAITING_MEDIA_NIGHT = "clusterwaitingmedianight"
+    /** The display container frame's colour, cyan as it always was. */
+    const val CLUSTER_CONTAINER_COLOUR = "clustercontainercolour"
     const val CLUSTER_LIMIT_PY = "clusterlimitpy"
     /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
      *  CLUSTER_CARD_Y is the one up/down adjustment from that edge. */
@@ -1435,6 +1444,10 @@ class Prefs(ctx: Context) {
     }
     /** The display container switch, shared by the phone and car menus. */
     fun clusterWindowOutline(): Boolean = b(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, false)
+    /** The container frame's colour, cyan until another is picked. */
+    fun clusterContainerColour(): String =
+        s(PreferenceKeys.CLUSTER_CONTAINER_COLOUR, "#22D3EE")
+            .takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) } ?: "#22D3EE"
     /** The panel pixel ratio percent, snapped to steps of 5. */
     fun clusterPixelRatioPct(): Int =
         ((i(PreferenceKeys.CLUSTER_PIXEL_RATIO, 130).coerceIn(100, 150) + 2) / 5 * 5)

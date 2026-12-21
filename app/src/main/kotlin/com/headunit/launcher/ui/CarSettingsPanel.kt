@@ -268,6 +268,16 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 }
                                 prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, it)
                             } }
+                            if (containerOn) item {
+                                SetChoice("st-clucontcol", L.t("Container colour"), listOf(
+                                    "#22D3EE" to L.t("Cyan"), "#4C8DFF" to L.t("Blue"),
+                                    "#3DDC84" to L.t("Green"), "#FFC400" to L.t("Amber"),
+                                    "#FF9E00" to L.t("Orange"), "#FF4D5E" to L.t("Red"),
+                                    "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"),
+                                    "#F2F2F6" to L.t("White")),
+                                    prefs.clusterContainerColour()) {
+                                    prefs.put(PreferenceKeys.CLUSTER_CONTAINER_COLOUR, it) }
+                            }
                             if (containerOn) {
                                 val winW = prefs.clusterMapW(editStyle)
                                     .takeIf { it != 0 } ?: 1010

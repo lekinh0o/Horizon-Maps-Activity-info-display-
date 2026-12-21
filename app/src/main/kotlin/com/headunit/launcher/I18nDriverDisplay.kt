@@ -477,6 +477,14 @@ internal object I18nDriverDisplay {
         "Off lightens the panel: no fuel or charger icons, traffic colours or signal search there",
         "Panel sharpness (pixel ratio)",
         "Higher is sharper and heavier; applies when Android Auto reconnects",
+        "Import day video or GIF",
+        "Import night video or GIF",
+        "Shown by day while no route guides; without one, the night file shows",
+        "Shown by night while no route guides; without one, the day file shows",
+        "Remove day video or GIF",
+        "Remove night video or GIF",
+        "Container colour",
+        "The display container frame colour",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -951,6 +959,14 @@ internal object I18nDriverDisplay {
         "Desligado alivia o painel: sem ícones de posto ou carregador, cores de trânsito nem procura de semáforos lá",
         "Nitidez do painel (pixel ratio)",
         "Mais alto é mais nítido e mais pesado; aplica-se quando o Android Auto reconectar",
+        "Importar vídeo ou GIF do dia",
+        "Importar vídeo ou GIF da noite",
+        "Mostrado de dia enquanto nenhuma rota guia; sem um, mostra o da noite",
+        "Mostrado de noite enquanto nenhuma rota guia; sem um, mostra o do dia",
+        "Remover o vídeo ou GIF do dia",
+        "Remover o vídeo ou GIF da noite",
+        "Cor do contentor",
+        "A cor da moldura do contentor do ecrã",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1423,6 +1439,14 @@ internal object I18nDriverDisplay {
         "Desligado deixa o painel mais leve: sem ícones de posto ou carregador, cores de trânsito nem busca de semáforos nele",
         "Nitidez do painel (pixel ratio)",
         "Mais alto é mais nítido e mais pesado; vale quando o Android Auto reconectar",
+        "Importar vídeo ou GIF do dia",
+        "Importar vídeo ou GIF da noite",
+        "Mostrado de dia enquanto nenhuma rota guia; sem um, mostra o da noite",
+        "Mostrado de noite enquanto nenhuma rota guia; sem um, mostra o do dia",
+        "Remover o vídeo ou GIF do dia",
+        "Remover o vídeo ou GIF da noite",
+        "Cor do contêiner",
+        "A cor da moldura do contêiner da tela",
     ),
     )
 
