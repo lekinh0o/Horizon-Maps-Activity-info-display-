@@ -291,6 +291,15 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
     val narrowS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
     // the Map destination's home (its four group rows) instead of a section
     var mapHome by rememberSaveable { mutableStateOf(initialDest == "map") }
+    // (the saveable state above can restore the page last used over the destination just tapped
+    // in the phone's bottom bar, so the destination is applied again as the settings open)
+    androidx.compose.runtime.LaunchedEffect(initialDest) {
+        when (initialDest) {
+            "panel" -> { cat = 19; mapHome = false }
+            "vehicle" -> { cat = 20; mapHome = false }
+            "map" -> mapHome = true
+        }
+    }
     val dest = if (mapHome) "map" else when (cat) { 19 -> "panel"; 20 -> "vehicle"; else -> "map" }
     val mapSubpage = !mapHome && cat !in 19..20
     androidx.activity.compose.BackHandler(enabled = mapSubpage) { mapHome = true }
