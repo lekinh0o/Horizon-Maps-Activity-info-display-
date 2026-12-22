@@ -485,6 +485,7 @@ internal object I18nDriverDisplay {
         "Remove night video or GIF",
         "Container colour",
         "The display container frame colour",
+        "Drive",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -967,6 +968,7 @@ internal object I18nDriverDisplay {
         "Remover o vídeo ou GIF da noite",
         "Cor do contentor",
         "A cor da moldura do contentor do ecrã",
+        "Dirigir",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1447,6 +1449,7 @@ internal object I18nDriverDisplay {
         "Remover o vídeo ou GIF da noite",
         "Cor do contêiner",
         "A cor da moldura do contêiner da tela",
+        "Dirigir",
     ),
     )
 

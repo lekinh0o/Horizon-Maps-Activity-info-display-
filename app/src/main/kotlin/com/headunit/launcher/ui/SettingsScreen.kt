@@ -165,10 +165,10 @@ internal val LocalSettingsGo = androidx.compose.runtime.compositionLocalOf<(Int,
 
 /** Every setting in one screen: sections on the left, the chosen section on the right, in the map screen's soft style. */
 @Composable
-fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
+fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, initialDest: String? = null) {
     val base = LocalVw.current
     val v = remember(base) { navVw(base) }
-    CompositionLocalProvider(LocalVw provides v) { SettingsBody(prefs, engine, onClose) }
+    CompositionLocalProvider(LocalVw provides v) { SettingsBody(prefs, engine, onClose, initialDest) }
 }
 
 /**
@@ -191,9 +191,10 @@ private fun SDisclosure(title: String, sub: String? = null, open: Boolean,
     if (open) content()
 }
 
-/** The three destinations of the minimalist phone interface, in mockup order. */
+/** The destinations of the minimalist phone interface, in mockup order: Dirigir is the map itself. */
 private val destinations = listOf(
-    Triple("panel", "Panel", Icons.Rounded.Navigation),
+    Triple("drive", "Drive", Icons.Rounded.Navigation),
+    Triple("panel", "Panel", Icons.Rounded.Speed),
     Triple("vehicle", "Vehicle", Icons.Rounded.DirectionsCar),
     Triple("map", "Map", Icons.Rounded.Map),
 )
@@ -276,16 +277,20 @@ private fun MapHomeSection(onOpen: (Int) -> Unit) {
 }
 
 @Composable
-private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
+private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, initialDest: String? = null) {
     val c = LocalVw.current
     // opens on the page you were last on (kept between visits); the page
     // numbers are unchanged, they now sit under the three destinations
     // (Panel is section 19, Vehicle 20, every other section under Map)
-    var cat by rememberSaveable { mutableIntStateOf(prefs.i("settingscat", 18).coerceIn(0, sections.size - 1)) }
+    // opened from the phone's bottom bar, the settings land on that destination; otherwise on the page last used
+    var cat by rememberSaveable { mutableIntStateOf(when (initialDest) {
+        "panel" -> 19; "vehicle" -> 20
+        else -> prefs.i("settingscat", 18).coerceIn(0, sections.size - 1)
+    }) }
     androidx.compose.runtime.LaunchedEffect(cat) { prefs.put("settingscat", cat) }
     val narrowS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
     // the Map destination's home (its four group rows) instead of a section
-    var mapHome by rememberSaveable { mutableStateOf(false) }
+    var mapHome by rememberSaveable { mutableStateOf(initialDest == "map") }
     val dest = if (mapHome) "map" else when (cat) { 19 -> "panel"; 20 -> "vehicle"; else -> "map" }
     val mapSubpage = !mapHome && cat !in 19..20
     androidx.activity.compose.BackHandler(enabled = mapSubpage) { mapHome = true }
@@ -380,7 +385,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             // wide: the slim rail beside the content; narrow: the bottom bar below it
             if (!narrowS) DestinationNav(dest, vertical = true) { pick ->
                 highlight = null
-                when (pick) { "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; else -> mapHome = true }
+                when (pick) { "drive" -> onClose(); "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; else -> mapHome = true }
             }
             // the chosen page (each opens at the top), sliding up gently into place;
             // -1 is the Map home, every other number is its old section
@@ -548,7 +553,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
         }
         if (narrowS) DestinationNav(dest, vertical = false) { pick ->
             highlight = null; query = ""
-            when (pick) { "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; else -> mapHome = true }
+            when (pick) { "drive" -> onClose(); "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; else -> mapHome = true }
         }
     }
     }
