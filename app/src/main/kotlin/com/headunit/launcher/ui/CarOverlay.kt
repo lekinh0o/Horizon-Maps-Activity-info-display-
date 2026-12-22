@@ -54,6 +54,9 @@ import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -69,6 +72,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -297,6 +301,73 @@ internal fun Modifier.carTap(id: String, action: () -> Unit): Modifier {
     return this.then(Modifier.onGloballyPositioned { CarTaps.set(id, it.boundsInRoot()) { act.value() } })
 }
 
+/** Which minimalist-rail page the car screen is on: 0 Dirigir (the clean map), 1 Mapa (search and quick places).
+ *  Painel and Veículo are the settings card's pages 2 and 3, so they need no state of their own here. */
+object CarRailNav {
+    var page by mutableIntStateOf(0)
+}
+
+/**
+ * The minimalist rail down the left of the car screen, as in the approved mockup: clock on top, then
+ * Dirigir, Mapa, Painel and Veículo with icon and name, the page showing lit, big tap targets, and Mais at
+ * the foot for the secondary settings (driving and map configuration) that used to need Android Auto's own
+ * buttons to reach. Landscape car screens only; portrait and split-screen tiles keep the old layout.
+ */
+@Composable
+private fun CarRail(selected: Int, onPick: (Int) -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalVw.current
+    var now by remember { mutableStateOf(com.headunit.launcher.Clock.hm(System.currentTimeMillis())) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val ms = System.currentTimeMillis()
+            now = com.headunit.launcher.Clock.hm(ms)
+            kotlinx.coroutines.delay(60_000L - ms % 60_000L)
+        }
+    }
+    val items = listOf(
+        Triple(0, "Drive", Icons.Rounded.Navigation),
+        Triple(1, "Map", Icons.Rounded.Place),
+        Triple(2, "Panel", Icons.Rounded.Speed),
+        Triple(3, "Vehicle", Icons.Rounded.DirectionsCar),
+    )
+    Row(modifier) {
+        Column(
+            Modifier.width(148.dp).fillMaxHeight().background(c.panel).padding(horizontal = 10.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(now, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            for ((id, label, icon) in items) {
+                val on = id == selected
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp))
+                        .background(if (on) c.accent.copy(alpha = 0.16f) else Color.Transparent)
+                        .carTap("rail-$id") { onPick(id) }.padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    androidx.compose.material3.Icon(icon, null, tint = if (on) c.accent else c.sub, modifier = Modifier.size(32.dp))
+                    Text(L.t(label), color = if (on) c.accent else c.sub, fontSize = 17.sp,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+                        modifier = Modifier.padding(top = 5.dp))
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(18.dp))
+                    .background(if (selected == -1) c.accent.copy(alpha = 0.16f) else c.tile)
+                    .carTap("rail-more") { onMore() },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                androidx.compose.material3.Icon(Icons.Rounded.MoreHoriz, null, tint = if (selected == -1) c.accent else c.sub, modifier = Modifier.size(28.dp))
+                Text(L.t("More"), color = if (selected == -1) c.accent else c.sub, fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+    }
+}
+
 /**
  * Overall size (Settings > Android Auto) used to make the app think the car screen was smaller: everything is laid out in the
  * enlarged units, so past about 150% a roomy screen fell into the cramped small-screen layouts (cards squashed, labels dropped,
@@ -386,7 +457,11 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         // the space round the edge: from 8 on a small screen to 24 on a wide one, smoothly (it used to jump at set widths, and those
         // jumps were among the limits that held the Overall size back)
         val edge = if (portrait && layoutW >= 600.dp) 10.dp else (8f + 16f * ((layoutW.value - 600f) / 450f).coerceIn(0f, 1f)).dp
-        val left = insL + edge
+        // the minimalist rail (mockup): landscape car screens get it, and every card starts to its right, so
+        // the turn card, trip card, search and settings never sit under it. Portrait and tiles keep the old layout
+        val railOn = !portrait && !tile && !carDrivingOnly
+        val railW = if (railOn) 149.dp else 0.dp
+        val left = insL + edge + railW
         // Wide screens: level with Android Auto's buttons (top right); narrow/tall screens: below them.
         val topTarget = if (portrait) insT + edge else insT.coerceAtMost(12.dp) + edge
         // On tall screens Android Auto's buttons hide after a few seconds and the cards move up smoothly.
@@ -419,6 +494,10 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         // the speed, alerts) step aside so the routes on the map can be seen; they're back when it closes or a route is picked
         val altsOpen = guiding && !arriving && engine.altListOpen && !searching && !settingsOpen && !stopsOpen && !choosing
         val covered = searching || settingsOpen || altsOpen || stopsOpen || choosing
+        // the rail's Mapa page with no route: the search bar and quick places live there, so Dirigir stays a
+        // clean map. While guiding, Mapa opens the search card instead (a stop, or somewhere else to go)
+        val mapPage = railOn && CarRailNav.page == 1 && engine.route == null && !arriving && !previewing
+        LaunchedEffect(guiding) { if (guiding) CarRailNav.page = 0 }
         val c = LocalVw.current
         val topW = if (portrait) {
             (maxWidth - left - rightTop).coerceAtLeast(0.dp).coerceAtMost(600.dp)
@@ -473,7 +552,7 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         // (whether there's a turn, and whether its card is slim, are read here; the turn itself, which changes every few metres, only in
         // the card, so the rest of the car screen isn't redrawn several times a second)
         val hasTurn by remember { derivedStateOf { engine.turn != null } }
-        val topShown = !portrait && !arriving && ((engine.route == null && (mapUi || searchBtnCar)) || (guiding && hasTurn))
+        val topShown = !portrait && !arriving && ((engine.route == null && (mapUi || searchBtnCar) && (!railOn || mapPage || engine.resume != null)) || (guiding && hasTurn))
         val colShown = !portrait && !previewing && !arriving
         val stackShown = portrait && !previewing && !arriving
         androidx.compose.runtime.SideEffect {
@@ -647,13 +726,13 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                 }
             }
         }
-        else if (engine.route == null && !arriving && !covered && searchBtnCar) Box(Modifier.padding(start = left, top = top)
+        else if (engine.route == null && !arriving && !covered && searchBtnCar && (!railOn || mapPage)) Box(Modifier.padding(start = left, top = top)
             .onSizeChanged { topBlockH = it.height }.onGloballyPositioned { if (topShown) report(0, it.boundsInRoot()) }
             .size(if (small) 48.dp else 56.dp).panel(10.dp, btnShape(LocalVw.current.rich, if (small) 48.dp else 56.dp), carQuickSurface(c)).carTap("search") { actions.search() },
             contentAlignment = Alignment.Center) {
             androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Search, L.t("Search"), tint = c.text, modifier = Modifier.size(if (small) 26.dp else 30.dp))
         }
-        else if (engine.route == null && !arriving && !covered && mapUi) Column(Modifier.padding(start = left, top = top).width(topW).onSizeChanged { topBlockH = it.height }.onGloballyPositioned { if (topShown) report(0, it.boundsInRoot()) },
+        else if (engine.route == null && !arriving && !covered && mapUi && (!railOn || mapPage)) Column(Modifier.padding(start = left, top = top).width(if (mapPage) minOf(maxWidth - left - rightTop, 640.dp).coerceAtLeast(topW) else topW).onSizeChanged { topBlockH = it.height }.onGloballyPositioned { if (topShown) report(0, it.boundsInRoot()) },
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // the search bar: on its own it's a panel; with Home / Work and the round buttons under it, all of them share one panel
             // and the bar is a flat tile in it (the panel's 5 dp edges and gaps take the room the 10 dp gaps did, so it's no taller)
@@ -775,7 +854,7 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                 ) {
                     if (guiding && tripCol) CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { FasterCard(engine, Modifier.widthIn(max = 520.dp)) }
                     // (while guiding, the sound button is on the trip card instead of a pill of its own)
-                    if (!guiding && !small && soundBtn) CompositionLocalProvider(LocalDensity provides Density(dens.density * buttonScale, dens.fontScale)) { SoundPill(engine) }
+                    if (!guiding && !small && soundBtn && !railOn) CompositionLocalProvider(LocalDensity provides Density(dens.density * buttonScale, dens.fontScale)) { SoundPill(engine) }
                     hazards()
                     if (carSpeedLeft) {
                         // bottom left (picked, or a short screen (#67)): the speed stays put in the bottom-left corner, with the one-line trip strip beside it
@@ -900,6 +979,30 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                   }
                 }
             }
+        }
+
+        // the minimalist rail, over the map's left edge and beside the search/settings cards (they start
+        // right of it through [left]). It steps aside for the route preview, arrival, stops, the place
+        // question and other routes, whose cards own the screen for a moment
+        if (railOn && !previewing && !arriving && !stopsOpen && !choosing && !altsOpen) {
+            val railSelected = when {
+                settingsOpen -> when (CarSettingsCard.page) { 2 -> 2; 3 -> 3; else -> -1 }
+                searching -> 1
+                guiding -> 0
+                else -> CarRailNav.page
+            }
+            CarRail(railSelected, onPick = { id ->
+                when (id) {
+                    0 -> { CarRailNav.page = 0; if (searching) actions.closeSearch(); if (CarSettingsCard.open) actions.closeSettings() }
+                    1 -> if (guiding) { if (!searching) actions.search() }
+                        else { CarRailNav.page = 1; if (searching) actions.closeSearch(); if (CarSettingsCard.open) actions.closeSettings() }
+                    else -> { CarSettingsCard.page = id; if (searching) actions.closeSearch(); if (!CarSettingsCard.open) actions.settings() }
+                }
+            }, onMore = {
+                CarSettingsCard.page = 0
+                if (searching) actions.closeSearch()
+                if (!CarSettingsCard.open) actions.settings()
+            }, modifier = Modifier.align(Alignment.CenterStart).padding(start = insL, top = insT, bottom = insB).fillMaxHeight())
         }
     } }
 }
