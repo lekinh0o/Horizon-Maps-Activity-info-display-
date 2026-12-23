@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.AddLocationAlt
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Park
@@ -168,6 +169,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.headunit.launcher.GeminiAssistant
+import kotlinx.coroutines.launch
 import com.headunit.launcher.Geo
 import com.headunit.launcher.LL
 import com.headunit.launcher.NavEngine
@@ -302,6 +305,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit, onDestination: 
     var q by rememberSaveable { mutableStateOf("") }
     var sheet by remember { mutableStateOf(false) }
     var quickReportOpen by remember { mutableStateOf(false) }
+    // the Gemini trip copilot (stage 1, read-only): only on the phone, only when switched on with a key saved
+    var geminiOpen by remember { mutableStateOf(false) }
     // voice: "take me to…", "share my ETA", "avoid this road", "mute"… anything else is searched for
     val voice = rememberVoiceInput(L.t("Say a destination or a command")) { said ->
         when (val r = engine.handleVoice(said)) {
@@ -327,6 +332,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit, onDestination: 
     LaunchedEffect(engine.externalQuery) { engine.externalQuery?.let { q = it; engine.externalQuery = null } }
     BackHandler(enabled = sheet) { sheet = false }
     BackHandler(enabled = quickReportOpen) { quickReportOpen = false }
+    BackHandler(enabled = geminiOpen) { geminiOpen = false }
     val routing = engine.route != null && !engine.previewing
     val previewing = engine.previewing
     val simple by remember { derivedStateOf { engine.driving && engine.prefs.b(PreferenceKeys.DRIVESIMPLE, true) } }
@@ -702,6 +708,12 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit, onDestination: 
                 }
                 railItems.add(soundBtn); railPrimary.add(soundBtn)
             }
+            // the Gemini copilot's Ask button: phone only, and only with the assistant on and a key saved,
+            // so Drive stays exactly as clean as before for everyone else. It stays out of More, idle and guiding
+            val geminiCtx = androidx.compose.ui.platform.LocalContext.current
+            val geminiOn = isPhone && !engine.isCar && engine.prefs.b(PreferenceKeys.GEMINI_ON, false) && GeminiAssistant.hasKey(geminiCtx)
+            val askBtn = @Composable { ImmIcon(Icons.Rounded.AutoAwesome, { sheet = false; quickReportOpen = false; geminiOpen = true }, active = geminiOpen, desc = L.t("Ask")) }
+            if (geminiOn) { railItems.add(askBtn); railPrimary.add(askBtn) }
             // navigating: other ways to go, any time (as in Google Maps): shown in grey on the map with how they compare, tap one to switch
             if (routing && "routes" !in railHidden) railItems.add(@Composable { ImmIcon(Icons.Rounded.AltRoute, { engine.findAlternatives() }, desc = L.t("Other routes")) })
             // Clean view (#358): one press switches directly between Full view and Map only.
@@ -744,7 +756,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit, onDestination: 
             val shownRail: List<@Composable () -> Unit> = when {
                 !railFolds -> railItems
                 railMore -> railItems + moreBtn
-                phoneNav && !routing -> listOf(moreBtn)
+                phoneNav && !routing -> if (geminiOn) listOf(askBtn, moreBtn) else listOf(moreBtn)
                 phoneNav -> railPrimary + moreBtn
                 hClass == com.headunit.launcher.ScreenFit.HeightClass.SHORT && narrow -> listOf(moreBtn)
                 else -> railPrimary + moreBtn
@@ -1146,6 +1158,13 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit, onDestination: 
             }
         }
 
+        // the Gemini copilot's panel, above the bottom bar and the trip sheet; closing it cancels the call
+        if (geminiOpen) Box(Modifier.align(Alignment.BottomCenter).zIndex(10f).fillMaxWidth()
+            .widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).imePadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp + navH)) {
+            GeminiAskPanel(engine, typingLocked) { geminiOpen = false }
+        }
+
         if (previewing) RoutePreview(engine)
         // the arrival moment: the summary slides up from the bottom while the camera swoops down to the destination
         val curArr = engine.arrival
@@ -1532,6 +1551,152 @@ private fun NextStopLine(engine: NavEngine, modifier: Modifier) {
             Text(s.place.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(L.t("Arrive {0}", s.arrive) + " · " + Geo.fmtDist(s.dist, engine.imperial), color = c.sub, fontSize = legible(13f), maxLines = 1)
         }
+    }
+}
+
+/**
+ * The small trip summary the Gemini copilot may read, built at the moment of the question from the
+ * same figures the screen shows. No precise location, no history, no settings beyond the panel
+ * style, and the destination in short form (first part of its name, house number dropped).
+ */
+private fun geminiTripContext(engine: NavEngine): String {
+    val lines = ArrayList<String>()
+    val guiding = engine.route != null && !engine.previewing
+    lines.add(when {
+        guiding -> "Guiding on a route now."
+        engine.previewing && engine.dest != null -> "A route is chosen but navigation has not started."
+        else -> "No route is active."
+    })
+    engine.dest?.name?.let { raw ->
+        val short = raw.substringBefore(',').trim().replace(Regex("^\\d+[A-Za-z]?\\s+"), "").take(60)
+        if (short.isNotBlank()) lines.add("Destination (short form): $short")
+    }
+    if (engine.via.isNotEmpty()) lines.add("Stops on the way: ${engine.via.size}")
+    engine.eta?.let { e ->
+        lines.add("Time left: ${Geo.fmtDur(e.secs)}; arrival: ${e.arrive}; distance left: ${Geo.fmtDist(e.dist, engine.imperial)}" +
+            if (e.delayMin >= 1) "; traffic delay already in that time: about ${e.delayMin} min." else "; no traffic delay in that time.")
+    }
+    engine.turn?.let { t ->
+        val where = listOf(t.street, t.thenText).firstOrNull { it.isNotBlank() }.orEmpty()
+        lines.add("Next turn in ${Geo.fmtDist(t.dist, engine.imperial)}" + if (where.isNotBlank()) ": $where" else ".")
+    }
+    val alerts = ArrayList<String>()
+    engine.incidentAhead?.let { alerts.add("${L.t(it.label)} in ${Geo.fmtDist(it.dist, engine.imperial)}") }
+    engine.cameraDist?.let { alerts.add("${L.t(if (engine.cameraRed) "Red-light camera" else "Speed camera")} in ${Geo.fmtDist(it.toDouble(), engine.imperial)}") }
+    engine.alert?.kind?.takeIf { it.isNotBlank() }?.let { alerts.add("current alert on screen: $it") }
+    engine.advice?.takeIf { it.isNotBlank() }?.let { alerts.add(it) }
+    engine.liveAlts.minByOrNull { it.diffMin }?.takeIf { it.diffMin < 0 }?.let { alerts.add("a faster route is offered, saving ${-it.diffMin} min") }
+    lines.add(if (alerts.isEmpty()) "Known alerts ahead: none in the app right now."
+        else "Known alerts ahead: " + alerts.take(5).joinToString("; ") + ".")
+    val style = engine.prefs.s(PreferenceKeys.CLUSTER_VISUAL_STYLE, "classic")
+    lines.add("Driver display style: " + when (style) { "hud" -> "Immersive HUD"; "arrow" -> "Arrow HUD"; else -> "Classic" } + ".")
+    return lines.joinToString("\n")
+}
+
+/**
+ * Stage 1 of the Gemini pilot: ask about the trip, by typing, by the quick chips or by voice (the
+ * same voice input the search uses), and hear the answer through the app's own speech path, Piper
+ * included. Read-only: nothing here changes the route or any setting, and closing the panel
+ * cancels the call and keeps no history.
+ */
+@Composable
+private fun GeminiAskPanel(engine: NavEngine, typingLocked: Boolean, onClose: () -> Unit) {
+    val c = LocalVw.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var question by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { job?.cancel() } }
+
+    fun errorText(e: Throwable): String = when ((e as? GeminiAssistant.GeminiException)?.kind) {
+        GeminiAssistant.Kind.NO_KEY -> L.t("Save a key first")
+        GeminiAssistant.Kind.KEY -> L.t("That key was refused. Check the key in Google AI Studio and paste it again")
+        GeminiAssistant.Kind.MODEL -> L.t("That model is not available for this key. Pick another model")
+        GeminiAssistant.Kind.LIMIT -> L.t("Gemini's limit for this key was reached. Try again later")
+        GeminiAssistant.Kind.DAILY -> L.t("Today's local question limit was reached. Raise it below or try tomorrow")
+        GeminiAssistant.Kind.OFFLINE -> L.t("Offline mode is on, so Gemini cannot be reached")
+        GeminiAssistant.Kind.BLOCKED -> L.t("Gemini refused that question")
+        GeminiAssistant.Kind.EMPTY -> L.t("Gemini sent no answer. Try again")
+        GeminiAssistant.Kind.STORE -> L.t("Could not save the key securely on this device. Nothing was saved")
+        else -> L.t("Could not reach Gemini. Check the connection and try again")
+    }
+
+    fun ask(text: String) {
+        val q = text.trim()
+        if (q.isEmpty() || busy) return
+        question = q; busy = true; status = null; answer = null
+        val context = geminiTripContext(engine)
+        job = scope.launch {
+            try {
+                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    GeminiAssistant.askTrip(ctx, engine.prefs, q, context)
+                }
+                answer = r.text
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                status = L.t("Cancelled")
+            } catch (e: Throwable) {
+                status = errorText(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val voiceAsk = rememberVoiceInput(L.t("Ask about the trip")) { said -> ask(said) }
+
+    Column(Modifier.fillMaxWidth().panel(10.dp, Look.CardShape, c.surface).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.AutoAwesome, null, tint = c.accent, modifier = Modifier.size(22.dp))
+            Text(L.t("Ask Gemini"), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp).weight(1f))
+            ImmCircle(onClose, 40.dp) { Icon(Icons.Rounded.Close, L.t("Close"), tint = c.sub, modifier = Modifier.size(20.dp)) }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (chip in listOf("Sum up the route", "Alerts on the way?", "Why the delay?"))
+                Box(Modifier.clip(RoundedCornerShape(18.dp)).background(c.tile).clickable { ask(L.t(chip)) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(L.t(chip), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(
+                value = question, onValueChange = { question = it }, enabled = !typingLocked && !busy,
+                placeholder = { Text(if (typingLocked) L.t("Tap the mic to ask while driving") else L.t("Ask about the trip"), fontSize = 16.sp) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { ask(question) }),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = c.tile, unfocusedContainerColor = c.tile,
+                    disabledContainerColor = c.tile,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                    focusedTextColor = c.text, unfocusedTextColor = c.text, disabledTextColor = c.sub,
+                ),
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp)),
+            )
+            ImmCircle({ voiceAsk() }, 48.dp) { Icon(Icons.Rounded.Mic, L.t("Ask by voice"), tint = c.accent, modifier = Modifier.size(24.dp)) }
+            if (busy) ImmCircle({ job?.cancel() }, 48.dp, active = true) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
+            } else ImmCircle({ ask(question) }, 48.dp, active = question.isNotBlank()) {
+                Icon(Icons.Rounded.Send, L.t("Ask"), tint = if (question.isNotBlank()) Color.White else c.sub, modifier = Modifier.size(22.dp))
+            }
+        }
+        status?.let { Text(it, color = Warn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+        answer?.let { a ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(a, color = c.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                // (alert=true so it speaks in alerts-only too; muted stays muted, as the driver chose)
+                ImmCircle({ engine.speak(a, true) }, 44.dp) {
+                    Icon(Icons.Rounded.VolumeUp, L.t("Listen"), tint = c.accent, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+        Text(L.t("Reads the trip summary only. It changes nothing yet."),
+            color = c.sub, fontSize = 12.sp)
     }
 }
 

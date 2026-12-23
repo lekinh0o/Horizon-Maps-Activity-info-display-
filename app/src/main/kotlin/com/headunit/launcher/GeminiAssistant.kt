@@ -17,10 +17,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * The optional Gemini assistant pilot (stage 0): the driver's own Gemini API key, pasted in
- * Settings, and one short text question answered by a Flash-Lite model. Nothing else in the app
- * talks to Gemini - this object is the single call site, so a later stage adds context here
- * instead of spreading requests around.
+ * The optional Gemini assistant pilot: the driver's own Gemini API key, pasted in Settings, a
+ * short text question in Settings (stage 0) and a read-only trip copilot on the phone's Drive
+ * screen (stage 1). Nothing else in the app talks to Gemini - this object is the single call
+ * site, so context is added here instead of spreading requests around.
  *
  * The key never lives in the normal settings: it is encrypted with an AES-GCM key that stays in
  * the Android Keystore (non-exportable) and the ciphertext sits in its own preferences file, so
@@ -129,16 +129,41 @@ object GeminiAssistant {
 
     /**
      * One short question, answered in Portuguese. Blocking: call it off the main thread.
-     * No route or location context goes with it in this stage - only the question itself.
+     * No route or location context goes with it - only the question itself (the Settings test).
      */
     fun ask(ctx: Context, prefs: Prefs, question: String): Answer =
-        call(ctx, prefs, question.trim(), maxTokens = 320)
+        call(ctx, prefs, question.trim(), maxTokens = 320,
+            system = "You are the assistant inside Horizon Nav, a navigation app. " +
+                "Answer in Brazilian Portuguese, briefly, in at most three short sentences. " +
+                "You have no live traffic, route or location data in this version: never invent any.")
+
+    /**
+     * Stage 1, the read-only trip copilot: [context] is the small summary the Drive screen builds
+     * at the moment of the question (guiding or not, destination in short form, ETA, distance,
+     * delay, next turn, known alerts, panel style) - never precise location, history or settings.
+     * The model may only explain that context; it executes nothing. Blocking, like [ask].
+     */
+    fun askTrip(ctx: Context, prefs: Prefs, question: String, context: String): Answer =
+        call(ctx, prefs,
+            "Trip context from the app (the only facts you may use):\n" + context.trim() +
+                "\n\nDriver's question: " + question.trim(),
+            maxTokens = 220,
+            system = "You are the read-only trip copilot inside Horizon Nav, a navigation app. " +
+                "Answer in Brazilian Portuguese, in one or two short sentences a driver can grasp at a glance. " +
+                "Use only the trip context in the message: never invent traffic, cameras, places, prices, times or delays. " +
+                "If the context does not hold the answer, say the app does not show that. " +
+                "You cannot change anything in this version: if asked to add a stop, avoid tolls or roads, " +
+                "change the panel style or any setting, say confirmed actions come in the next stage and, " +
+                "when you know it, give the short manual path in the app instead.")
 
     /** The smallest possible call, to prove the key and the model work. Counts towards the day. */
     fun test(ctx: Context, prefs: Prefs): Answer =
-        call(ctx, prefs, "Reply with exactly: OK", maxTokens = 16)
+        call(ctx, prefs, "Reply with exactly: OK", maxTokens = 16,
+            system = "You are the assistant inside Horizon Nav, a navigation app. " +
+                "Answer in Brazilian Portuguese, briefly, in at most three short sentences. " +
+                "You have no live traffic, route or location data in this version: never invent any.")
 
-    private fun call(ctx: Context, prefs: Prefs, question: String, maxTokens: Int): Answer {
+    private fun call(ctx: Context, prefs: Prefs, question: String, maxTokens: Int, system: String): Answer {
         if (question.isEmpty()) throw GeminiException(Kind.EMPTY)
         val key = loadKey(ctx)
         if (usedToday(prefs) >= dailyLimit(prefs)) throw GeminiException(Kind.DAILY)
@@ -147,10 +172,7 @@ object GeminiAssistant {
 
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(
-                JSONObject().put("text",
-                    "You are the assistant inside Horizon Nav, a navigation app. " +
-                    "Answer in Brazilian Portuguese, briefly, in at most three short sentences. " +
-                    "You have no live traffic, route or location data in this version: never invent any."))))
+                JSONObject().put("text", system))))
             .put("contents", JSONArray().put(
                 JSONObject().put("role", "user")
                     .put("parts", JSONArray().put(JSONObject().put("text", question)))))

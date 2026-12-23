@@ -3369,12 +3369,12 @@ private fun KeysSection(prefs: Prefs, engine: NavEngine) {
     }
 }
 
-// ------------------------------------------------------------------ Gemini assistant (pilot, stage 0)
+// ------------------------------------------------------------------ Gemini assistant (pilot)
 
 /**
  * The optional Gemini pilot: your own key, encrypted on this device, a test call and one short
- * question. Off by default, and with no key saved nothing appears anywhere else in the app.
- * No route or location context is sent in this stage.
+ * question here (stage 0), plus the read-only Ask copilot on the phone's Drive screen (stage 1).
+ * Off by default, and with no key saved nothing appears anywhere else in the app.
  */
 @Composable
 private fun GeminiSection(prefs: Prefs) {
@@ -3422,7 +3422,7 @@ private fun GeminiSection(prefs: Prefs) {
         }
     }
 
-    SGroup(footer = L.t("Your question goes to Google. In this version no route, location or settings are sent, and no history is kept")) {
+    SGroup(footer = L.t("Your question goes to Google with a small trip summary (destination in short form, time, distance, delay, next turn, known alerts, panel style). No precise location, history or settings are sent, and no history is kept")) {
         SItem(L.t("Gemini assistant"),
             L.t("Answer short questions with your own Gemini key. Off until you save a key and switch it on"),
             onClick = {
@@ -3479,7 +3479,7 @@ private fun GeminiSection(prefs: Prefs) {
                 GeminiAssistant.usedToday(prefs)),
             reset = 30f) { prefs.put(PreferenceKeys.GEMINI_DAILY, it) }
     }
-    SGroup(L.t("Ask Gemini"), footer = L.t("One short question, answered in Portuguese. No route or location is sent in this version")) {
+    SGroup(L.t("Ask Gemini"), footer = L.t("One short question, answered in Portuguese. Here no trip summary is sent; on Drive, Ask sends the trip summary")) {
         if (!on) SNote(L.t("Switch the assistant on to ask a question"))
         else {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
