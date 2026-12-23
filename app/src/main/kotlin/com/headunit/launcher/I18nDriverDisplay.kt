@@ -1573,7 +1573,7 @@ internal object I18nDriverDisplay {
         "Não foi possível chegar ao Gemini. Confira a conexão e tente de novo",
         "O Gemini recusou essa pergunta",
         "O Gemini não enviou resposta. Tente de novo",
-        "Cancelado",,
+        "Cancelado",
         "Perguntar sobre o trajeto",
         "Perguntar por voz",
         "Ouvir",
