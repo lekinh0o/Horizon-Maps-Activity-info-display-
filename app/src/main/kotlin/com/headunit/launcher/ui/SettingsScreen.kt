@@ -2063,12 +2063,17 @@ private fun VehicleSection(prefs: Prefs) {
     // one level) and Advanced (size, breathing, angle, position and the
     // car on the map). A jump from the settings search opens the
     // disclosure holding that setting
+    var modelOpen by rememberSaveable { mutableStateOf(false) }
     var lightingOpen by rememberSaveable { mutableStateOf(false) }
     var vehicleAdvancedOpen by rememberSaveable { mutableStateOf(false) }
     val vehicleHighlight = LocalSettingHighlight.current
     androidx.compose.runtime.LaunchedEffect(vehicleHighlight) {
         vehicleHighlight?.let { h ->
             when {
+                h in setOf("Import vehicle GLB", "Import lighting profile",
+                    "Remove imported vehicle", "Import day video or GIF",
+                    "Import night video or GIF", "Remove day video or GIF",
+                    "Remove night video or GIF") -> modelOpen = true
                 h in setOf("Vehicle size", "Vehicle breathing size", "Vehicle view angle",
                     "Vehicle camera height", "Vehicle position", "Car left/right",
                     "Car up/down", "Car and arrow size", "Far away · zoom 13 or less",
@@ -2100,7 +2105,11 @@ private fun VehicleSection(prefs: Prefs) {
                 }.start()
             })
     }
-    SGroup(L.t("Model"), footer = L.t("Your imported GLB, or the waiting message")) {
+    // imports behind one disclosure: the essential stays Model, waiting
+    // screen, car model, colour, Lighting and Advanced
+    SDisclosure(L.t("Model"), L.t("Your imported GLB, or the waiting message"),
+        open = modelOpen, onToggle = { modelOpen = !modelOpen }) {
+    SGroup {
         // the vehicle itself: a GLB the driver imported, or none - then the
         // waiting message is the face (checked and detected on import, shown
         // full screen to confirm, its lighting profile its own)
@@ -2277,8 +2286,9 @@ private fun VehicleSection(prefs: Prefs) {
                 }
             }
         }
-        if (!hasVehicle) SItem(L.t("No vehicle imported yet"),
-            L.t("Import your GLB and it breathes here while no route guides; until then the display shows the waiting message"))
+    }
+    }
+    SGroup {
         SChoice(L.t("Waiting screen"),
             listOf("phrase" to L.t("Phrase")) +
                 (if (WaitingMedia.info(prefs) != null)
@@ -2616,6 +2626,10 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
     // holding that setting, and points the editing at its profile
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
     var openAdv by rememberSaveable { mutableStateOf<String?>(null) }
+    // window/container/sharpness behind one disclosure, so the essential
+    // stays within the mockup's six: show, HUD colour, text, alerts, this
+    // and Advanced. A search jump to anything inside opens it
+    var windowOpen by rememberSaveable { mutableStateOf(false) }
     val highlight = LocalSettingHighlight.current
     androidx.compose.runtime.LaunchedEffect(highlight) {
         highlight?.let { h ->
@@ -2649,12 +2663,19 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             }
             // the essential controls below need no disclosure; everything
             // else the old tabs held opens Advanced on its disclosure
+            if (h in setOf(
+                    "Custom dimensions", "Map width", "Map height",
+                    "Display container (overlay)", "Container position",
+                    "Container width", "Container height", "Container colour",
+                    "Place icons and traffic on the panel",
+                    "Panel sharpness (pixel ratio)")) windowOpen = true
             val essential = h in setOf(
                 "Show on the panel", "Visual style", "HUD colour", "Text size",
                 "Custom dimensions", "Map width", "Map height",
                 "Display container (overlay)", "Container position",
                 "Container width", "Container height", "Container colour", "Show alerts",
-                "Place icons and traffic on the panel")
+                "Place icons and traffic on the panel",
+                "Panel sharpness (pixel ratio)")
             if (!essential) {
                 advancedOpen = true; openAdv = driverTabFor(h)
             }
@@ -2695,13 +2716,16 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // width/height shows the sliders even while off, and moving one
             // turns the switch on with it. Each style keeps its own size:
             // moving it writes only the edited profile's keys
+            SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
+                L.t("Speed, camera and hazard warnings below the turn card"))
+        }
+    }
+    if (cluster) SDisclosure(L.t("Window size"),
+        L.t("Display container on the driver's display"),
+        open = windowOpen, onToggle = { windowOpen = !windowOpen }) {
+    SGroup {
             val (dimsKey, dimsWKey, dimsHKey) = prefs.clusterDimsKeys(editing)
             val dimsOn = prefs.clusterMapDimsOn(editing)
-            // the display container (overlay): the neon rectangle aligned
-            // to the car's physical display; while on it is the useful
-            // area and map, card, timeline, alerts and the HUDs all stay
-            // inside it. Its size is the window size below, its position
-            // the 20 px arrows; the same switch and arrows in the car
             val containerOn = prefs.clusterWindowOutline()
             SItem(L.t("Display container (overlay)"),
                 L.t("Neon frame you align to the car display; everything stays inside it"),
@@ -2793,8 +2817,6 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // the destination's address in the last stretch and on arrival,
             // in every style: on by default, as it only shows when it
             // matters. Its card's place and size are behind Advanced (Arrow)
-            SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
-                L.t("Speed, camera and hazard warnings below the turn card"))
             // the lean panel map's extra layers, as they always showed;
             // off lightens it (no fuel/EV icons, traffic colours or the
             // duplicated signal search there), live on panel and preview
@@ -2810,7 +2832,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 steps = 9, reset = 130f, live = true) {
                 prefs.put(PreferenceKeys.CLUSTER_PIXEL_RATIO, it)
             }
-        }
+    }
     }
     if (!cluster) return
     SDisclosure(L.t("Advanced"), open = advancedOpen,

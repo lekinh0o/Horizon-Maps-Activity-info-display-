@@ -796,7 +796,11 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         }
 
         if (settingsOpen) {
-            CarSettingsPanel(engine, actions, small, Modifier.padding(start = left, top = top, end = insR + 8.dp, bottom = bottom).fillMaxSize())
+            CarSettingsPanel(engine, actions, small, Modifier.padding(start = left, top = top, end = insR + 8.dp, bottom = bottom).fillMaxSize(),
+                // with the rail up, Painel/Veículo already navigate from it, so the card's own
+                // tabs would only duplicate it; Mais (Driving/Map configuration) keeps them,
+                // as does every layout without the rail
+                showTabs = !railOn || CarSettingsCard.page < 2)
         }
         // quick reports (the flag on the trip card): top right, beside Android Auto's own buttons (GitHub #290)
         if (!carDrivingOnly && CarReportCard.open && guiding && !covered && !arriving) {

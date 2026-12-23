@@ -19,7 +19,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.TurnRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,7 +84,7 @@ object CarSettingsCard {
 private val LocalCarBigTargets = compositionLocalOf { false }
 
 @Composable
-internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boolean, modifier: Modifier = Modifier) {
+internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boolean, modifier: Modifier = Modifier, showTabs: Boolean = true) {
     val c = LocalVw.current
     val prefs = engine.prefs
     val page = CarSettingsCard.page
@@ -113,13 +118,13 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
     Column(modifier.panel(12.dp, Look.PanelShape, c.surface.copy(alpha = 1f)).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // the title, and the round ✕ in the corner, as the app's panels
         Row(Modifier.fillMaxWidth().height(if (small) 44.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(L.t("Settings"), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 8.dp))
+            Text(L.t(listOf("Driving", "Map", "Panel", "Vehicle")[page]), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 8.dp))
             Box(Modifier.size(if (small) 42.dp else 52.dp).clip(btnShape(LocalVw.current.rich, if (small) 42.dp else 52.dp)).background(c.tile).carTap("st-back") { actions.closeSettings() }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Close, L.t("Close"), tint = c.text, modifier = Modifier.size(24.dp))
             }
         }
         Row(Modifier.fillMaxSize()) {
-            Column(Modifier.width(if (small) 112.dp else 148.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (showTabs) Column(Modifier.width(if (small) 112.dp else 148.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 listOf(L.t("Driving"), L.t("Map"), L.t("Panel"), L.t("Vehicle")).forEachIndexed { i, name ->
                     Row(Modifier.fillMaxWidth().height(if (small) 44.dp else 64.dp).clip(RoundedCornerShape(12.dp)).carTap("st-tab$i") { CarSettingsCard.page = i },
                         verticalAlignment = Alignment.CenterVertically) {
@@ -209,18 +214,16 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 ?: listOf("classic", "hud", "arrow").first { it in stylesInUse }
                         val editLabel = styleOptions.first { it.first == editStyle }.second
                         item {
-                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
-                                Text(L.t("Driver's display"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(L.t("Map, turn card and alerts in the instrument cluster"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            Text(L.t("Map, turn card and alerts in the instrument cluster"), color = c.sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
                         }
                         item { SetSwitch("st-clu", L.t("Show on the panel"), L.t("On cars that offer it; applies when Android Auto reconnects"), cluster) { prefs.put(PreferenceKeys.CLUSTER_MAP, it) } }
                         // the visual style, only while style by day and night is off: with it
                         // on, Day style and Night style below are what counts
-                        if (cluster && !autoStyle) item {
-                            SetChoice("st-cluvstyle", L.t("Visual style"), styleOptions,
-                                prefs.clusterVisualStyle(),
-                                L.t("Editing: {0}", editLabel)) { prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it) }
+                        if (cluster) item {
+                            SetStyleCards(styleOptions, editStyle, editLabel, if (autoStyle) stylesInUse else setOf("classic", "hud", "arrow")) { style ->
+                                if (!autoStyle) prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, style)
+                                else CarSettingsCard.driverProfile = style
+                            }
                         }
                         if (cluster) item { SetSwitch("st-cluauto", L.t("Style by day and night"),
                             L.t("The driver's display wears one style by day and another by night, following the main screen's day and night"),
@@ -232,12 +235,6 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster && autoStyle) item {
                             SetChoice("st-clunightstyle", L.t("Night style"), styleOptions,
                                 prefs.clusterNightStyle()) { prefs.put(PreferenceKeys.CLUSTER_NIGHT_STYLE, it) }
-                        }
-                        if (cluster && autoStyle && stylesInUse.size > 1) item {
-                            SetChoice("st-cluprofile", L.t("Profile to edit"),
-                                styleOptions.filter { it.first in stylesInUse },
-                                editStyle,
-                                L.t("Editing: {0}", editLabel)) { CarSettingsCard.driverProfile = it }
                         }
                         if (cluster) item {
                             SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),
@@ -357,26 +354,13 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                     // individual light ids are on the phone
                     else -> {
                         val hasVehicle = ImportedVehicle.info(prefs) != null
-                        item {
-                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
-                                Text(L.t("Vehicle"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(L.t("Model, colour, lighting and imported GLB"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        // the imported vehicle, reflected here: importing
-                        // and removing it are on the phone; with none, the
-                        // waiting message is the face and this says so
                         val importedInfo = ImportedVehicle.info(prefs)
                         item {
-                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
-                                Text(importedInfo?.name ?: L.t("No vehicle imported yet"),
-                                    color = c.text, fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
-                                Text(L.t("Import a vehicle GLB on the phone, in the Vehicle settings"),
-                                    color = c.sub, fontSize = 13.sp, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
-                            }
+                            SetVehiclePreview(
+                                importedInfo?.name,
+                                runCatching { Color(android.graphics.Color.parseColor(prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7"))) }
+                                    .getOrDefault(c.accent),
+                                WaitingMedia.info(prefs) != null)
                         }
                         item { SetChoice("st-cluvehiclepanel", L.t("Waiting screen"),
                             listOf("phrase" to L.t("Phrase")) +
@@ -391,8 +375,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             L.t("What Arrow HUD shows while no route guides")) {
                             prefs.setClusterWaitingFace(it) } }
                         if (hasVehicle) item {
-                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
-                                Text(L.t("Lighting"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp)) {
+                                Text(L.t("Lighting"), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(L.t("Automatic lights every light by night and only the DRL by day"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -418,14 +402,13 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 val common = memberModes.distinct()
                                     .singleOrNull() ?: "mixed"
                                 item {
-                                    SetChoice("st-light-" + group.key,
+                                    SetLightGroup("st-light-" + group.key,
                                         L.t(group.label),
                                         (if (common == "mixed") listOf(
                                             "mixed" to L.t("Mixed"))
                                         else emptyList()) +
                                             modeOptions(members.all { it.isTurn }),
-                                        common,
-                                        L.t("Sets every light in the set at once")) {
+                                        common) {
                                         if (it != "mixed")
                                             prefs.putVehicleLightModes(
                                                 members.map { id -> id.key }, it) }
@@ -562,6 +545,134 @@ private fun SetChoice(id: String, title: String, options: List<Pair<String, Stri
             }
             repeat(rows.maxOf { it.size } - row.size) { Box(Modifier.weight(1f).height(chip)) }
         }
+        }
+    }
+}
+
+/** The three driver-display styles as big cards, as in the mockup: icon,
+ *  name and a check on the one being edited. With style by day and night
+ *  on, a style neither day nor night wears is dimmed and untappable -
+ *  Day style / Night style below are how it comes into use - so no card
+ *  is ever a dead tap. */
+@Composable
+private fun SetStyleCards(options: List<Pair<String, String>>, current: String,
+                          editLabel: String, enabled: Set<String>,
+                          pick: (String) -> Unit) {
+    val c = LocalVw.current
+    val big = LocalCarBigTargets.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tile)
+        .padding(horizontal = 10.dp, vertical = if (big) 12.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(L.t("Visual style"), color = c.text,
+                fontSize = if (big) 18.sp else 17.sp, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f))
+            Text(L.t("Editing: {0}", editLabel), color = c.sub, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((key, label) in options) {
+                val sel = key == current
+                val on = key in enabled
+                val icon = when (key) {
+                    "hud" -> Icons.Rounded.Route
+                    "arrow" -> Icons.Rounded.TurnRight
+                    else -> Icons.Rounded.Map
+                }
+                Column(
+                    Modifier.weight(1f).height(if (big) 96.dp else 72.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (sel) c.accent.copy(alpha = 0.18f) else c.line)
+                        .then(if (on) Modifier.carTap("st-cluvstyle-$key") { pick(key) }
+                              else Modifier)
+                        .padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(icon, null,
+                        tint = if (sel) c.accent else if (on) c.text else c.sub,
+                        modifier = Modifier.size(if (big) 34.dp else 28.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(top = 6.dp)) {
+                        Text(label, color = if (sel) c.accent else if (on) c.text else c.sub,
+                            fontSize = if (big) 16.sp else 14.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (sel) Icon(Icons.Rounded.Check, null, tint = c.accent,
+                            modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The imported vehicle at a glance on the car: a light preview card
+ *  (icon in the body colour, model name, what is ready), never a second
+ *  3D render - the real model breathes on the panel and the phone.
+ *  With none imported it says so and where importing lives. */
+@Composable
+private fun SetVehiclePreview(name: String?, colour: Color, hasMedia: Boolean) {
+    val c = LocalVw.current
+    val big = LocalCarBigTargets.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.tile)
+        .padding(horizontal = 14.dp, vertical = if (big) 14.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(if (big) 76.dp else 60.dp).clip(RoundedCornerShape(16.dp))
+            .background(c.accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.DirectionsCar, null, tint = colour,
+                modifier = Modifier.size(if (big) 52.dp else 42.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(name ?: L.t("No vehicle imported yet"), color = c.text,
+                fontSize = if (big) 19.sp else 17.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(L.t(if (name != null) "Imported model"
+                     else "Import a vehicle GLB on the phone, in the Vehicle settings"),
+                color = c.sub, fontSize = 13.sp, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+            if (hasMedia) Text(L.t("Video or GIF"), color = c.accent,
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        if (name != null) Box(Modifier.size(22.dp).clip(CircleShape).background(colour))
+    }
+}
+
+/** One conjugated lighting group as a chip row: label on the left, the
+ *  modes as big chips on the right, the current one lit. Same
+ *  preferences and tap ids as the old choice row. */
+@Composable
+private fun SetLightGroup(id: String, title: String,
+                          options: List<Pair<String, String>>, current: String,
+                          pick: (String) -> Unit) {
+    val c = LocalVw.current
+    val big = LocalCarBigTargets.current
+    val chip = if (big) 52.dp else 40.dp
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tile)
+        .padding(horizontal = 10.dp, vertical = if (big) 10.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, color = c.text, fontSize = if (big) 17.sp else 16.sp,
+            fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((key, label) in options) {
+                val sel = key == current
+                Box(Modifier.weight(1f).height(chip).clip(RoundedCornerShape(50))
+                    .background(if (sel) c.accent else c.line)
+                    .carTap("$id-$key") { pick(key) }
+                    .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(label, color = if (sel) Color.White else c.text,
+                        fontSize = if (big) 14.sp else 13.sp,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
