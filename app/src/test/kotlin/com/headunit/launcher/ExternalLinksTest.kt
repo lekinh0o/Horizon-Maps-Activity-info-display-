@@ -34,6 +34,26 @@ class ExternalLinksTest {
         assertEquals("Drogaria Araujo", t.query)
     }
 
+    @Test fun googleNavigationByName() {
+        val t = ExternalLinks.parse("google.navigation:q=Drogaria+Araujo&mode=d")
+        assertNotNull(t); assertEquals("Drogaria Araujo", t!!.query)
+    }
+
+    @Test fun googleNavigationByCoordinates() {
+        val t = ExternalLinks.parse("google.navigation:q=-19.9167,-43.9345")
+        assertNotNull(t); assertEquals(-19.9167, t!!.pos!!.lat, 1e-6)
+    }
+
+    @Test fun mapsWebSearchQuery() {
+        val t = ExternalLinks.parse("https://www.google.com/maps/search/?api=1&query=Drogaria+Araujo")
+        assertNotNull(t); assertEquals("Drogaria Araujo", t!!.query)
+    }
+
+    @Test fun geoActionWithoutPlaceIsNotDestination() {
+        assertNull(ExternalLinks.parse("geo.action:?act=mute"))
+        assertNull(ExternalLinks.parse("geo.action:?act=select_search_result&id=0"))
+    }
+
     @Test fun addAStopByCoordinates() {
         val t = ExternalLinks.parse("geo:0,0?q=51.5007,-0.1246(Big+Ben)&intent=add_a_stop")
         assertNotNull(t)
