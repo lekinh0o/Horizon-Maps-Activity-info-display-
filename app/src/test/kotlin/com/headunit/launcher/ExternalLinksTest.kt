@@ -26,6 +26,14 @@ class ExternalLinksTest {
         assertEquals("575 Bellevue Square, Bellevue, WA 98004", t.query)
     }
 
+    @Test fun customActionSearchByName() {
+        val t = ExternalLinks.parse("geo.action:0,0?q=Drogaria+Araujo")
+        assertNotNull(t)
+        assertFalse(t!!.addStop)
+        assertNull(t.pos)
+        assertEquals("Drogaria Araujo", t.query)
+    }
+
     @Test fun addAStopByCoordinates() {
         val t = ExternalLinks.parse("geo:0,0?q=51.5007,-0.1246(Big+Ben)&intent=add_a_stop")
         assertNotNull(t)

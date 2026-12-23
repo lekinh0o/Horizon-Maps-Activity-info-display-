@@ -3422,6 +3422,9 @@ private fun GeminiSection(prefs: Prefs) {
         }
     }
 
+    SGroup {
+        SNote(L.t("To use Horizon with the Gemini in Android Auto, pick Horizon in Settings > Google > Gemini > Default navigation app, if your phone shows it"))
+    }
     SGroup(footer = L.t("Your question goes to Google with a small trip summary (destination in short form, time, distance, delay, next turn, known alerts, panel style). No precise location, history or settings are sent, and no history is kept")) {
         SItem(L.t("Gemini assistant"),
             L.t("Answer short questions with your own Gemini key. Off until you save a key and switch it on"),

@@ -530,6 +530,12 @@ internal object I18nDriverDisplay {
         "Why the delay?",
         "Tap the mic to ask while driving",
         "Reads the trip summary only. It changes nothing yet.",
+        "Reads the trip summary only. Nearby places are searched by the app; tap to confirm.",
+        "Searching nearby places…",
+        "No nearby place found for {0}. Try adding a town.",
+        "Found {0} nearby. Tap a place to confirm the route.",
+        "Place search failed. Check the connection and try again",
+        "To use Horizon with the Gemini in Android Auto, pick Horizon in Settings > Google > Gemini > Default navigation app, if your phone shows it",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -1057,6 +1063,12 @@ internal object I18nDriverDisplay {
         "Porque atrasou?",
         "Toque no microfone para perguntar a conduzir",
         "Lê apenas o resumo do trajeto. Ainda não altera nada.",
+        "Lê só o resumo do trajeto. Lugares próximos são procurados pela aplicação; toque para confirmar.",
+        "A procurar lugares próximos…",
+        "Nenhum lugar próximo encontrado para {0}. Tente juntar uma localidade.",
+        "Encontrei {0} por perto. Toque num lugar para confirmar a rota.",
+        "A procura de lugares falhou. Verifique a ligação e tente outra vez",
+        "Para usar o Horizon com o Gemini no Android Auto, escolha o Horizon em Definições > Google > Gemini > Aplicação de navegação predefinida, se o telemóvel a mostrar",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1582,6 +1594,12 @@ internal object I18nDriverDisplay {
         "Por que atrasou?",
         "Toque no microfone para perguntar dirigindo",
         "Lê só o resumo do trajeto. Ainda não muda nada.",
+        "Lê só o resumo do trajeto. Lugares próximos são buscados pelo app; toque para confirmar.",
+        "Buscando lugares próximos…",
+        "Nenhum lugar próximo encontrado para {0}. Tente adicionar uma cidade.",
+        "Encontrei {0} por perto. Toque em um lugar para confirmar a rota.",
+        "A busca de lugares falhou. Confira a conexão e tente de novo",
+        "Para usar o Horizon com o Gemini do Android Auto, escolha o Horizon em Configurações > Google > Gemini > App de navegação padrão, se o celular mostrar",
     ),
     )
 

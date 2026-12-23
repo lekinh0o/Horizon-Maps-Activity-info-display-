@@ -78,6 +78,17 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Gemini / Google Assistant: appear in Settings > Google > Gemini > Default navigation app -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.APP_MAPS" />
+            </intent-filter>
+            <!-- Gemini / Google Assistant custom action intents (search / nearby place) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="geo.action" />
+            </intent-filter>
             <!-- destinations shared from other apps: geo: and navigation links, Google Maps links and shared text -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

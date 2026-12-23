@@ -1593,6 +1593,29 @@ private fun geminiTripContext(engine: NavEngine): String {
     return lines.joinToString("\n")
 }
 
+
+/** A nearby-place question ("Qual a Drogaria Araújo mais próxima") turned into a search term, or null. Local only: no location goes to Gemini. */
+private fun geminiPlaceTerm(question: String): String? {
+    fun norm(v: String) = java.text.Normalizer.normalize(v.lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+    val n = norm(question)
+    val categories = listOf("drogaria", "farmacia", "posto", "restaurante", "mercado", "supermercado", "padaria",
+        "hospital", "hotel", "estacionamento", "oficina", "borracharia", "banco", "loterica", "shopping", "academia")
+    val nearby = listOf("mais proxim", "mais perto", "perto de mim", "perto daqui", "nas proximidades", "aqui perto", "nearest", "nearby", "near me")
+    val asksPlace = nearby.any { n.contains(it) } || categories.any { n.contains(it) } ||
+        n.startsWith("onde fica") || n.startsWith("procura ") || n.startsWith("busca ") || n.startsWith("encontra ")
+    if (!asksPlace) return null
+    var term = question.trim().trimEnd('?', '.', '!')
+    val strip = listOf(
+        Regex("(?i)^qual (a|o|e a|e o)\\s+"), Regex("(?i)^onde fica (a|o)?\\s*"),
+        Regex("(?i)^(procura|busca|encontra|acha)( pra mim| para mim)?\\s+"),
+        Regex("(?i)\\s+mais (proxima|proximo|perto).*$"), Regex("(?i)\\s+perto (de mim|daqui).*$"),
+        Regex("(?i)\\s+nas proximidades.*$"), Regex("(?i)\\s+aqui perto.*$"),
+    )
+    for (re in strip) term = term.replace(re, "").trim()
+    return term.takeIf { it.length >= 3 }
+}
+
 /**
  * Stage 1 of the Gemini pilot: ask about the trip, by typing, by the quick chips or by voice (the
  * same voice input the search uses), and hear the answer through the app's own speech path, Piper
@@ -1609,6 +1632,7 @@ private fun GeminiAskPanel(engine: NavEngine, typingLocked: Boolean, onClose: ()
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var places by remember { mutableStateOf<List<com.headunit.launcher.Place>>(emptyList()) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { job?.cancel() } }
 
     fun errorText(e: Throwable): String = when ((e as? GeminiAssistant.GeminiException)?.kind) {
@@ -1627,7 +1651,35 @@ private fun GeminiAskPanel(engine: NavEngine, typingLocked: Boolean, onClose: ()
     fun ask(text: String) {
         val q = text.trim()
         if (q.isEmpty() || busy) return
-        question = q; busy = true; status = null; answer = null
+        question = q; busy = true; status = null; answer = null; places = emptyList()
+        val term = geminiPlaceTerm(q)
+        if (term != null) {
+            // a nearby place: the app searches for real places near here; Gemini never invents one
+            status = L.t("Searching nearby places…")
+            job = scope.launch {
+                try {
+                    val found = engine.findPlaces(term)
+                    val here = engine.fix?.pos
+                    fun norm(v: String) = java.text.Normalizer.normalize(v.lowercase(), java.text.Normalizer.Form.NFD)
+                        .replace(Regex("\\p{Mn}+"), "")
+                    val words = norm(term).split(Regex("[^a-z0-9]+")).filter { it.length >= 4 }
+                    val named = found.filter { pl -> words.any { w -> norm(pl.name).contains(w) } }
+                    places = (if (named.isNotEmpty()) named else found)
+                        .sortedBy { pl -> if (here != null) Geo.dist(here, pl.pos) else 0.0 }
+                        .take(5)
+                    status = null
+                    answer = if (places.isEmpty()) L.t("No nearby place found for {0}. Try adding a town.", term)
+                        else L.t("Found {0} nearby. Tap a place to confirm the route.", places.size)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    status = L.t("Cancelled")
+                } catch (e: Throwable) {
+                    status = L.t("Place search failed. Check the connection and try again")
+                } finally {
+                    busy = false
+                }
+            }
+            return
+        }
         val context = geminiTripContext(engine)
         job = scope.launch {
             try {
@@ -1695,7 +1747,19 @@ private fun GeminiAskPanel(engine: NavEngine, typingLocked: Boolean, onClose: ()
                 }
             }
         }
-        Text(L.t("Reads the trip summary only. It changes nothing yet."),
+        for (pl in places) {
+            val here = engine.fix?.pos
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tile)
+                .clickable { onClose(); engine.goOrAsk(pl) }
+                .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(pl.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (pl.sub.isNotBlank()) Text(pl.sub, color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (here != null) Text(Geo.fmtDist(Geo.dist(here, pl.pos), engine.imperial), color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text(L.t("Reads the trip summary only. Nearby places are searched by the app; tap to confirm."),
             color = c.sub, fontSize = 12.sp)
     }
 }

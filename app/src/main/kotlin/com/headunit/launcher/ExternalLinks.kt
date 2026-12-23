@@ -72,7 +72,7 @@ object ExternalLinks {
         val text = raw.trim()
         if (text.isEmpty()) return null
         val lower = text.lowercase()
-        if (lower.startsWith("geo:")) {
+        if (lower.startsWith("geo:") || lower.startsWith("geo.action:")) {
             val q = param(text, "q")
             val label = q?.let { Regex("\\(([^)]*)\\)").find(it)?.groupValues?.get(1) }.orEmpty()
             // Gemini / Google Assistant: intent=add_a_stop is "add a stop at …" (the next stop, keeping where you're going);
@@ -81,7 +81,7 @@ object ExternalLinks {
             val qp = ll(q)
             if (qp != null) return SharedTarget(qp, label.ifBlank { "Shared location" }, null, stop)
             if (!q.isNullOrBlank()) return SharedTarget(null, q, q.replace(Regex("\\([^)]*\\)"), "").trim(), stop)
-            val p = ll(text.removePrefix("geo:").substringBefore('?'))
+            val p = ll(text.substringAfter(':').substringBefore('?'))
             return if (p != null) SharedTarget(p, "Shared location", null, stop) else null
         }
         if (lower.startsWith("google.navigation:")) {
