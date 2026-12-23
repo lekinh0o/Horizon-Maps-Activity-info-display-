@@ -467,4 +467,10 @@ private val allSettingsIndex = listOf(
     SettingRef("Speed limit sign width", "Scales it sideways; it still wraps its content", "Alerts", 19),
     SettingRef("Speed limit sign height", "Scales it up and down; it still wraps its content", "Alerts", 19),
     SettingRef("Destination address on arrival", "The number and street in the last 500 m, to check against the houses", "Card and route", 19),
+    SettingRef("Gemini assistant", "Optional assistant with your own Gemini key", "Gemini assistant", 21),
+    SettingRef("Gemini API key", "Paste your own Gemini key; it stays encrypted on this device", "Gemini assistant", 21),
+    SettingRef("Test Gemini", "Checks the Gemini key and model", "Gemini assistant", 21),
+    SettingRef("Gemini model", "Which Flash-Lite model answers", "Gemini assistant", 21),
+    SettingRef("Questions a day", "Local daily limit for Gemini questions", "Gemini assistant", 21),
+    SettingRef("Ask Gemini", "One short question to Gemini", "Gemini assistant", 21),
 )

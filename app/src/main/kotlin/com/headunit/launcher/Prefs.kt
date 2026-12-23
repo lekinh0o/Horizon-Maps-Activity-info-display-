@@ -858,6 +858,14 @@ internal object PreferenceKeys {
     const val WORK_BTN = "workbtn"
     /** Settings > Backup: put the API keys (TomTom, Mapbox, Met Office) in the backup file too. Off unless switched on: the file is plain text. */
     const val BACKUP_KEYS = "backupkeys"
+    /** The optional Gemini assistant pilot (off unless switched on with a key saved): on/off, the model,
+     *  the local questions-a-day limit and today's count. The key itself is never a setting: it is
+     *  encrypted in its own file (GeminiAssistant), so no backup can carry it. */
+    const val GEMINI_ON = "geminion"
+    const val GEMINI_MODEL = "geminimodel"
+    const val GEMINI_DAILY = "geminidaily"
+    const val GEMINI_DAY = "geminiday"
+    const val GEMINI_COUNT = "geminicount"
     /** Electric car: still show the Fuel (petrol station) button on the map page. */
     const val EV_SHOW_FUEL = "evshowfuel"
     /** While navigating, the notification shows the next turn (arrow, distance, road) for launchers, watches and other screens. */

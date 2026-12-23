@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
@@ -86,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.headunit.launcher.BuildConfig
 import com.headunit.launcher.FuelFinder
+import com.headunit.launcher.GeminiAssistant
 import com.headunit.launcher.Geo
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
@@ -154,6 +156,8 @@ private val sections: List<Section> get() = listOf(
     // (also last, for the same reason; these two are the Panel and Vehicle destinations)
     Section(L.t("Driver's display"), L.t("Map, turn card and alerts in the instrument cluster"), Icons.Rounded.Navigation, Color(0xFF9CA4BF), "PANEL"),
     Section(L.t("Vehicle"), L.t("Model, colour, lighting and imported GLB"), Icons.Rounded.DirectionsCar, Color(0xFF9CA4BF)),
+    // (also last, for the same reason; shown under Map > More settings > Device)
+    Section(L.t("Gemini assistant"), L.t("Optional assistant with your own Gemini key"), Icons.Rounded.AutoAwesome, Color(0xFF9CA4BF)),
 )
 
 // Basics is number 18 and Panel/Vehicle 19/20 so that no section's number
@@ -248,7 +252,7 @@ private fun MapHomeSection(onOpen: (Int) -> Unit) {
         "MAP" to listOf(1, 2, 4),
         "DRIVING" to listOf(5, 6, 9),
         "YOU" to listOf(11, 12),
-        "DEVICE" to listOf(13, 14, 15, 16, 17, 18),
+        "DEVICE" to listOf(13, 14, 15, 16, 21, 17, 18),
     )
     SGroup {
         for (i in essential) {
@@ -542,6 +546,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
                             17 -> AboutSection(prefs, engine)
                             19 -> DriverDisplaySection(prefs, editing) { editing = it }
                             20 -> VehicleSection(prefs)
+                            21 -> GeminiSection(prefs)
                             else -> BasicsSection(prefs, engine)
                         }
                     }
@@ -3361,6 +3366,135 @@ private fun KeysSection(prefs: Prefs, engine: NavEngine) {
     }
     if (engine.hasKey && engine.hasMapbox) SGroup(L.t("Routes, search and traffic"), footer = L.t("Auto uses Mapbox while the Mapbox map is showing, and TomTom otherwise. If the one in use stops working (its daily limit, a refused key, an outage), the other takes over by itself for a while.")) {
         SChoice(L.t("Use"), listOf("auto" to L.t("Auto"), "tomtom" to L.t("TomTom"), "mapbox" to L.t("Mapbox")), prefs.s(PreferenceKeys.DATAPROV, "auto")) { prefs.put(PreferenceKeys.DATAPROV, it) }
+    }
+}
+
+// ------------------------------------------------------------------ Gemini assistant (pilot, stage 0)
+
+/**
+ * The optional Gemini pilot: your own key, encrypted on this device, a test call and one short
+ * question. Off by default, and with no key saved nothing appears anywhere else in the app.
+ * No route or location context is sent in this stage.
+ */
+@Composable
+private fun GeminiSection(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var hasKey by remember { mutableStateOf(GeminiAssistant.hasKey(ctx)) }
+    var keyText by remember { mutableStateOf("") }
+    var showKey by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var question by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf<String?>(null) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // (leaving the page cancels the call; the answer is never kept as history)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { job?.cancel() } }
+    val on = prefs.b(PreferenceKeys.GEMINI_ON, false) && hasKey
+
+    fun errorText(e: Throwable): String = when ((e as? GeminiAssistant.GeminiException)?.kind) {
+        GeminiAssistant.Kind.NO_KEY -> L.t("Save a key first")
+        GeminiAssistant.Kind.KEY -> L.t("That key was refused. Check the key in Google AI Studio and paste it again")
+        GeminiAssistant.Kind.MODEL -> L.t("That model is not available for this key. Pick another model")
+        GeminiAssistant.Kind.LIMIT -> L.t("Gemini's limit for this key was reached. Try again later")
+        GeminiAssistant.Kind.DAILY -> L.t("Today's local question limit was reached. Raise it below or try tomorrow")
+        GeminiAssistant.Kind.OFFLINE -> L.t("Offline mode is on, so Gemini cannot be reached")
+        GeminiAssistant.Kind.BLOCKED -> L.t("Gemini refused that question")
+        GeminiAssistant.Kind.EMPTY -> L.t("Gemini sent no answer. Try again")
+        GeminiAssistant.Kind.STORE -> L.t("Could not save the key securely on this device. Nothing was saved")
+        else -> L.t("Could not reach Gemini. Check the connection and try again")
+    }
+
+    fun run(call: () -> GeminiAssistant.Answer, done: (GeminiAssistant.Answer) -> Unit) {
+        if (busy) return
+        busy = true; status = null
+        job = scope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { call() }
+                done(r)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                status = L.t("Cancelled")
+            } catch (e: Throwable) {
+                status = errorText(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    SGroup(footer = L.t("Your question goes to Google. In this version no route, location or settings are sent, and no history is kept")) {
+        SItem(L.t("Gemini assistant"),
+            L.t("Answer short questions with your own Gemini key. Off until you save a key and switch it on"),
+            onClick = {
+                if (hasKey) prefs.put(PreferenceKeys.GEMINI_ON, !on)
+                else status = L.t("Save a key first")
+            }) {
+            Switch(on, { v ->
+                if (hasKey) prefs.put(PreferenceKeys.GEMINI_ON, v)
+                else status = L.t("Save a key first")
+            })
+        }
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            SItem(L.t("Gemini API key"),
+                if (hasKey) L.t("Key saved on this device, encrypted. Paste a new one to replace it")
+                else L.t("Paste your own key from Google AI Studio. It stays encrypted on this device and never goes in a backup"))
+            SField(keyText, { keyText = it }, placeholder = L.t("Paste a Gemini key"),
+                password = !showKey, width = 460.dp, fill = true)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SButton(if (showKey) L.t("Hide key") else L.t("Show key")) { showKey = !showKey }
+            SButton(L.t("Save key"), primary = true) {
+                if (keyText.isBlank()) status = L.t("Save a key first")
+                else try {
+                    GeminiAssistant.saveKey(ctx, keyText)
+                    hasKey = true; keyText = ""; showKey = false
+                    status = L.t("Key saved")
+                } catch (e: Throwable) { status = errorText(e) }
+            }
+            if (hasKey) SButton(L.t("Remove key"), danger = true) {
+                job?.cancel()
+                GeminiAssistant.removeKey(ctx)
+                hasKey = false; keyText = ""; answer = null
+                prefs.put(PreferenceKeys.GEMINI_ON, false)
+                status = L.t("Key removed")
+            }
+            }
+        }
+        SItem(L.t("Test Gemini"), L.t("Checks the key and model with the smallest possible call")) {
+            if (busy) SButton(L.t("Cancel"), danger = true) { job?.cancel() }
+            else SButton(L.t("Test"), primary = true) {
+                if (!hasKey) status = L.t("Save a key first")
+                else run({ GeminiAssistant.test(ctx, prefs) }) { r ->
+                    status = L.t("Gemini answered. {0} tokens used", r.tokens)
+                }
+            }
+        }
+        if (status != null) SNote(status!!)
+    }
+    SGroup {
+        SChoice(L.t("Gemini model"), GeminiAssistant.MODELS, GeminiAssistant.model(prefs)) {
+            prefs.put(PreferenceKeys.GEMINI_MODEL, it)
+        }
+        SSlider(L.t("Questions a day"), GeminiAssistant.dailyLimit(prefs).toFloat(), 1f..100f, "",
+            L.t("Local limit on this device, so a stuck button cannot spend your quota. Used today: {0}",
+                GeminiAssistant.usedToday(prefs)),
+            reset = 30f) { prefs.put(PreferenceKeys.GEMINI_DAILY, it) }
+    }
+    SGroup(L.t("Ask Gemini"), footer = L.t("One short question, answered in Portuguese. No route or location is sent in this version")) {
+        if (!on) SNote(L.t("Switch the assistant on to ask a question"))
+        else {
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                SField(question, { question = it }, placeholder = L.t("Type a question"), width = 460.dp, fill = true)
+            }
+            SItem(L.t("Ask Gemini")) {
+                if (busy) SButton(L.t("Cancel"), danger = true) { job?.cancel() }
+                else SButton(L.t("Ask"), primary = true) {
+                    if (question.isBlank()) status = L.t("Type a question")
+                    else run({ GeminiAssistant.ask(ctx, prefs, question) }) { r -> answer = r.text }
+                }
+            }
+            if (answer != null) Text(answer!!, color = LocalVw.current.text, fontSize = 15.sp,
+                modifier = Modifier.padding(vertical = 6.dp))
+        }
     }
 }
 
