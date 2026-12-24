@@ -315,7 +315,7 @@ object CarRailNav {
  * buttons to reach. Landscape car screens only; portrait and split-screen tiles keep the old layout.
  */
 @Composable
-private fun CarRail(selected: Int, onPick: (Int) -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+private fun CarRail(selected: Int, expanded: Boolean, onToggle: () -> Unit, onPick: (Int) -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalVw.current
     var now by remember { mutableStateOf(com.headunit.launcher.Clock.hm(System.currentTimeMillis())) }
     LaunchedEffect(Unit) {
@@ -333,10 +333,11 @@ private fun CarRail(selected: Int, onPick: (Int) -> Unit, onMore: () -> Unit, mo
     )
     Row(modifier) {
         Column(
-            Modifier.width(148.dp).fillMaxHeight().background(c.panel).padding(horizontal = 10.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.width(if (expanded) 148.dp else 72.dp).fillMaxHeight().background(c.panel)
+                .padding(horizontal = if (expanded) 10.dp else 8.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(now, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            Text(now, color = c.text, fontSize = if (expanded) 22.sp else 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             for ((id, label, icon) in items) {
                 val on = id == selected
@@ -347,10 +348,10 @@ private fun CarRail(selected: Int, onPick: (Int) -> Unit, onMore: () -> Unit, mo
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    androidx.compose.material3.Icon(icon, null, tint = if (on) c.accent else c.sub, modifier = Modifier.size(32.dp))
-                    Text(L.t(label), color = if (on) c.accent else c.sub, fontSize = 17.sp,
+                    androidx.compose.material3.Icon(icon, null, tint = if (on) c.accent else c.sub, modifier = Modifier.size(if (expanded) 30.dp else 28.dp))
+                    if (expanded) Text(L.t(label), color = if (on) c.accent else c.sub, fontSize = 17.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
-                        modifier = Modifier.padding(top = 5.dp))
+                        modifier = Modifier.padding(top = 4.dp))
                 }
             }
             Row(
@@ -361,8 +362,17 @@ private fun CarRail(selected: Int, onPick: (Int) -> Unit, onMore: () -> Unit, mo
                 horizontalArrangement = Arrangement.Center,
             ) {
                 androidx.compose.material3.Icon(Icons.Rounded.MoreHoriz, null, tint = if (selected == -1) c.accent else c.sub, modifier = Modifier.size(28.dp))
-                Text(L.t("More"), color = if (selected == -1) c.accent else c.sub, fontSize = 17.sp,
+                if (expanded) Text(L.t("More"), color = if (selected == -1) c.accent else c.sub, fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(18.dp)).background(c.tile)
+                    .carTap("rail-toggle") { onToggle() },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                androidx.compose.material3.Icon(if (expanded) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight, null,
+                    tint = c.sub, modifier = Modifier.size(28.dp))
             }
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
@@ -461,7 +471,10 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         // the minimalist rail (mockup): landscape car screens get it, and every card starts to its right, so
         // the turn card, trip card, search and settings never sit under it. Portrait and tiles keep the old layout
         val railOn = !portrait && !tile && !carDrivingOnly
-        val railW = if (railOn) 149.dp else 0.dp
+        // expanded is his choice, remembered; a running route folds it away and stopping brings his choice back
+        val railExpanded = engine.prefs.b("carrailexpanded", false) && engine.route == null
+        val railW by androidx.compose.animation.core.animateDpAsState(
+            if (!railOn) 0.dp else if (railExpanded) 149.dp else 73.dp, tween(250), label = "carRailW")
         val left = insL + edge + railW
         // Wide screens: level with Android Auto's buttons (top right); narrow/tall screens: below them.
         val topTarget = if (portrait) insT + edge else insT.coerceAtMost(12.dp) + edge
@@ -996,7 +1009,9 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                 guiding -> 0
                 else -> CarRailNav.page
             }
-            CarRail(railSelected, onPick = { id ->
+            CarRail(railSelected, railExpanded, onToggle = {
+                if (engine.route == null) engine.prefs.put("carrailexpanded", !engine.prefs.b("carrailexpanded", false))
+            }, onPick = { id ->
                 when (id) {
                     0 -> { CarRailNav.page = 0; if (searching) actions.closeSearch(); if (CarSettingsCard.open) actions.closeSettings() }
                     1 -> if (guiding) { if (!searching) actions.search() }
