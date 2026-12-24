@@ -355,6 +355,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                     else -> {
                         val hasVehicle = ImportedVehicle.info(prefs) != null
                         val importedInfo = ImportedVehicle.info(prefs)
+                        item { VehicleLogCarSummary(prefs) }
                         item {
                             SetVehiclePreview(
                                 importedInfo?.name,

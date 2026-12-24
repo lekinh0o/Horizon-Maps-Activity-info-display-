@@ -2112,6 +2112,7 @@ private fun VehicleSection(prefs: Prefs) {
     }
     // imports behind one disclosure: the essential stays Model, waiting
     // screen, car model, colour, Lighting and Advanced
+    VehicleLogSection(prefs)
     SDisclosure(L.t("Model"), L.t("Your imported GLB, or the waiting message"),
         open = modelOpen, onToggle = { modelOpen = !modelOpen }) {
     SGroup {
