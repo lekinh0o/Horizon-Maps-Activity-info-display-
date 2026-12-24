@@ -437,6 +437,132 @@ object VehicleLog {
         }
     }
 
+
+    // ---- Monitoring: suggestions and alerts for the quick entry ----
+
+    /** Odometer to pre-fill: the last one the log saw. */
+    fun suggestedOdo(log: Log): Double? = currentOdo(log)
+
+    fun lastFuel(log: Log): Fuel? =
+        log.fuel.maxWithOrNull(compareBy({ it.at }, { it.odoKm }))
+
+    /** Fuel kind of the last fill-up, petrol when the log is empty. */
+    fun lastFuelKind(log: Log): String = lastFuel(log)?.fuel ?: "petrol"
+
+    /** Price per litre to pre-fill: last paid for that fuel, else any. */
+    fun lastPrice(log: Log, fuel: String): Double? =
+        log.fuel.filter { it.fuel == fuel && it.pricePerLitre > 0 }
+            .maxByOrNull { it.at }?.pricePerLitre
+            ?: lastFuel(log)?.pricePerLitre?.takeIf { it > 0 }
+
+    /** Most recent station names, newest first, no repeats. */
+    fun recentStations(log: Log, limit: Int = 5): List<String> =
+        log.fuel.sortedByDescending { it.at }
+            .map { it.station.trim() }.filter { it.isNotBlank() }
+            .distinct().take(limit)
+
+    fun litresFromTotal(total: Double, pricePerLitre: Double): Double? =
+        if (total > 0 && pricePerLitre > 0) total / pricePerLitre else null
+
+    fun totalFromLitres(litres: Double, pricePerLitre: Double): Double? =
+        if (litres > 0 && pricePerLitre > 0) litres * pricePerLitre else null
+
+    /**
+     * Estimated range on the last fill-up: its litres at the real
+     * consumption of its fuel group (or the last closed interval).
+     */
+    fun autonomyKm(log: Log): Double? {
+        val last = lastFuel(log) ?: return null
+        val kmL = kmPerLitreByGroup(log)[group(last.fuel)]
+            ?: intervals(log).lastOrNull()?.kmPerLitre ?: return null
+        return if (kmL > 0 && last.litres > 0) kmL * last.litres else null
+    }
+
+    /** Fuel cost per km inside one calendar month, when it can be told. */
+    fun monthFuelCostPerKm(log: Log, now: Long): Double? {
+        val start = monthStart(now)
+        val rows = sortedFuel(log).filter { it.at >= start }
+        if (rows.size < 2) return null
+        val span = rows.last().odoKm - rows.first().odoKm
+        if (span <= 0) return null
+        return rows.drop(1).sumOf { it.total } / span
+    }
+
+    /** Spend this month, fuel plus maintenance. */
+    fun monthSpend(log: Log, now: Long): Double {
+        val start = monthStart(now)
+        return log.fuel.filter { it.at >= start }.sumOf { it.total } +
+            log.maintenance.filter { it.at >= start }.sumOf { it.cost }
+    }
+
+    /** Cumulative spend per month, oldest first. */
+    fun cumulativeMonthly(log: Log): List<Pair<String, Double>> {
+        var run = 0.0
+        return monthly(log).map { (month, fuel, maint) ->
+            run += fuel + maint
+            month to run
+        }
+    }
+
+    data class Alert(val code: String, val item: String, val value: Double)
+
+    /**
+     * What deserves a warning: maintenance due within 1,000 km or
+     * 30 days (or overdue), last consumption 15% under the average of
+     * the ones before it, last price 10% over the average paid before.
+     */
+    fun alerts(log: Log, now: Long): List<Alert> {
+        val out = ArrayList<Alert>()
+        for (m in dueFirst(log, now)) {
+            val km = kmLeft(m, log)
+            val days = daysLeft(m, now)
+            if ((km != null && km <= 1000.0) || (days != null && days <= 30))
+                out.add(Alert("due", m.item,
+                    minOf(km ?: Double.MAX_VALUE,
+                        (days ?: Long.MAX_VALUE).toDouble() * 33.0)))
+        }
+        val iv = intervals(log)
+        if (iv.size >= 3) {
+            val before = iv.dropLast(1)
+            val avg = before.sumOf { it.km } / before.sumOf { it.litres }
+            val last = iv.last().kmPerLitre
+            if (avg > 0 && last < avg * 0.85)
+                out.add(Alert("consumption", "", last))
+        }
+        val rows = sortedFuel(log)
+        if (rows.size >= 3) {
+            val last = rows.last()
+            val before = rows.dropLast(1).filter { it.fuel == last.fuel }
+            if (before.isNotEmpty()) {
+                val avg = before.sumOf { it.total } /
+                    before.sumOf { it.litres }
+                if (avg > 0 && last.pricePerLitre > avg * 1.10)
+                    out.add(Alert("price", last.fuel, last.pricePerLitre))
+            }
+        }
+        return out
+    }
+
+    /**
+     * Next-due suggestion for a maintenance item: the interval the
+     * last one of the same item used (next minus its odometer), or
+     * the gap between the last two of the item.
+     */
+    fun suggestedNextKm(log: Log, item: String, odoKm: Double): Double? {
+        if (odoKm <= 0) return null
+        val rows = log.maintenance.filter { it.item == item }
+            .sortedByDescending { it.at }
+        val last = rows.firstOrNull() ?: return null
+        val interval = when {
+            last.nextKm > last.odoKm && last.odoKm > 0 ->
+                last.nextKm - last.odoKm
+            rows.size >= 2 && rows[0].odoKm > rows[1].odoKm ->
+                rows[0].odoKm - rows[1].odoKm
+            else -> return null
+        }
+        return if (interval > 0) odoKm + interval else null
+    }
+
     /** Start of the current calendar month, for "cost this month". */
     fun monthStart(now: Long): Long {
         val cal = Calendar.getInstance()

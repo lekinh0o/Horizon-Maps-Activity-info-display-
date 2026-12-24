@@ -109,4 +109,49 @@ class VehicleLogTest {
         assertEquals(listOf("overdue", "soon", "later"), due.map { it.id })
         assertEquals(-5000.0, VehicleLog.kmLeft(due[0], log)!!, 0.001)
     }
+
+    @Test fun quickEntryConvertsTotalAndLitres() {
+        assertEquals(30.0, VehicleLog.litresFromTotal(180.0, 6.0)!!, 0.001)
+        assertEquals(180.0, VehicleLog.totalFromLitres(30.0, 6.0)!!, 0.001)
+        assertNull(VehicleLog.litresFromTotal(180.0, 0.0))
+        assertNull(VehicleLog.totalFromLitres(0.0, 6.0))
+    }
+
+    @Test fun suggestionsComeFromTheLastFillUp() {
+        val log = VehicleLog.Log(listOf(
+            fuel("a", 1000, 10000.0, 40.0, 6.0, true),
+            fuel("b", 2000, 10400.0, 30.0, 4.0, true, "ethanol"),
+        ), emptyList())
+        assertEquals(10400.0, VehicleLog.suggestedOdo(log)!!, 0.001)
+        assertEquals("ethanol", VehicleLog.lastFuelKind(log))
+        assertEquals(4.0, VehicleLog.lastPrice(log, "ethanol")!!, 0.001)
+        assertEquals(6.0, VehicleLog.lastPrice(log, "petrol")!!, 0.001)
+        assertEquals(listOf("Posto \"A\", centro"),
+            VehicleLog.recentStations(log))
+    }
+
+    @Test fun alertsFlagDueConsumptionAndPrice() {
+        val now = 1700000000000L
+        val day = 86400000L
+        val log = VehicleLog.Log(listOf(
+            fuel("a", now - 90 * day, 10000.0, 40.0, 6.0, true),
+            fuel("b", now - 60 * day, 10600.0, 30.0, 6.0, true),
+            fuel("c", now - 30 * day, 11200.0, 30.0, 6.0, true),
+            fuel("d", now, 11600.0, 30.0, 7.0, true),
+        ), listOf(VehicleLog.Maintenance("m", "oil", now, 11000.0, 0.0,
+            "", 12000.0, 0L, "")))
+        val codes = VehicleLog.alerts(log, now).map { it.code }
+        assertTrue("due" in codes)
+        assertTrue("consumption" in codes)
+        assertTrue("price" in codes)
+    }
+
+    @Test fun nextMaintenanceSuggestionReusesInterval() {
+        val log = VehicleLog.Log(emptyList(), listOf(
+            VehicleLog.Maintenance("m", "oil", 1000, 40000.0, 0.0,
+                "", 50000.0, 0L, "")))
+        assertEquals(60000.0,
+            VehicleLog.suggestedNextKm(log, "oil", 50000.0)!!, 0.001)
+        assertNull(VehicleLog.suggestedNextKm(log, "tyres", 50000.0))
+    }
 }

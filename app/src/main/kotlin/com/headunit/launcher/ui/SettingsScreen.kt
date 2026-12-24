@@ -158,6 +158,8 @@ private val sections: List<Section> get() = listOf(
     Section(L.t("Vehicle"), L.t("Model, colour, lighting and imported GLB"), Icons.Rounded.DirectionsCar, Color(0xFF9CA4BF)),
     // (also last, for the same reason; shown under Map > More settings > Device)
     Section(L.t("Gemini assistant"), L.t("Optional assistant with your own Gemini key"), Icons.Rounded.AutoAwesome, Color(0xFF9CA4BF)),
+    // (also last, for the same reason; this is the Monitoring destination, same level as Vehicle)
+    Section(L.t("Monitoring"), L.t("Consumption, costs, alerts and history"), Icons.Rounded.LocalGasStation, Color(0xFF9CA4BF)),
 )
 
 // Basics is number 18 and Panel/Vehicle 19/20 so that no section's number
@@ -200,6 +202,7 @@ private val destinations = listOf(
     Triple("drive", "Drive", Icons.Rounded.Navigation),
     Triple("panel", "Panel", Icons.Rounded.Speed),
     Triple("vehicle", "Vehicle", Icons.Rounded.DirectionsCar),
+    Triple("monitoring", "Monitoring", Icons.Rounded.LocalGasStation),
     Triple("map", "Map", Icons.Rounded.Map),
 )
 
@@ -288,7 +291,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
     // (Panel is section 19, Vehicle 20, every other section under Map)
     // opened from the phone's bottom bar, the settings land on that destination; otherwise on the page last used
     var cat by rememberSaveable { mutableIntStateOf(when (initialDest) {
-        "panel" -> 19; "vehicle" -> 20
+        "panel" -> 19; "vehicle" -> 20; "monitoring" -> 22
         else -> prefs.i("settingscat", 18).coerceIn(0, sections.size - 1)
     }) }
     androidx.compose.runtime.LaunchedEffect(cat) { prefs.put("settingscat", cat) }
@@ -301,11 +304,12 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
         when (initialDest) {
             "panel" -> { cat = 19; mapHome = false }
             "vehicle" -> { cat = 20; mapHome = false }
+            "monitoring" -> { cat = 22; mapHome = false }
             "map" -> mapHome = true
         }
     }
-    val dest = if (mapHome) "map" else when (cat) { 19 -> "panel"; 20 -> "vehicle"; else -> "map" }
-    val mapSubpage = !mapHome && cat !in 19..20
+    val dest = if (mapHome) "map" else when (cat) { 19 -> "panel"; 20 -> "vehicle"; 22 -> "monitoring"; else -> "map" }
+    val mapSubpage = !mapHome && cat !in listOf(19, 20, 22)
     androidx.activity.compose.BackHandler(enabled = mapSubpage) { mapHome = true }
     // which driver-display profile the Panel destination edits. With style
     // by day and night off, picking a style in the selector also activates
@@ -398,7 +402,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
             // wide: the slim rail beside the content; narrow: the bottom bar below it
             if (!narrowS) DestinationNav(dest, vertical = true) { pick ->
                 highlight = null
-                when (pick) { "drive" -> onClose(); "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; else -> mapHome = true }
+                when (pick) { "drive" -> onClose(); "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; "monitoring" -> { cat = 22; mapHome = false }; else -> mapHome = true }
             }
             // the chosen page (each opens at the top), sliding up gently into place;
             // -1 is the Map home, every other number is its old section
@@ -430,12 +434,13 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
                // the destination's name and line, as in the mockup; a Map subpage
                // keeps its own section name and line instead
                val pageTitle = when (page) {
-                   -1 -> L.t("Map"); 19 -> L.t("Panel"); 20 -> L.t("Vehicle"); else -> sections[page].title
+                   -1 -> L.t("Map"); 19 -> L.t("Panel"); 20 -> L.t("Vehicle"); 22 -> L.t("Monitoring"); else -> sections[page].title
                }
                val pageSub = when (page) {
                    -1 -> L.t("Route, cameras and voice")
                    19 -> L.t("What the driver sees on the panel")
                    20 -> L.t("Model, colour and lighting")
+                   22 -> L.t("Consumption, costs, alerts and history")
                    else -> sections[page].sub
                }
                Column(Modifier.fillMaxSize()) {
@@ -547,6 +552,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
                             19 -> DriverDisplaySection(prefs, editing) { editing = it }
                             20 -> VehicleSection(prefs)
                             21 -> GeminiSection(prefs)
+                            22 -> MonitoringSection(prefs)
                             else -> BasicsSection(prefs, engine)
                         }
                     }
@@ -567,7 +573,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
         }
         if (narrowS) DestinationNav(dest, vertical = false) { pick ->
             highlight = null; query = ""
-            when (pick) { "drive" -> onClose(); "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; else -> mapHome = true }
+            when (pick) { "drive" -> onClose(); "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; "monitoring" -> { cat = 22; mapHome = false }; else -> mapHome = true }
         }
     }
     }

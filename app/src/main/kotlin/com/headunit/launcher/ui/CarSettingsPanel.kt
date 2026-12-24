@@ -118,14 +118,14 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
     Column(modifier.panel(12.dp, Look.PanelShape, c.surface.copy(alpha = 1f)).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // the title, and the round ✕ in the corner, as the app's panels
         Row(Modifier.fillMaxWidth().height(if (small) 44.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(L.t(listOf("Driving", "Map", "Panel", "Vehicle")[page]), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 8.dp))
+            Text(L.t(listOf("Driving", "Map", "Panel", "Vehicle", "Monitoring")[page]), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 8.dp))
             Box(Modifier.size(if (small) 42.dp else 52.dp).clip(btnShape(LocalVw.current.rich, if (small) 42.dp else 52.dp)).background(c.tile).carTap("st-back") { actions.closeSettings() }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Close, L.t("Close"), tint = c.text, modifier = Modifier.size(24.dp))
             }
         }
         Row(Modifier.fillMaxSize()) {
             if (showTabs) Column(Modifier.width(if (small) 112.dp else 148.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                listOf(L.t("Driving"), L.t("Map"), L.t("Panel"), L.t("Vehicle")).forEachIndexed { i, name ->
+                listOf(L.t("Driving"), L.t("Map"), L.t("Panel"), L.t("Vehicle"), L.t("Monitoring")).forEachIndexed { i, name ->
                     Row(Modifier.fillMaxWidth().height(if (small) 44.dp else 64.dp).clip(RoundedCornerShape(12.dp)).carTap("st-tab$i") { CarSettingsCard.page = i },
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(4.dp).height(24.dp).clip(RoundedCornerShape(2.dp)).background(if (page == i) c.accent else Color.Transparent))
@@ -352,10 +352,13 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                     // with Automatic in plain sight in every group. Importing, colour, the
                     // no-route and on-map fine tuning, group intensity and the fifteen
                     // individual light ids are on the phone
+                    4 -> {
+                        // ---- Monitoring: lean cards and the quick fill-up, parked.
+                        item { MonitoringCarSummary(prefs) }
+                    }
                     else -> {
                         val hasVehicle = ImportedVehicle.info(prefs) != null
                         val importedInfo = ImportedVehicle.info(prefs)
-                        item { VehicleLogCarSummary(prefs) }
                         item {
                             SetVehiclePreview(
                                 importedInfo?.name,

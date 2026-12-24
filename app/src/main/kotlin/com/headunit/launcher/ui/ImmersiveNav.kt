@@ -1223,6 +1223,7 @@ private fun PhoneNavBar(modifier: Modifier, onDestination: (String) -> Unit) {
         Triple("drive", "Drive", Icons.Rounded.Navigation),
         Triple("panel", "Panel", Icons.Rounded.Speed),
         Triple("vehicle", "Vehicle", Icons.Rounded.DirectionsCar),
+        Triple("monitoring", "Monitoring", Icons.Rounded.LocalGasStation),
         Triple("map", "Map", Icons.Rounded.Map),
     )
     Column(modifier.fillMaxWidth().background(c.panel)) {

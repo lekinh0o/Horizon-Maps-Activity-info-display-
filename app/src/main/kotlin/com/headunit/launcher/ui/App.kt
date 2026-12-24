@@ -451,6 +451,11 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     // (in the small picture-in-picture window, #301: just the turn and the time left over the map)
                     if (PipUi.on) PipOverlay(engine) else NavOverlays(engine, onSettings = { settingsDest = null; settings = true },
                         onDestination = { dest -> settingsDest = dest; settings = true })
+                    // parked with no route: one big "I filled up" shortcut over the map,
+                    // opening the quick fill-up form; gone while a route runs
+                    if (!PipUi.on && engine.route == null && !engine.previewing)
+                        QuickFuelHome(prefs, Modifier.align(Alignment.BottomCenter)
+                            .padding(bottom = 84.dp + navBarH))
                     if (!PipUi.on && prefs.b(PreferenceKeys.PERFORMANCE_METER, false) && engine.perfLine.isNotEmpty()) Text(engine.perfLine, color = Color.White, fontSize = 12.sp,
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
                     if (engine.deadReckoning && !PipUi.on) DeadReckoningChip(Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp + navBarH))
