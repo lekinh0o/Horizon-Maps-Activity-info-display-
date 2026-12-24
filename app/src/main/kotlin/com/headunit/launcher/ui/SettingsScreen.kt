@@ -61,7 +61,6 @@ import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
@@ -87,7 +86,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.headunit.launcher.BuildConfig
 import com.headunit.launcher.FuelFinder
-import com.headunit.launcher.GeminiAssistant
 import com.headunit.launcher.Geo
 import com.headunit.launcher.L
 import com.headunit.launcher.NavEngine
@@ -156,10 +154,6 @@ private val sections: List<Section> get() = listOf(
     // (also last, for the same reason; these two are the Panel and Vehicle destinations)
     Section(L.t("Driver's display"), L.t("Map, turn card and alerts in the instrument cluster"), Icons.Rounded.Navigation, Color(0xFF9CA4BF), "PANEL"),
     Section(L.t("Vehicle"), L.t("Model, colour, lighting and imported GLB"), Icons.Rounded.DirectionsCar, Color(0xFF9CA4BF)),
-    // (also last, for the same reason; shown under Map > More settings > Device)
-    Section(L.t("Gemini assistant"), L.t("Optional assistant with your own Gemini key"), Icons.Rounded.AutoAwesome, Color(0xFF9CA4BF)),
-    // (also last, for the same reason; this is the Monitoring destination, same level as Vehicle)
-    Section(L.t("Monitoring"), L.t("Consumption, costs, alerts and history"), Icons.Rounded.LocalGasStation, Color(0xFF9CA4BF)),
 )
 
 // Basics is number 18 and Panel/Vehicle 19/20 so that no section's number
@@ -171,10 +165,10 @@ internal val LocalSettingsGo = androidx.compose.runtime.compositionLocalOf<(Int,
 
 /** Every setting in one screen: sections on the left, the chosen section on the right, in the map screen's soft style. */
 @Composable
-fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, initialDest: String? = null) {
+fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val base = LocalVw.current
     val v = remember(base) { navVw(base) }
-    CompositionLocalProvider(LocalVw provides v) { SettingsBody(prefs, engine, onClose, initialDest) }
+    CompositionLocalProvider(LocalVw provides v) { SettingsBody(prefs, engine, onClose) }
 }
 
 /**
@@ -197,12 +191,10 @@ private fun SDisclosure(title: String, sub: String? = null, open: Boolean,
     if (open) content()
 }
 
-/** The destinations of the minimalist phone interface, in mockup order: Dirigir is the map itself. */
+/** The three destinations of the minimalist phone interface, in mockup order. */
 private val destinations = listOf(
-    Triple("drive", "Drive", Icons.Rounded.Navigation),
-    Triple("panel", "Panel", Icons.Rounded.Speed),
+    Triple("panel", "Panel", Icons.Rounded.Navigation),
     Triple("vehicle", "Vehicle", Icons.Rounded.DirectionsCar),
-    Triple("monitoring", "Monitoring", Icons.Rounded.LocalGasStation),
     Triple("map", "Map", Icons.Rounded.Map),
 )
 
@@ -255,7 +247,7 @@ private fun MapHomeSection(onOpen: (Int) -> Unit) {
         "MAP" to listOf(1, 2, 4),
         "DRIVING" to listOf(5, 6, 9),
         "YOU" to listOf(11, 12),
-        "DEVICE" to listOf(13, 14, 15, 16, 21, 17, 18),
+        "DEVICE" to listOf(13, 14, 15, 16, 17, 18),
     )
     SGroup {
         for (i in essential) {
@@ -284,32 +276,18 @@ private fun MapHomeSection(onOpen: (Int) -> Unit) {
 }
 
 @Composable
-private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, initialDest: String? = null) {
+private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val c = LocalVw.current
     // opens on the page you were last on (kept between visits); the page
     // numbers are unchanged, they now sit under the three destinations
     // (Panel is section 19, Vehicle 20, every other section under Map)
-    // opened from the phone's bottom bar, the settings land on that destination; otherwise on the page last used
-    var cat by rememberSaveable { mutableIntStateOf(when (initialDest) {
-        "panel" -> 19; "vehicle" -> 20; "monitoring" -> 22
-        else -> prefs.i("settingscat", 18).coerceIn(0, sections.size - 1)
-    }) }
+    var cat by rememberSaveable { mutableIntStateOf(prefs.i("settingscat", 18).coerceIn(0, sections.size - 1)) }
     androidx.compose.runtime.LaunchedEffect(cat) { prefs.put("settingscat", cat) }
     val narrowS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
     // the Map destination's home (its four group rows) instead of a section
-    var mapHome by rememberSaveable { mutableStateOf(initialDest == "map") }
-    // (the saveable state above can restore the page last used over the destination just tapped
-    // in the phone's bottom bar, so the destination is applied again as the settings open)
-    androidx.compose.runtime.LaunchedEffect(initialDest) {
-        when (initialDest) {
-            "panel" -> { cat = 19; mapHome = false }
-            "vehicle" -> { cat = 20; mapHome = false }
-            "monitoring" -> { cat = 22; mapHome = false }
-            "map" -> mapHome = true
-        }
-    }
-    val dest = if (mapHome) "map" else when (cat) { 19 -> "panel"; 20 -> "vehicle"; 22 -> "monitoring"; else -> "map" }
-    val mapSubpage = !mapHome && cat !in listOf(19, 20, 22)
+    var mapHome by rememberSaveable { mutableStateOf(false) }
+    val dest = if (mapHome) "map" else when (cat) { 19 -> "panel"; 20 -> "vehicle"; else -> "map" }
+    val mapSubpage = !mapHome && cat !in 19..20
     androidx.activity.compose.BackHandler(enabled = mapSubpage) { mapHome = true }
     // which driver-display profile the Panel destination edits. With style
     // by day and night off, picking a style in the selector also activates
@@ -402,7 +380,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
             // wide: the slim rail beside the content; narrow: the bottom bar below it
             if (!narrowS) DestinationNav(dest, vertical = true) { pick ->
                 highlight = null
-                when (pick) { "drive" -> onClose(); "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; "monitoring" -> { cat = 22; mapHome = false }; else -> mapHome = true }
+                when (pick) { "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; else -> mapHome = true }
             }
             // the chosen page (each opens at the top), sliding up gently into place;
             // -1 is the Map home, every other number is its old section
@@ -434,13 +412,12 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
                // the destination's name and line, as in the mockup; a Map subpage
                // keeps its own section name and line instead
                val pageTitle = when (page) {
-                   -1 -> L.t("Map"); 19 -> L.t("Panel"); 20 -> L.t("Vehicle"); 22 -> L.t("Monitoring"); else -> sections[page].title
+                   -1 -> L.t("Map"); 19 -> L.t("Panel"); 20 -> L.t("Vehicle"); else -> sections[page].title
                }
                val pageSub = when (page) {
                    -1 -> L.t("Route, cameras and voice")
                    19 -> L.t("What the driver sees on the panel")
                    20 -> L.t("Model, colour and lighting")
-                   22 -> L.t("Consumption, costs, alerts and history")
                    else -> sections[page].sub
                }
                Column(Modifier.fillMaxSize()) {
@@ -551,8 +528,6 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
                             17 -> AboutSection(prefs, engine)
                             19 -> DriverDisplaySection(prefs, editing) { editing = it }
                             20 -> VehicleSection(prefs)
-                            21 -> GeminiSection(prefs)
-                            22 -> MonitoringSection(prefs)
                             else -> BasicsSection(prefs, engine)
                         }
                     }
@@ -573,7 +548,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit, i
         }
         if (narrowS) DestinationNav(dest, vertical = false) { pick ->
             highlight = null; query = ""
-            when (pick) { "drive" -> onClose(); "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; "monitoring" -> { cat = 22; mapHome = false }; else -> mapHome = true }
+            when (pick) { "panel" -> { cat = 19; mapHome = false }; "vehicle" -> { cat = 20; mapHome = false }; else -> mapHome = true }
         }
     }
     }
@@ -2074,17 +2049,12 @@ private fun VehicleSection(prefs: Prefs) {
     // one level) and Advanced (size, breathing, angle, position and the
     // car on the map). A jump from the settings search opens the
     // disclosure holding that setting
-    var modelOpen by rememberSaveable { mutableStateOf(false) }
     var lightingOpen by rememberSaveable { mutableStateOf(false) }
     var vehicleAdvancedOpen by rememberSaveable { mutableStateOf(false) }
     val vehicleHighlight = LocalSettingHighlight.current
     androidx.compose.runtime.LaunchedEffect(vehicleHighlight) {
         vehicleHighlight?.let { h ->
             when {
-                h in setOf("Import vehicle GLB", "Import lighting profile",
-                    "Remove imported vehicle", "Import day video or GIF",
-                    "Import night video or GIF", "Remove day video or GIF",
-                    "Remove night video or GIF") -> modelOpen = true
                 h in setOf("Vehicle size", "Vehicle breathing size", "Vehicle view angle",
                     "Vehicle camera height", "Vehicle position", "Car left/right",
                     "Car up/down", "Car and arrow size", "Far away · zoom 13 or less",
@@ -2116,12 +2086,7 @@ private fun VehicleSection(prefs: Prefs) {
                 }.start()
             })
     }
-    // imports behind one disclosure: the essential stays Model, waiting
-    // screen, car model, colour, Lighting and Advanced
-    VehicleLogSection(prefs)
-    SDisclosure(L.t("Model"), L.t("Your imported GLB, or the waiting message"),
-        open = modelOpen, onToggle = { modelOpen = !modelOpen }) {
-    SGroup {
+    SGroup(L.t("Model"), footer = L.t("Your imported GLB, or the waiting message")) {
         // the vehicle itself: a GLB the driver imported, or none - then the
         // waiting message is the face (checked and detected on import, shown
         // full screen to confirm, its lighting profile its own)
@@ -2221,12 +2186,10 @@ private fun VehicleSection(prefs: Prefs) {
             }
         }
         run {
-            // the waiting video or GIF, one file for day and one for
-            // night, swapping with the display's light; with only one
-            // imported it shows in both lights. The driver's own file,
-            // played in a loop while no route guides
+            // the waiting video or GIF: the driver's own file, played in
+            // a loop while no route guides, in place of the drawn logo
             val mctx = LocalContext.current
-            var pickNight by remember { mutableStateOf(true) }
+            val media = WaitingMedia.info(prefs)
             fun mtoast(text: String) = android.widget.Toast.makeText(
                 mctx, text, android.widget.Toast.LENGTH_LONG).show()
             val pickMedia = rememberLauncherForActivityResult(
@@ -2234,9 +2197,8 @@ private fun VehicleSection(prefs: Prefs) {
                 val uri = res.data?.data
                     ?: return@rememberLauncherForActivityResult
                 val app = mctx.applicationContext
-                val night = pickNight
                 Thread {
-                    val why = try { WaitingMedia.import(app, prefs, uri, night) }
+                    val why = try { WaitingMedia.import(app, prefs, uri) }
                         catch (e: Throwable) { "unreadable" }
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         when (why) {
@@ -2253,8 +2215,7 @@ private fun VehicleSection(prefs: Prefs) {
                     }
                 }.start()
             }
-            fun chooseMedia(night: Boolean) {
-                pickNight = night
+            fun chooseMedia() {
                 val tries = listOf(
                     Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .setType("*/*")
@@ -2273,34 +2234,24 @@ private fun VehicleSection(prefs: Prefs) {
                 if (!started) mtoast(L.t(
                     "No app on this unit can pick a file (try installing a file manager)"))
             }
-            for (night in listOf(false, true)) {
-                val media = WaitingMedia.infoSlot(prefs, night)
-                SItem(L.t(if (night) "Import night video or GIF"
-                        else "Import day video or GIF"),
-                    if (media != null) media.name + " · " +
-                        String.format(java.util.Locale.UK, "%.1f MB",
-                            media.size / (1024.0 * 1024.0))
-                    else L.t(if (night)
-                        "Shown by night while no route guides; without one, the day file shows"
-                    else
-                        "Shown by day while no route guides; without one, the night file shows")) {
-                    SButton(L.t(if (media == null) "Import" else "Change")) {
-                        chooseMedia(night)
-                    }
+            SItem(L.t("Import video or GIF"),
+                if (media != null) media.name + " · " +
+                    String.format(java.util.Locale.UK, "%.1f MB",
+                        media.size / (1024.0 * 1024.0))
+                else L.t("A short MP4, WebM or GIF shown while no route guides")) {
+                SButton(L.t(if (media == null) "Import" else "Change")) {
+                    chooseMedia()
                 }
-                if (media != null) SItem(L.t(if (night)
-                        "Remove night video or GIF"
-                    else "Remove day video or GIF"),
-                    L.t("The waiting message takes its place")) {
-                    SButton(L.t("Remove")) {
-                        WaitingMedia.remove(mctx.applicationContext, prefs, night)
-                    }
+            }
+            if (media != null) SItem(L.t("Remove imported video or GIF"),
+                L.t("The waiting message takes its place")) {
+                SButton(L.t("Remove")) {
+                    WaitingMedia.remove(mctx.applicationContext, prefs)
                 }
             }
         }
-    }
-    }
-    SGroup {
+        if (!hasVehicle) SItem(L.t("No vehicle imported yet"),
+            L.t("Import your GLB and it breathes here while no route guides; until then the display shows the waiting message"))
         SChoice(L.t("Waiting screen"),
             listOf("phrase" to L.t("Phrase")) +
                 (if (WaitingMedia.info(prefs) != null)
@@ -2638,10 +2589,6 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
     // holding that setting, and points the editing at its profile
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
     var openAdv by rememberSaveable { mutableStateOf<String?>(null) }
-    // window/container/sharpness behind one disclosure, so the essential
-    // stays within the mockup's six: show, HUD colour, text, alerts, this
-    // and Advanced. A search jump to anything inside opens it
-    var windowOpen by rememberSaveable { mutableStateOf(false) }
     val highlight = LocalSettingHighlight.current
     androidx.compose.runtime.LaunchedEffect(highlight) {
         highlight?.let { h ->
@@ -2675,19 +2622,11 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             }
             // the essential controls below need no disclosure; everything
             // else the old tabs held opens Advanced on its disclosure
-            if (h in setOf(
-                    "Custom dimensions", "Map width", "Map height",
-                    "Display container (overlay)", "Container position",
-                    "Container width", "Container height", "Container colour",
-                    "Place icons and traffic on the panel",
-                    "Panel sharpness (pixel ratio)")) windowOpen = true
             val essential = h in setOf(
                 "Show on the panel", "Visual style", "HUD colour", "Text size",
                 "Custom dimensions", "Map width", "Map height",
                 "Display container (overlay)", "Container position",
-                "Container width", "Container height", "Container colour", "Show alerts",
-                "Place icons and traffic on the panel",
-                "Panel sharpness (pixel ratio)")
+                "Container width", "Container height", "Show alerts")
             if (!essential) {
                 advancedOpen = true; openAdv = driverTabFor(h)
             }
@@ -2728,16 +2667,13 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // width/height shows the sliders even while off, and moving one
             // turns the switch on with it. Each style keeps its own size:
             // moving it writes only the edited profile's keys
-            SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
-                L.t("Speed, camera and hazard warnings below the turn card"))
-        }
-    }
-    if (cluster) SDisclosure(L.t("Window size"),
-        L.t("Display container on the driver's display"),
-        open = windowOpen, onToggle = { windowOpen = !windowOpen }) {
-    SGroup {
             val (dimsKey, dimsWKey, dimsHKey) = prefs.clusterDimsKeys(editing)
             val dimsOn = prefs.clusterMapDimsOn(editing)
+            // the display container (overlay): the neon rectangle aligned
+            // to the car's physical display; while on it is the useful
+            // area and map, card, timeline, alerts and the HUDs all stay
+            // inside it. Its size is the window size below, its position
+            // the 20 px arrows; the same switch and arrows in the car
             val containerOn = prefs.clusterWindowOutline()
             SItem(L.t("Display container (overlay)"),
                 L.t("Neon frame you align to the car display; everything stays inside it"),
@@ -2758,22 +2694,6 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                     prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, it)
                 })
             }
-            if (containerOn || highlight == "Container colour")
-                SColours(L.t("Container colour"), listOf(
-                    "#22D3EE" to L.t("Cyan"), "#4C8DFF" to L.t("Blue"),
-                    "#3DDC84" to L.t("Green"), "#FFC400" to L.t("Amber"),
-                    "#FF9E00" to L.t("Orange"), "#FF4D5E" to L.t("Red"),
-                    "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"),
-                    "#F2F2F6" to L.t("White")),
-                    prefs.clusterContainerColour()) {
-                    prefs.put(PreferenceKeys.CLUSTER_CONTAINER_COLOUR, it)
-                    if (!containerOn) {
-                        if (prefs.clusterMapW(editing) == 0) prefs.put(dimsWKey, 1010)
-                        if (prefs.clusterMapH(editing) == 0) prefs.put(dimsHKey, 376)
-                        prefs.put(dimsKey, true)
-                        prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, true)
-                    }
-                }
             if (containerOn || highlight == "Container position") {
                 val (contX, contY) = prefs.clusterContainerXY()
                 SNudgeArrows(L.t("Container position"), contX, contY,
@@ -2829,22 +2749,9 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // the destination's address in the last stretch and on arrival,
             // in every style: on by default, as it only shows when it
             // matters. Its card's place and size are behind Advanced (Arrow)
-            // the lean panel map's extra layers, as they always showed;
-            // off lightens it (no fuel/EV icons, traffic colours or the
-            // duplicated signal search there), live on panel and preview
-            SToggle(prefs, L.t("Place icons and traffic on the panel"),
-                PreferenceKeys.CLUSTER_MAP_EXTRAS, true,
-                L.t("Off lightens the panel: no fuel or charger icons, traffic colours or signal search there"))
-            // the panel map's pixel ratio: sharper against heavier, in
-            // steps of 5; the preview follows at once, the panel itself
-            // on reconnect (its map is created then)
-            SSlider(L.t("Panel sharpness (pixel ratio)"),
-                prefs.clusterPixelRatioPct().toFloat(), 100f..150f, "%",
-                sub = L.t("Higher is sharper and heavier; applies when Android Auto reconnects"),
-                steps = 9, reset = 130f, live = true) {
-                prefs.put(PreferenceKeys.CLUSTER_PIXEL_RATIO, it)
-            }
-    }
+            SToggle(prefs, L.t("Show alerts"), PreferenceKeys.CLUSTER_ALERTS, false,
+                L.t("Speed, camera and hazard warnings below the turn card"))
+        }
     }
     if (!cluster) return
     SDisclosure(L.t("Advanced"), open = advancedOpen,
@@ -3376,138 +3283,6 @@ private fun KeysSection(prefs: Prefs, engine: NavEngine) {
     }
 }
 
-// ------------------------------------------------------------------ Gemini assistant (pilot)
-
-/**
- * The optional Gemini pilot: your own key, encrypted on this device, a test call and one short
- * question here (stage 0), plus the read-only Ask copilot on the phone's Drive screen (stage 1).
- * Off by default, and with no key saved nothing appears anywhere else in the app.
- */
-@Composable
-private fun GeminiSection(prefs: Prefs) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var hasKey by remember { mutableStateOf(GeminiAssistant.hasKey(ctx)) }
-    var keyText by remember { mutableStateOf("") }
-    var showKey by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var question by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf<String?>(null) }
-    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    // (leaving the page cancels the call; the answer is never kept as history)
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { job?.cancel() } }
-    val on = prefs.b(PreferenceKeys.GEMINI_ON, false) && hasKey
-
-    fun errorText(e: Throwable): String = when ((e as? GeminiAssistant.GeminiException)?.kind) {
-        GeminiAssistant.Kind.NO_KEY -> L.t("Save a key first")
-        GeminiAssistant.Kind.KEY -> L.t("That key was refused. Check the key in Google AI Studio and paste it again")
-        GeminiAssistant.Kind.MODEL -> L.t("That model is not available for this key. Pick another model")
-        GeminiAssistant.Kind.LIMIT -> L.t("Gemini's limit for this key was reached. Try again later")
-        GeminiAssistant.Kind.DAILY -> L.t("Today's local question limit was reached. Raise it below or try tomorrow")
-        GeminiAssistant.Kind.OFFLINE -> L.t("Offline mode is on, so Gemini cannot be reached")
-        GeminiAssistant.Kind.BLOCKED -> L.t("Gemini refused that question")
-        GeminiAssistant.Kind.EMPTY -> L.t("Gemini sent no answer. Try again")
-        GeminiAssistant.Kind.STORE -> L.t("Could not save the key securely on this device. Nothing was saved")
-        else -> L.t("Could not reach Gemini. Check the connection and try again")
-    }
-
-    fun run(call: () -> GeminiAssistant.Answer, done: (GeminiAssistant.Answer) -> Unit) {
-        if (busy) return
-        busy = true; status = null
-        job = scope.launch {
-            try {
-                val r = withContext(Dispatchers.IO) { call() }
-                done(r)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                status = L.t("Cancelled")
-            } catch (e: Throwable) {
-                status = errorText(e)
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    SGroup {
-        SNote(L.t("To use Horizon with the Gemini in Android Auto, pick Horizon in Settings > Google > Gemini > Default navigation app, if your phone shows it"))
-    }
-    SGroup(footer = L.t("Your question goes to Google with a small trip summary (destination in short form, time, distance, delay, next turn, known alerts, panel style). No precise location, history or settings are sent, and no history is kept")) {
-        SItem(L.t("Gemini assistant"),
-            L.t("Answer short questions with your own Gemini key. Off until you save a key and switch it on"),
-            onClick = {
-                if (hasKey) prefs.put(PreferenceKeys.GEMINI_ON, !on)
-                else status = L.t("Save a key first")
-            }) {
-            Switch(on, { v ->
-                if (hasKey) prefs.put(PreferenceKeys.GEMINI_ON, v)
-                else status = L.t("Save a key first")
-            })
-        }
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            SItem(L.t("Gemini API key"),
-                if (hasKey) L.t("Key saved on this device, encrypted. Paste a new one to replace it")
-                else L.t("Paste your own key from Google AI Studio. It stays encrypted on this device and never goes in a backup"))
-            SField(keyText, { keyText = it }, placeholder = L.t("Paste a Gemini key"),
-                password = !showKey, width = 460.dp, fill = true)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SButton(if (showKey) L.t("Hide key") else L.t("Show key")) { showKey = !showKey }
-            SButton(L.t("Save key"), primary = true) {
-                if (keyText.isBlank()) status = L.t("Save a key first")
-                else try {
-                    GeminiAssistant.saveKey(ctx, keyText)
-                    hasKey = true; keyText = ""; showKey = false
-                    status = L.t("Key saved")
-                } catch (e: Throwable) { status = errorText(e) }
-            }
-            if (hasKey) SButton(L.t("Remove key"), danger = true) {
-                job?.cancel()
-                GeminiAssistant.removeKey(ctx)
-                hasKey = false; keyText = ""; answer = null
-                prefs.put(PreferenceKeys.GEMINI_ON, false)
-                status = L.t("Key removed")
-            }
-            }
-        }
-        SItem(L.t("Test Gemini"), L.t("Checks the key and model with the smallest possible call")) {
-            if (busy) SButton(L.t("Cancel"), danger = true) { job?.cancel() }
-            else SButton(L.t("Test"), primary = true) {
-                if (!hasKey) status = L.t("Save a key first")
-                else run({ GeminiAssistant.test(ctx, prefs) }) { r ->
-                    status = L.t("Gemini answered. {0} tokens used", r.tokens)
-                }
-            }
-        }
-        if (status != null) SNote(status!!)
-    }
-    SGroup {
-        SChoice(L.t("Gemini model"), GeminiAssistant.MODELS, GeminiAssistant.model(prefs)) {
-            prefs.put(PreferenceKeys.GEMINI_MODEL, it)
-        }
-        SSlider(L.t("Questions a day"), GeminiAssistant.dailyLimit(prefs).toFloat(), 1f..100f, "",
-            L.t("Local limit on this device, so a stuck button cannot spend your quota. Used today: {0}",
-                GeminiAssistant.usedToday(prefs)),
-            reset = 30f) { prefs.put(PreferenceKeys.GEMINI_DAILY, it) }
-    }
-    SGroup(L.t("Ask Gemini"), footer = L.t("One short question, answered in Portuguese. Here no trip summary is sent; on Drive, Ask sends the trip summary")) {
-        if (!on) SNote(L.t("Switch the assistant on to ask a question"))
-        else {
-            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                SField(question, { question = it }, placeholder = L.t("Type a question"), width = 460.dp, fill = true)
-            }
-            SItem(L.t("Ask Gemini")) {
-                if (busy) SButton(L.t("Cancel"), danger = true) { job?.cancel() }
-                else SButton(L.t("Ask"), primary = true) {
-                    if (question.isBlank()) status = L.t("Type a question")
-                    else run({ GeminiAssistant.ask(ctx, prefs, question) }) { r -> answer = r.text }
-                }
-            }
-            if (answer != null) Text(answer!!, color = LocalVw.current.text, fontSize = 15.sp,
-                modifier = Modifier.padding(vertical = 6.dp))
-        }
-    }
-}
-
 // ------------------------------------------------------------------ About & backup
 
 @Composable
@@ -3936,28 +3711,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     // Polo breathes and the turn, distance and alert stay the real ones - it used to
     // sit frozen between settings changes while the other pages' previews flowed
     var tick by remember { mutableIntStateOf(0) }
-    // parked (or stopped guiding) nothing in the preview moves: the beat
-    // only recomposes when the glided place, heading or route distance
-    // really changed, or once a second as a heartbeat for the light and
-    // alerts - it used to recompose the whole preview, timeline and mini
-    // map 15 times a second standing still. The over-limit sign pulses
-    // on the tick, so that keeps the fast beat while it shows
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        var lastKey = ""
-        var stillBeats = 0
-        while (true) {
-            val st0 = engine.clusterState()
-            val p0 = st0?.first ?: engine.fix?.pos
-            val key = "${p0?.lat}|${p0?.lon}|${st0?.second}|${engine.eta?.dist?.toInt()}|${engine.eta == null}"
-            if (key != lastKey || engine.overLimit) {
-                lastKey = key; stillBeats = 0; tick++
-                kotlinx.coroutines.delay(66L)
-            } else {
-                stillBeats++
-                if (stillBeats >= 4) { stillBeats = 0; tick++ }
-                kotlinx.coroutines.delay(250L)
-            }
-        }
+        while (true) { kotlinx.coroutines.delay(66L); tick++ }
     }
     val tickNow = tick
     // guiding the real route, as the cluster reads it (its waiting face is eta == null)
@@ -3974,47 +3729,20 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     // driver's display style or route state: the vehicle is what's being set
     if (vehicleOnly) poloPreview = true
     else if (poloFace[0] != guiding) { poloFace[0] = guiding; poloPreview = !guiding }
-    val previewNight = when (mode) {
-        "day" -> false; "night" -> true
-        else -> engine.map.lightNow == "night" || engine.map.lightNow == "dusk"
-    }
-    val effStyle = if (vehicleOnly) "arrow" else prefs.clusterEffectiveStyle(previewNight)
-    val arrowHud = effStyle == "arrow"
-    // its own map, made only when a map face actually shows (Arrow HUD and
-    // the Vehicle page never draw it: it used to be created and started
-    // there anyway, a third live Mapbox map behind the waiting face),
-    // let go on leaving, set up as the cluster's is: MSAA 2 and the same
-    // 20 fps cap, not MSAA 4 uncapped as it was
-    var map by remember { mutableStateOf<MapBinding?>(null) }
-    // the preview wears the picked pixel ratio too: changing it lets the
-    // map go (DisposableEffect destroys it) and the block below remakes it
-    val prPct = prefs.clusterPixelRatioPct()
-    val mapPr = remember { arrayOf(0) }
-    if (map != null && mapPr[0] != prPct) map = null
-    if (map == null && !vehicleOnly && !arrowHud &&
-        prefs.b(PreferenceKeys.CLUSTER_MAP, true)) {
+    // its own map, made once for this page and let go on leaving, set up as the cluster's is
+    val map = remember {
         val dens = ctx.resources.displayMetrics.density
-        mapPr[0] = prPct
-        map = MapBinding(ctx, true, 1f, (dens * (prPct / 100f)).coerceIn(1f, 2.5f),
-            smoothing = 2, lean = true).apply {
-            setMaxFps(20)
+        MapBinding(ctx, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f),
+            smoothing = if (com.headunit.launcher.DeviceClass.strong()) 4 else 2).apply {
             setTheme("immersive")
             setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
             val tok = MapboxRest.clean(prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""))
             if (tok.isNotEmpty()) setToken(tok)
         }
     }
-    androidx.compose.runtime.DisposableEffect(map) {
-        val m = map
-        try { m?.mapView?.onStart() } catch (e: Throwable) { }
-        onDispose { try { m?.destroy() } catch (e: Throwable) { } }
-    }
-    // created once, then the style swaps to Arrow: pause the map whole
-    // instead of leaving it drawing behind the black face
-    androidx.compose.runtime.LaunchedEffect(map, arrowHud, vehicleOnly) {
-        val m = map ?: return@LaunchedEffect
-        try { if (arrowHud || vehicleOnly) m.carPause() else m.carResume() }
-        catch (e: Throwable) { }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        try { map.mapView.onStart() } catch (e: Throwable) { }
+        onDispose { try { map.destroy() } catch (e: Throwable) { } }
     }
     // where you are, glided by the engine as the real display has it (clusterState:
     // dead-reckoned between fixes, so the preview flows instead of jumping once a
@@ -4058,6 +3786,12 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     // Arrow HUD's preview is the real state whenever it is picked: guiding, the real
     // next turn with its lanes and distance; no route, the breathing Polo. The Polo
     // chip swaps to the other face for adjusting (see poloPreview above)
+    val previewNight = when (mode) {
+        "day" -> false; "night" -> true
+        else -> engine.map.lightNow == "night" || engine.map.lightNow == "dusk"
+    }
+    val effStyle = if (vehicleOnly) "arrow" else prefs.clusterEffectiveStyle(previewNight)
+    val arrowHud = effStyle == "arrow"
     val hud = effStyle == "hud"
     val detail = if (hud) "lite" else prefs.clusterEffectiveDetail()
     val clusterFull = detail == "full"
@@ -4072,54 +3806,52 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     val styleKey = "$source|$cols|$font|$detail|$night|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|" +
-        "${prefs.b(PreferenceKeys.CLUSTER_MAP_EXTRAS, true)}|" +
         "${prefs.b(PreferenceKeys.CLUSTER_SUN, false)}|${prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)}|" +
         "$hud|${prefs.clusterHudColour()}|${prefs.clusterHudLamps()}|$arrowHud|" +
         (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") +
             prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100) else "")
     val applied = remember { arrayOf("") }
-    if (map != null && applied[0] != styleKey) {
+    if (applied[0] != styleKey) {
         applied[0] = styleKey
         try {
-            map?.setMapDetail(detail)
-            map?.setColours(if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols)
-            map?.setCustom(cols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""),
+            map.setMapDetail(detail)
+            map.setColours(if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else cols)
+            map.setCustom(cols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""),
                 prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
-            map?.setFont(font)
+            map.setFont(font)
             // Immersive HUD in the preview too: flat 2.5D (no buildings, trees or facades;
             // lamps as the HUD's own switch stands) and the accent on route, arrow and card,
             // day and night as picked above
             val hudFlat = hud
-            map?.setHudStyle(if (hudFlat) prefs.clusterHudColour() else null)
+            map.setHudStyle(if (hudFlat) prefs.clusterHudColour() else null)
             val extras = clusterFull && prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)
-            map?.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
-            map?.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
-            map?.lampsEnabled((hudFlat && prefs.clusterHudLamps()) || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)))
+            map.setView(false, clusterFull && prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true))
+            map.treesEnabled(clusterFull && prefs.b(PreferenceKeys.CLUSTER_TREES, true))
+            map.lampsEnabled((hudFlat && prefs.clusterHudLamps()) || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)))
             if ((hudFlat && prefs.clusterHudLamps()) || (clusterFull && prefs.b(PreferenceKeys.CLUSTER_LAMPS, true))) {
-                map?.setDetailMinZoom(13.5)
-                map?.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
+                map.setDetailMinZoom(13.5)
+                map.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
             }
             // terrain off, as on the real display: it occludes the location-indicator car model
-            map?.setExtras(extras, extras, extras, false, false, extras, extras)
-            map?.setLeanExtras(prefs.b(PreferenceKeys.CLUSTER_MAP_EXTRAS, true))
-            map?.setLightOpts(MapBinding.LightOpts(sunReal = !hudFlat && prefs.b(PreferenceKeys.CLUSTER_SUN, false)))
+            map.setExtras(extras, extras, extras, false, false, extras, extras)
+            map.setLightOpts(MapBinding.LightOpts(sunReal = !hudFlat && prefs.b(PreferenceKeys.CLUSTER_SUN, false)))
             // as on the real display: the car model is classic's alone, the HUDs preview
             // their neon arrow whatever the switch stands at
             if (!hudFlat && !arrowHud && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
-                map?.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
-                map?.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
+                map.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
+                map.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
                     (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
-            } else map?.setLocator("arrow", if (hudFlat) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
+            } else map.setLocator("arrow", if (hudFlat) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
             val standard = hudFlat || cols != "mapbox" || font.isNotEmpty() || clusterFull ||
                 prefs.clusterColoursChoice() == "follow" || prefs.clusterSourceChoice() == "follow"
             when {
-                source == "osm" -> { map?.nightStyle = night; map?.recolourBase = cols != "mapbox"
-                    map?.setStyleUrl(OsmStyle.json(night)) }
-                source == "tomtom" -> { map?.nightStyle = night; map?.recolourBase = true
-                    map?.setStyleUrl(TomTomRest.styleUrl(ttKey, night, prefs.b(PreferenceKeys.TRAFFIC, true))) }
-                standard -> { map?.nightStyle = night; map?.recolourBase = false
-                    map?.setLightPreset(if (night) "night" else "day"); map?.let { m2 -> m2.setStyleUrl(m2.baseStyle()) } }
-                else -> map?.setStyleUrl(if (night) "mapbox://styles/mapbox/navigation-night-v1"
+                source == "osm" -> { map.nightStyle = night; map.recolourBase = cols != "mapbox"
+                    map.setStyleUrl(OsmStyle.json(night)) }
+                source == "tomtom" -> { map.nightStyle = night; map.recolourBase = true
+                    map.setStyleUrl(TomTomRest.styleUrl(ttKey, night, prefs.b(PreferenceKeys.TRAFFIC, true))) }
+                standard -> { map.nightStyle = night; map.recolourBase = false
+                    map.setLightPreset(if (night) "night" else "day"); map.setStyleUrl(map.baseStyle()) }
+                else -> map.setStyleUrl(if (night) "mapbox://styles/mapbox/navigation-night-v1"
                     else "mapbox://styles/mapbox/navigation-day-v1")
             }
         } catch (e: Throwable) { }
@@ -4135,38 +3867,38 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     val laneMarksApplied = remember { arrayOf<Any?>(null) }
     val laneSignApplied = remember { arrayOf<Any?>(null) }
     val routeShiftApplied = remember { arrayOf<Any?>(null) }
-    if (!arrowHud && map != null) try {
+    if (!arrowHud) try {
         if (routePts !== routeApplied[0]) {
             routeApplied[0] = routePts
-            map?.setRoute(routePts, emptyList())
+            map.setRoute(routePts, emptyList())
         }
         val destPt = if (guiding) engine.dest?.pos else routePts.lastOrNull()
         if (destPt != destApplied[0]) {
             destApplied[0] = destPt
-            map?.setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
-            map?.setDest(destPt)
+            map.setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
+            map.setDest(destPt)
         }
         val turnArrow = if (guiding) engine.clusterTurnArrow else emptyList()
         if (turnArrow !== turnArrowApplied[0]) {
             turnArrowApplied[0] = turnArrow
-            map?.setTurnArrow(turnArrow)
+            map.setTurnArrow(turnArrow)
         }
         val laneMarks = if (guiding) engine.clusterLaneMarks else emptyList()
         if (laneMarks !== laneMarksApplied[0]) {
             laneMarksApplied[0] = laneMarks
-            map?.setLaneBands(if (guiding) engine.clusterLaneBands else emptyList(),
+            map.setLaneBands(if (guiding) engine.clusterLaneBands else emptyList(),
                 if (guiding) engine.clusterLaneDivs else emptyList())
-            map?.setLanes(laneMarks)
+            map.setLanes(laneMarks)
         }
         val laneSign = if (guiding) engine.clusterLaneSign else null
         if (laneSign !== laneSignApplied[0]) {
             laneSignApplied[0] = laneSign
-            map?.setLaneSign(laneSign?.first, laneSign?.second ?: emptyList())
+            map.setLaneSign(laneSign?.first, laneSign?.second ?: emptyList())
         }
         val routeShift = if (guiding) engine.clusterRouteShift else emptyList()
         if (routeShift !== routeShiftApplied[0]) {
             routeShiftApplied[0] = routeShift
-            map?.setRouteShift(routeShift)
+            map.setRouteShift(routeShift)
         }
     } catch (e: Throwable) { }
     // the locator (car model and its colour, or the arrow and its colour) applied on
@@ -4178,14 +3910,14 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
         "${prefs.b(PreferenceKeys.MODEL_GLOW, true)}|${prefs.clusterHudColour()}|" +
         prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6")
     val locatorApplied = remember { arrayOf("") }
-    if (map != null && locatorApplied[0] != locatorKey) {
+    if (locatorApplied[0] != locatorKey) {
         locatorApplied[0] = locatorKey
         try {
             if (!hud && !arrowHud && prefs.b(PreferenceKeys.CLUSTER_CAR_MODEL, false)) {
-                map?.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
-                map?.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
+                map.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
+                map.setLocator("model", "car|" + prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7") + "|" +
                     (if (prefs.b(PreferenceKeys.MODEL_GLOW, true)) "1" else "0"))
-            } else map?.setLocator("arrow", if (hud) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
+            } else map.setLocator("arrow", if (hud) prefs.clusterHudColour() else prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
         } catch (e: Throwable) { }
     }
     // camera at this display's zoom and tilt, the car where its X/Y place puts it, moved
@@ -4204,8 +3936,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
         else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)).toDouble()
     val camEase = remember { doubleArrayOf(-1.0, -1.0) }
     val arrowScaleApplied = remember { floatArrayOf(-1f) }
-    val lastCamSent = remember { arrayOf<DoubleArray?>(null) }
-    if (!arrowHud && map != null) try {
+    if (!arrowHud) try {
         camEase[0] = if (camEase[0] < 0) zoomTarget else camEase[0] + (zoomTarget - camEase[0]) * 0.05
         camEase[1] = if (camEase[1] < 0) pitchTarget else camEase[1] + (pitchTarget - camEase[1]) * 0.08
         if (kotlin.math.abs(pitchTarget - camEase[1]) < 0.05) camEase[1] = pitchTarget
@@ -4214,18 +3945,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
         val basePad = 0.35 + ((pitch - 40.0) / 35.0).coerceIn(0.0, 1.0) * 0.2
         val pad = (basePad + (prefs.clusterCarYPx() + 16) / 200.0).coerceIn(0.05, 0.75)
         val sidePad = (prefs.clusterCarXPx() / 500.0).coerceIn(-0.4, 0.4)
-        // idle guard, as the cluster has: parked, the tick recomposes the
-        // overlays but the map is not asked to redraw the same picture
-        val lc = lastCamSent[0]
-        if (lc == null || kotlin.math.abs(lc[0] - pos.lat) >= 1e-7 ||
-            kotlin.math.abs(lc[1] - pos.lon) >= 1e-7 ||
-            kotlin.math.abs(((lc[2] - bearing + 540.0) % 360.0) - 180.0) >= 0.03 ||
-            kotlin.math.abs(lc[3] - pitch) >= 0.03 || kotlin.math.abs(lc[4] - zoom) >= 0.002 ||
-            kotlin.math.abs(lc[5] - pad) >= 0.0005 || kotlin.math.abs(lc[6] - sidePad) >= 0.0005) {
-            lastCamSent[0] = doubleArrayOf(pos.lat, pos.lon, bearing, pitch, zoom, pad, sidePad)
-            map?.setMe(pos, bearing, 0)
-            map?.cameraSet(pos, bearing, pitch, zoom, pad, sidePad)
-        }
+        map.setMe(pos, bearing, 0)
+        map.cameraSet(pos, bearing, pitch, zoom, pad, sidePad)
         val band = when {
             zoom <= 13.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55)
             zoom <= 14.0 -> prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70)
@@ -4237,7 +3958,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             else 1.2f * prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f * band / 100f
         if (kotlin.math.abs(arrowScale - arrowScaleApplied[0]) > 0.005f) {
             arrowScaleApplied[0] = arrowScale
-            map?.setArrowScale(arrowScale)
+            map.setArrowScale(arrowScale)
         }
     } catch (e: Throwable) { }
     // overlays in the cluster window's own units (about 1010x376 visible), shrunk by one factor to
@@ -4340,7 +4061,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             // preview so a face that will not play/render falls back to
             // the phrase under its error - and only then: while the
             // video/GIF or vehicle shows, the phrase never draws behind it
-            val mediaInfo = WaitingMedia.info(prefs, night)
+            val mediaInfo = WaitingMedia.info(prefs)
             var mediaReason by remember(mediaInfo?.mediaId) {
                 mutableStateOf<String?>(null) }
             val confirmGeneration = VehicleConfirmGate.generation
@@ -4514,7 +4235,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             if (waitingFace == "media" && mediaInfo != null &&
                 mediaReason == null) {
                 val mediaFile = remember(mediaInfo.mediaId) {
-                    WaitingMedia.file(previewCtx, prefs, night) }
+                    WaitingMedia.file(previewCtx, prefs) }
                 if (mediaFile != null) key(mediaInfo.mediaId) {
                     androidx.compose.ui.viewinterop.AndroidView(
                         factory = { vctx -> WaitingMediaView(vctx).apply {
@@ -4547,7 +4268,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
         } else if (prefs.b(PreferenceKeys.CLUSTER_MAP, true)) {
-            map?.let { MapHost(it, Modifier.fillMaxSize(), cornerDp = 20) }
+            MapHost(map, Modifier.fillMaxSize(), cornerDp = 20)
             // (touches stop here: the preview only shows, as on the map pages)
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
@@ -4947,12 +4668,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 .padding(horizontal = 10.dp, vertical = 4.dp))
         // the container's neon tube in the preview, as on the panel
         if (outlineOn) {
-            val contCol = Color(android.graphics.Color.parseColor(
-                prefs.clusterContainerColour()))
             Box(Modifier.fillMaxSize()
-                .border(5.dp, contCol.copy(alpha = 0.33f), RoundedCornerShape(20.dp)))
+                .border(5.dp, Color(0x5522D3EE), RoundedCornerShape(20.dp)))
             Box(Modifier.fillMaxSize()
-                .border(2.dp, contCol, RoundedCornerShape(20.dp)))
+                .border(2.dp, Color(0xFF22D3EE), RoundedCornerShape(20.dp)))
         }
     }
     }

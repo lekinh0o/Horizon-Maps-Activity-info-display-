@@ -484,17 +484,6 @@ internal object PreferenceKeys {
     const val CLUSTER_WINDOW_OUTLINE = "clusterwinoutline"
     /** The container's offset from the centre of the area the car shows, in
      *  px, moved 20 px a tap in both menus to align it to the glass. */
-    /** Place icons (fuel/charger), traffic colours and the signal
-     *  search on the lean panel map (driver's display and its preview),
-     *  as they always showed. Off lightens that second map; the main
-     *  screen is untouched either way. */
-    const val CLUSTER_MAP_EXTRAS = "clustermapextras"
-    /** The panel map's pixel ratio as a percent (100-150, steps of 5):
-     *  higher is sharper and heavier. 130 is the sharpness the panel
-     *  always had; 110 proved visibly softer in the car. Read when the
-     *  cluster map is created, so it applies on reconnect; the phone
-     *  preview recreates its map and follows straight away. */
-    const val CLUSTER_PIXEL_RATIO = "clusterpixelratio"
     const val CLUSTER_CONTAINER_X = "clustercontainerx"
     const val CLUSTER_CONTAINER_Y = "clustercontainery"
     /** The cluster surface the car last offered (the stream size, e.g.
@@ -522,15 +511,6 @@ internal object PreferenceKeys {
     /** The waiting video or GIF the driver imported: stamp|size|kind|name,
      *  the file itself in the app's storage (WaitingMedia). */
     const val CLUSTER_WAITING_MEDIA = "clusterwaitingmedia"
-    /** The waiting video or GIF for day and for night, apart: each
-     *  stamp|size|kind|name as above. The single file imported before
-     *  this split reads as the night one, and either shows in the
-     *  other's light until both are imported, so updating jumps
-     *  nothing. */
-    const val CLUSTER_WAITING_MEDIA_DAY = "clusterwaitingmediaday"
-    const val CLUSTER_WAITING_MEDIA_NIGHT = "clusterwaitingmedianight"
-    /** The display container frame's colour, cyan as it always was. */
-    const val CLUSTER_CONTAINER_COLOUR = "clustercontainercolour"
     const val CLUSTER_LIMIT_PY = "clusterlimitpy"
     /** Where the turn card is anchored on the driver's display: "tl", "bl", "ct" (default, as it always was), "cb", "tr" or "br".
      *  CLUSTER_CARD_Y is the one up/down adjustment from that edge. */
@@ -858,14 +838,6 @@ internal object PreferenceKeys {
     const val WORK_BTN = "workbtn"
     /** Settings > Backup: put the API keys (TomTom, Mapbox, Met Office) in the backup file too. Off unless switched on: the file is plain text. */
     const val BACKUP_KEYS = "backupkeys"
-    /** The optional Gemini assistant pilot (off unless switched on with a key saved): on/off, the model,
-     *  the local questions-a-day limit and today's count. The key itself is never a setting: it is
-     *  encrypted in its own file (GeminiAssistant), so no backup can carry it. */
-    const val GEMINI_ON = "geminion"
-    const val GEMINI_MODEL = "geminimodel"
-    const val GEMINI_DAILY = "geminidaily"
-    const val GEMINI_DAY = "geminiday"
-    const val GEMINI_COUNT = "geminicount"
     /** Electric car: still show the Fuel (petrol station) button on the map page. */
     const val EV_SHOW_FUEL = "evshowfuel"
     /** While navigating, the notification shows the next turn (arrow, distance, road) for launchers, watches and other screens. */
@@ -1452,13 +1424,6 @@ class Prefs(ctx: Context) {
     }
     /** The display container switch, shared by the phone and car menus. */
     fun clusterWindowOutline(): Boolean = b(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, false)
-    /** The container frame's colour, cyan until another is picked. */
-    fun clusterContainerColour(): String =
-        s(PreferenceKeys.CLUSTER_CONTAINER_COLOUR, "#22D3EE")
-            .takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) } ?: "#22D3EE"
-    /** The panel pixel ratio percent, snapped to steps of 5. */
-    fun clusterPixelRatioPct(): Int =
-        ((i(PreferenceKeys.CLUSTER_PIXEL_RATIO, 130).coerceIn(100, 150) + 2) / 5 * 5)
     /** The container's offset from centre, in px, clamped to the glass. */
     /** The car/arrow place on the map in px, migrated from the old scale. */
     fun clusterCarXPx(): Int =

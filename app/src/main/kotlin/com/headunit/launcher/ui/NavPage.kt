@@ -131,7 +131,7 @@ import com.headunit.launcher.PreferenceKeys
 
 /** The map screen: one modern overlay for both map colour schemes. */
 @Composable
-fun NavOverlays(engine: NavEngine, onSettings: () -> Unit, onDestination: (String) -> Unit = {}) = ImmersiveNav(engine, onSettings, onDestination)
+fun NavOverlays(engine: NavEngine, onSettings: () -> Unit) = ImmersiveNav(engine, onSettings)
 
 internal fun viaOf(r: com.headunit.launcher.Route): String {
     var best = ""

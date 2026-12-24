@@ -156,11 +156,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // with edge smoothing: the driver's display has few pixels, and without it the edges of the buildings and roads were
             // jagged and flickered as the map moved (zoidbergdk #566). 2x is enough at this size (4x was the
             // single most cuttable GPU cost on this second map, for no visible gain over 2x)
-            // pixel ratio picked in both menus (100-150%, default 130, the
-            // sharpness this map always had; 110 was visibly softer in the
-            // car for little gain). Read at creation: applies on reconnect
-            val prMult = prefs.clusterPixelRatioPct() / 100f
-            val m = MapBinding(p.context, true, 1f, (dens * prMult).coerceIn(1f, 2.5f), smoothing = 2, lean = true)
+            val m = MapBinding(p.context, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f), smoothing = 2)
             // the camera beat here is ~15/s: cap the render at 20 so the map's own animations
             // (flowing light, blinking) can't run free at 60 between camera moves, with headroom
             // over the beat so no camera update is ever dropped by the cap
@@ -561,7 +557,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             "${area.width()}×${area.height()} px · ${"%.2f".format(area.width().toFloat() / area.height().toFloat())}:1"
         else "$selW×$selH → ${area.width()}×${area.height()} px · ${"%.2f".format(area.width().toFloat() / area.height().toFloat())}:1") + at
         if (v.visibility != android.view.View.VISIBLE) v.visibility = android.view.View.VISIBLE
-        v.show(area, label, android.graphics.Color.parseColor(prefs.clusterContainerColour()))
+        v.show(area, label)
     }
     private var cardPos = -1
 
@@ -889,8 +885,6 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // on the black screen (updateArrowHud's waiting face); a route starting swaps it
         // for the big arrow, and ending the route hands back to the message
         if (effArrow()) {
-            // map hidden behind Arrow HUD: its blinking animations rest too
-            m.setStill(true)
             updateArrowHud(e, night)
             updateAlert(e)
             updateLimitSign(e)
@@ -941,7 +935,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val styleKey = "$source|$cols|$font|$detail|" +
             (if (cols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") + prefs.s(PreferenceKeys.CUSTOM_DAY, "") + prefs.s(PreferenceKeys.CUSTOM_NIGHT, "") + prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100)
              else if (cols == "car") prefs.s(PreferenceKeys.CAR_TINT, "#8A5AD0") + prefs.i(PreferenceKeys.CAR_TINT_STR, 40) else "") +
-            "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|${hudShowing()}|${prefs.clusterHudLamps()}|${prefs.b(PreferenceKeys.CLUSTER_MAP_EXTRAS, true)}"
+            "|${prefs.b(PreferenceKeys.CLUSTER_BUILDINGS, true)}|${prefs.b(PreferenceKeys.CLUSTER_TREES, true)}|${prefs.b(PreferenceKeys.CLUSTER_LAMPS, true)}|${prefs.b(PreferenceKeys.CLUSTER_EXTRAS, true)}|${prefs.s(PreferenceKeys.LAMPGAP, "40")}|${hudShowing()}|${prefs.clusterHudLamps()}"
         if (styleKey != styleSet) {
             styleSet = styleKey
             m.setMapDetail(detail)
@@ -962,7 +956,6 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             }
             // terrain off here, as at creation: it occludes the location-indicator car model
             m.setExtras(extras, extras, extras, false, false, extras, extras)
-            m.setLeanExtras(prefs.b(PreferenceKeys.CLUSTER_MAP_EXTRAS, true))
             lookSet = "" // the style is loaded again below, in the new colours/source/detail
         }
         // Mapbox's Standard map whenever the chosen colours, lettering or detail need it (or while either
@@ -1113,10 +1106,6 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // the route, where the close-up matters more. No engine (the main screen away) means no
         // speed either, so neither ever starts from the last known place alone.
         val sp = e?.fix?.speed ?: 0.0
-        // lane pulse / turn pulse pause while standing, as on the main screen
-        // (only the main screen ever called setStill, so they redrew this map
-        // ~7x a second parked, through the idle guard)
-        m.setStill(sp < 0.8)
         val nowMs = android.os.SystemClock.elapsedRealtime()
         if (sp < 0.8) { if (clusterStoppedSince == 0L) clusterStoppedSince = nowMs }
         else if (sp > 2.5) clusterStoppedSince = 0L
@@ -1367,9 +1356,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      * A file that will not play is said over the phrase, which returns under it, with its reason,
      * never a silent black box, and not retried until the import changes.
      */
-    private fun updateWaitingMedia(waiting: Boolean, waitingFace: String, night: Boolean) {
+    private fun updateWaitingMedia(waiting: Boolean, waitingFace: String) {
         val root = vehicleRoot ?: return
-        val info = WaitingMedia.info(prefs, night)
+        val info = WaitingMedia.info(prefs)
         val want = waiting && waitingFace == "media" && info != null
         if (!want) {
             if (mediaView != null) dropMedia()
@@ -1381,7 +1370,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             vehicleErrorView?.visibility = android.view.View.VISIBLE
             return
         }
-        val file = WaitingMedia.file(carContext.applicationContext, prefs, night)
+        val file = WaitingMedia.file(carContext.applicationContext, prefs)
         if (file == null) {
             mediaFailedId = mid
             vehicleErrorView?.text =
@@ -1448,7 +1437,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             ImportedVehicle.modelId(prefs) != null,
             WaitingMedia.info(prefs) != null)
         updateVehicle(waiting, night, waitingFace)
-        updateWaitingMedia(waiting, waitingFace, night)
+        updateWaitingMedia(waiting, waitingFace)
         val maneuver = when {
             waiting -> "STRAIGHT"
             turn != null -> turn.maneuver
@@ -2029,9 +2018,6 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     private var poloBreath = 100
     private var sig = ""
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val boldFace: android.graphics.Typeface by lazy {
-        android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-    }
 
     init {
         // the glow is a blur, which the hardware canvas skips: a software layer, redrawn only
@@ -2107,20 +2093,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         super.onDraw(canvas)
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0 || h <= 0) return
-        // day wears a light ground with the accent darkened to read on
-        // it; night is the black neon HUD it has always been. The two
-        // profiles share every size and place - only the paint changes,
-        // so neither light's tuning moves the other's
-        val day = !night
-        val accent = if (day) {
-            val lum = (0.299f * android.graphics.Color.red(this.accent) +
-                0.587f * android.graphics.Color.green(this.accent) +
-                0.114f * android.graphics.Color.blue(this.accent)) / 255f
-            shade(this.accent, if (lum > 0.75f) 0.42f else if (lum > 0.55f) 0.58f
-                else if (lum > 0.35f) 0.78f else 1f)
-        } else this.accent
-        canvas.drawColor(if (day) 0xFFF2F4F7.toInt()
-            else android.graphics.Color.BLACK)
+        canvas.drawColor(android.graphics.Color.BLACK)
         // the part of the display the driver can see, in this view's own coordinates
         val a = area
         val left = (a?.left ?: 0).toFloat().coerceIn(0f, w)
@@ -2150,9 +2123,10 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             val t = android.os.SystemClock.uptimeMillis() / 4500.0 * 2.0 * Math.PI
             val pulse = (0.5 + 0.5 * kotlin.math.sin(t)).toFloat()
             val glowA = ((if (night) 165 else 95) * (0.75f + 0.25f * breath * pulse)).toInt()
-            val edge = if (day) shade(accent, 0.8f) else lighten(accent, 0.35f)
-            val filament = if (day) shade(accent, 0.55f) else lighten(accent, 0.65f)
-            paint.typeface = boldFace
+            val edge = lighten(accent, 0.35f)
+            val filament = lighten(accent, 0.65f)
+            paint.typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             paint.textAlign = android.graphics.Paint.Align.CENTER
             // sized to the window, then by the waiting face's own percent,
             // shrinking to fit rather than running off the glass
@@ -2193,14 +2167,13 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             canvas.drawText(waitingText, cx, baseline, paint)
             paint.typeface = android.graphics.Typeface.DEFAULT
             paint.textAlign = android.graphics.Paint.Align.LEFT
-            // breathing zerada: a frase é uma foto, sem redraw com blur em software
-            if (isShown && breath > 0f) postInvalidateDelayed(72L)
+            if (isShown) postInvalidateDelayed(72L)
             return
         }
         val dim = if (waiting) 0.35f else 1f
         val glowA = ((if (night) 165 else 95) * dim).toInt()
-        val edge = if (day) shade(accent, 0.8f) else lighten(accent, 0.35f)
-        val filament = if (day) shade(accent, 0.55f) else lighten(accent, 0.65f)
+        val edge = lighten(accent, 0.35f)
+        val filament = lighten(accent, 0.65f)
 
         // ---- the big arrow, left of centre, in the turn card arrow's own 48-unit geometry ----
         // its size and place are the driver's, as the turn card's are: a percent of the size
@@ -2218,7 +2191,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         val insetX = minOf(boxW * 0.34f, aw / 2f); val insetY = minOf(box * 0.34f, ah / 2f)
         val acx = (left + aw * 0.335f + arrowPx * u).coerceIn(left + insetX, right - insetX)
         val acy = (top + ah / 2f + arrowPy * u).coerceIn(top + insetY, bottom - insetY)
-        var ox = acx - boxW / 2f
+        val ox = acx - boxW / 2f
         val oy = acy - box / 2f
         fun px(x: Float) = ox + x * sx
         fun py(y: Float) = oy + y * sy
@@ -2304,55 +2277,6 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         val laneCy = (top + ah / 2f + arrowPy * u).coerceIn(
             top + laneCellH / 2f, maxOf(top + laneCellH / 2f, bottom - laneCellH / 2f))
 
-        // one fixed vertical axis for the arrow, whatever manoeuvre it draws: the
-        // glyph's own horizontal extent (stem, head and wings, in the 48-unit box;
-        // the faded roads not taken do not count) is centred on acx, so a straight
-        // arrow, a right turn and the arrival flag all stand on the same centre line
-        // instead of dancing sideways with each model's shape. The lanes' row is
-        // already centred on laneCx the same way, however many lanes there are
-        if (!lanesActive) {
-            val uManAxis = maneuver.uppercase()
-            val glyphCx = when {
-                uManAxis.startsWith("ARRIVE") -> 26f // pole at 14, flag to 38
-                uManAxis == "MAKE_UTURN" || uManAxis == "ROUNDABOUT_BACK" ||
-                    uManAxis == "LEFT_U_TURN" || uManAxis == "RIGHT_U_TURN" ->
-                    // stem and arc span 16..32, the head reaches 8 or 40
-                    if (uManAxis == "RIGHT_U_TURN" ||
-                        (uManAxis != "LEFT_U_TURN" && clockwise)) 28f else 20f
-                uManAxis.startsWith("ROUNDABOUT") -> {
-                    // the ring spans 13.5..34.5; the exit head may reach past it
-                    // (the same sums the drawing branch below makes)
-                    val raw = if (exitAngle.isFinite()) exitAngle else Geo.maneuverAngle(maneuver)
-                    val r180 = ((raw % 360f) + 540f) % 360f - 180f
-                    val turn = (Math.round(r180 / 45f) * 45f).toFloat().coerceIn(-135f, 135f)
-                    fun wrap(d: Float) = ((d % 360f) + 360f) % 360f
-                    val exitDeg = turn - 90f
-                    var sweep = if (clockwise) wrap(exitDeg - 90f) else -wrap(90f - exitDeg)
-                    if (kotlin.math.abs(sweep) < 25f) sweep = if (clockwise) 335f else -335f
-                    val endDeg = Math.toRadians((90f + sweep).toDouble())
-                    val dx = kotlin.math.cos(endDeg).toFloat()
-                    val dy = kotlin.math.sin(endDeg).toFloat()
-                    val ex = 24f + dx * 14.1f
-                    val tipX = ex + dx * 9f
-                    val wingX1 = ex - dy * 7.5f
-                    val wingX2 = ex + dy * 7.5f
-                    (minOf(13.5f, tipX, wingX1, wingX2) +
-                        maxOf(34.5f, tipX, wingX1, wingX2)) / 2f
-                }
-                else -> {
-                    // stem at 24, head centred 11 units along the turn, tip 11 more,
-                    // wings 9.5 to each side of the head
-                    val r = Math.toRadians(Geo.maneuverAngle(maneuver).toDouble())
-                    val ux = kotlin.math.sin(r).toFloat()
-                    val uy = -kotlin.math.cos(r).toFloat()
-                    val ex = 24f + ux * 11f
-                    (minOf(24f, ex + ux * 11f, ex - uy * 9.5f, ex + uy * 9.5f) +
-                        maxOf(24f, ex + ux * 11f, ex - uy * 9.5f, ex + uy * 9.5f)) / 2f
-                }
-            }
-            ox += (24f - glyphCx) * sx
-        }
-
         // the arrow - or the lanes in its place - laid back in perspective by the angle
         // picked in the menus: the whole glyph (glow, bright edge, translucent body,
         // filament, faded roads, the ring and its exit number; or every lane cell) is
@@ -2391,12 +2315,12 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 paint.maskFilter = null
                 paint.style = android.graphics.Paint.Style.FILL
                 paint.color = if (lane.second) alpha(accent, (72 * dim).toInt())
-                    else alpha(if (day) 0xFF1A2233.toInt() else android.graphics.Color.WHITE, (26 * dim).toInt())
+                    else alpha(android.graphics.Color.WHITE, (26 * dim).toInt())
                 canvas.drawRoundRect(cell, laneCellW * 0.18f, laneCellW * 0.18f, paint)
                 paint.style = android.graphics.Paint.Style.STROKE
                 paint.strokeWidth = (laneCellW * 0.025f).coerceAtLeast(1f)
                 paint.color = if (lane.second) alpha(lighten(accent, 0.3f), (255 * dim).toInt())
-                    else alpha(if (day) 0xFF1A2233.toInt() else android.graphics.Color.WHITE, (90 * dim).toInt())
+                    else alpha(android.graphics.Color.WHITE, (90 * dim).toInt())
                 canvas.drawRoundRect(cell, laneCellW * 0.18f, laneCellW * 0.18f, paint)
                 val cx = x0 + laneCellW / 2f
                 val baseY = laneTop + laneCellH * 0.88f
@@ -2429,8 +2353,8 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                     }
                     paint.color = when {
                         hit -> alpha(lighten(accent, 0.35f), (255 * dim).toInt())
-                        lane.second -> alpha(if (day) 0xFF1A2233.toInt() else android.graphics.Color.WHITE, (150 * dim).toInt())
-                        else -> alpha(if (day) 0xFF1A2233.toInt() else android.graphics.Color.WHITE, (120 * dim).toInt())
+                        lane.second -> alpha(android.graphics.Color.WHITE, (150 * dim).toInt())
+                        else -> alpha(android.graphics.Color.WHITE, (120 * dim).toInt())
                     }
                     canvas.drawLine(cx, baseY, cx, midY, paint)
                     canvas.save()
@@ -2578,9 +2502,9 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         // not repeated here: while they are active they stand in the arrow's place above.
         // Held inside the visible area by its own measured width and height, so it stops
         // at the edge instead of running off. Distance and road lines are centred on
-        // the block's fixed axis, not left-aligned: a short road under a long distance
-        // (or the other way round) read as crooked, and the axis itself does not move
-        // with the content, only with the driver's nudges
+        // the block's own axis, not left-aligned: a short road under a long distance
+        // (or the other way round) read as crooked, the block's left edge staying
+        // where the size and nudges put it and the writing centred inside it
         paint.maskFilter = null
         paint.style = android.graphics.Paint.Style.FILL
         paint.textAlign = android.graphics.Paint.Align.LEFT
@@ -2660,22 +2584,15 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             if (pass == 1 || blockH <= ah) break
             ds *= (ah / blockH).coerceIn(0.4f, 1f)
         }
-        // the block's axis is fixed, not measured from its left edge: anchoring the
-        // edge made the centre walk right as the distance text or the road grew
-        // ("500 m" against "1,2 km", a short street against a long one), so the
-        // writing danced sideways while driving. The axis sits where a full-width
-        // block's centre has always sat, moved only by the driver's own nudges;
-        // the block grows and shrinks around it, held whole inside the visible
-        // area. Distance and every road line stay centred on it
-        val axisX = (left + aw * 0.545f + distPx * u + 220f * u * textScale)
-            .coerceIn(left + 8f * u + blockW / 2f,
-                maxOf(left + 8f * u + blockW / 2f, right - 8f * u - blockW / 2f))
+        val tx = (left + aw * 0.545f + distPx * u)
+            .coerceIn(left + 8f * u, maxOf(left + 8f * u, right - 8f * u - blockW))
+        // the block's axis: distance and every road line centred on it
+        val axisX = tx + blockW / 2f
         paint.textAlign = android.graphics.Paint.Align.CENTER
         paint.typeface = android.graphics.Typeface.create(
             android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         paint.textSize = 66f * u * textScale * ds * distContent
-        paint.color = alpha(if (waiting) 0xFF9AA4B5.toInt()
-            else if (day) shade(accent, 0.85f) else lighten(accent, 0.25f),
+        paint.color = alpha(if (waiting) 0xFF9AA4B5.toInt() else lighten(accent, 0.25f),
             (255 * dim).toInt())
         if (!waiting) paint.setShadowLayer(16f * u, 0f, 0f, alpha(accent, glowA))
         val distY = (top + ah / 2f + (if (roadLines.isEmpty()) 22f else 2f) * u * textScale * ds * distContent * distHScale + distPy * u)
@@ -2688,7 +2605,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         if (roadLines.isNotEmpty()) {
             paint.typeface = android.graphics.Typeface.DEFAULT
             paint.textSize = 29f * u * textScale * ds * roadShrink * distContent
-            paint.color = alpha(if (day) 0xFF1A2233.toInt() else android.graphics.Color.WHITE, (235 * dim).toInt())
+            paint.color = alpha(android.graphics.Color.WHITE, (235 * dim).toInt())
             roadLines.forEachIndexed { i, line ->
                 canvas.drawText(line, axisX,
                     distY + (44f + i * 36f * roadShrink) * u * textScale * ds * distContent, paint)
@@ -2733,14 +2650,14 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             canvas.save()
             canvas.scale(totalWScale, totalHScale, pillX, pillY)
             paint.style = android.graphics.Paint.Style.FILL
-            paint.color = alpha(if (day) 0xFFFFFFFF.toInt() else 0xFF05070C.toInt(), 235)
+            paint.color = alpha(0xFF05070C.toInt(), 215)
             canvas.drawRoundRect(pill, ph / 2f, ph / 2f, paint)
             paint.style = android.graphics.Paint.Style.STROKE
             paint.strokeWidth = (1.6f * u).coerceAtLeast(1f)
             paint.color = alpha(accent, 220)
             canvas.drawRoundRect(pill, ph / 2f, ph / 2f, paint)
             paint.style = android.graphics.Paint.Style.FILL
-            paint.color = if (day) 0xFF1A2233.toInt() else android.graphics.Color.WHITE
+            paint.color = android.graphics.Color.WHITE
             paint.textAlign = android.graphics.Paint.Align.CENTER
             val b = android.graphics.Rect()
             paint.getTextBounds(totalText, 0, totalText.length, b)
@@ -3225,25 +3142,23 @@ class ClusterLimitSignView(ctx: android.content.Context) : android.view.View(ctx
 class ClusterWindowOutlineView(ctx: android.content.Context) : android.view.View(ctx) {
     private var rect = Rect()
     private var label = ""
-    private var colour = 0xFF22D3EE.toInt()
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    fun show(r: Rect, text: String, col: Int = 0xFF22D3EE.toInt()) {
-        if (r == rect && text == label && col == colour) return
-        rect = Rect(r); label = text; colour = col; invalidate()
+    fun show(r: Rect, text: String) {
+        if (r == rect && text == label) return
+        rect = Rect(r); label = text; invalidate()
     }
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
         if (rect.width() <= 0 || rect.height() <= 0) return
         val dens = resources.displayMetrics.density
         val inset = 3f * dens
-        // the neon tube of the reference: a wide soft halo, the picked
-        // colour's body and a near-white core, so the rectangle reads on
-        // the glass at a glance while it is aligned to the physical display
+        // the neon tube of the reference: a wide soft halo, the cyan body
+        // and a near-white core, so the rectangle reads on the glass at a
+        // glance while it is aligned to the physical display
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeJoin = android.graphics.Paint.Join.ROUND
-        fun at(a: Int) = (a shl 24) or (colour and 0x00FFFFFF)
-        for ((wDp, col) in listOf(10f to at(0x33), 5f to at(0x88),
-                2.5f to at(0xFF), 1f to 0xFFE8FBFF.toInt())) {
+        for ((wDp, col) in listOf(10f to 0x3322D3EE.toInt(), 5f to 0x8822D3EE.toInt(),
+                2.5f to 0xFF22D3EE.toInt(), 1f to 0xFFE8FBFF.toInt())) {
             paint.strokeWidth = wDp * dens
             paint.color = col
             canvas.drawRoundRect(rect.left + inset, rect.top + inset,

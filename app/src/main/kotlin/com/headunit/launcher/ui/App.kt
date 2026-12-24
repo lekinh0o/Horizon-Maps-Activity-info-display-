@@ -392,12 +392,6 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
         VwTheme(dark || engine.mapLooksDark) {
             val c = LocalVw.current
             var settings by rememberSaveable { mutableStateOf(false) }
-            // which destination the settings open on (the phone's bottom bar); null keeps the page last used
-            var settingsDest by rememberSaveable { mutableStateOf<String?>(null) }
-            // the phone upright has the bottom navigation bar (Dirigir / Painel / Veículo / Mapa) under the map
-            val confApp = LocalConfiguration.current
-            val phoneNavBar = onPhone && confApp.screenWidthDp < 720 && confApp.screenHeightDp > confApp.screenWidthDp
-            val navBarH = if (phoneNavBar) 65.dp else 0.dp
             // a destination shared from another app brings the map back
             val tick = engine.externalTick
             LaunchedEffect(tick) { if (tick > 0) settings = false }
@@ -432,7 +426,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = inA.value; val s = 0.97f + 0.03f * inA.value; scaleX = s; scaleY = s }) {
                         // (full screen: the settings' background runs on up behind the camera notch, their contents stay clear of it, GitHub #519)
                         Box(Modifier.fillMaxSize().bleedCutout(prefs.b(PreferenceKeys.FULLSCREEN, true)).background(navVw(c).bg))
-                        SettingsScreen(prefs, engine, onClose = { settings = false }, initialDest = settingsDest)
+                        SettingsScreen(prefs, engine, onClose = { settings = false })
                     }
                 } else {
                     // (in full screen the map reaches right up round the camera, while the cards and buttons stay clear of it, GitHub)
@@ -449,16 +443,10 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     // (the map draws rain and snow itself now; the screen overlay is kept for fog, and for when the map can't)
                     if (prefs.b(PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong()) && wxCode != null && (wxCode == 45 || wxCode == 48 || !map.drawsWeather)) WeatherFx(wxCode, Modifier.fillMaxSize())
                     // (in the small picture-in-picture window, #301: just the turn and the time left over the map)
-                    if (PipUi.on) PipOverlay(engine) else NavOverlays(engine, onSettings = { settingsDest = null; settings = true },
-                        onDestination = { dest -> settingsDest = dest; settings = true })
-                    // parked with no route: one big "I filled up" shortcut over the map,
-                    // opening the quick fill-up form; gone while a route runs
-                    if (!PipUi.on && engine.route == null && !engine.previewing)
-                        QuickFuelHome(prefs, Modifier.align(Alignment.BottomCenter)
-                            .padding(bottom = 84.dp + navBarH))
+                    if (PipUi.on) PipOverlay(engine) else NavOverlays(engine, onSettings = { settings = true })
                     if (!PipUi.on && prefs.b(PreferenceKeys.PERFORMANCE_METER, false) && engine.perfLine.isNotEmpty()) Text(engine.perfLine, color = Color.White, fontSize = 12.sp,
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
-                    if (engine.deadReckoning && !PipUi.on) DeadReckoningChip(Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp + navBarH))
+                    if (engine.deadReckoning && !PipUi.on) DeadReckoningChip(Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp))
                     // (with the heading switched off and no road name known, there's nothing to show)
                     // it stays up while you slow down or wait at lights (a minute below walking pace), instead of swapping back and
                     // forth with the bubble under your arrow every time you dropped under 9 mph (liamstears)
@@ -478,7 +466,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     val mediaUp = prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing()
                     androidx.compose.runtime.SideEffect { val w = !engine.deadReckoning && cruiseShows; if (engine.cruisePillWanted != w) engine.cruisePillWanted = w }
                     // (with the portrait sheet up, the pill is the top line of the sheet instead)
-                    if (!engine.deadReckoning && cruiseShows && !engine.portraitSheetOn && !PipUi.on) CruisePill(engine, Modifier.align(Alignment.BottomCenter).padding(bottom = (if (mediaUp) maxOf(84f, engine.mediaLiftDp + 10f).dp else 18.dp) + navBarH)
+                    if (!engine.deadReckoning && cruiseShows && !engine.portraitSheetOn && !PipUi.on) CruisePill(engine, Modifier.align(Alignment.BottomCenter).padding(bottom = if (mediaUp) maxOf(84f, engine.mediaLiftDp + 10f).dp else 18.dp)
                         // (clear of the speedometer in its bottom corner, on both sides so it stays centred; a long name is cut short, #421)
                         .padding(horizontal = if (mediaUp || engine.speedCornerDp == 0) 16.dp else (engine.speedCornerDp + 24).dp))
                     // that pill has the road name, so the one under your arrow steps aside while it's up (they overlapped)
@@ -527,7 +515,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                 // (above the trip card on a tall screen, where that card fills the bottom)
                 val tallScreen = LocalConfiguration.current.screenHeightDp > LocalConfiguration.current.screenWidthDp
                 if (rc != null) Column(
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = (if (tallScreen) 170.dp else 18.dp) + navBarH).width(300.dp)
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (tallScreen) 170.dp else 18.dp).width(300.dp)
                         .shadow(10.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(navVw(c).surface).border(1.dp, navVw(c).line, RoundedCornerShape(18.dp))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {

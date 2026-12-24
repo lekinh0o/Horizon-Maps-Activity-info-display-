@@ -24,33 +24,12 @@ object WaitingMedia {
         val mediaId: String get() = "waiting_$stamp"
     }
 
-    private fun parse(raw: String): Info? {
-        val p = raw.split('|')
+    fun info(prefs: Prefs): Info? {
+        val p = prefs.s(PreferenceKeys.CLUSTER_WAITING_MEDIA, "").split('|')
         if (p.size < 4 || p[0].isBlank()) return null
         return Info(p[0], p[1].toLongOrNull() ?: 0L, p[2],
             p.drop(3).joinToString("|"))
     }
-
-    private fun keyOf(night: Boolean): String =
-        if (night) PreferenceKeys.CLUSTER_WAITING_MEDIA_NIGHT
-        else PreferenceKeys.CLUSTER_WAITING_MEDIA_DAY
-
-    /** The file imported for one light alone: night also reads the
-     *  single file from before the day/night split, as its own. */
-    fun infoSlot(prefs: Prefs, night: Boolean): Info? =
-        parse(prefs.s(keyOf(night), ""))
-            ?: if (night) parse(prefs.s(
-                PreferenceKeys.CLUSTER_WAITING_MEDIA, "")) else null
-
-    /** The file for the light showing now, falling back to the other
-     *  light's file while only one is imported. */
-    fun info(prefs: Prefs, night: Boolean): Info? =
-        infoSlot(prefs, night) ?: infoSlot(prefs, !night)
-
-    /** Any waiting file at all, either light. */
-    fun info(prefs: Prefs): Info? = info(prefs, true)
-
-    fun hasAny(prefs: Prefs): Boolean = info(prefs) != null
 
     fun mediaId(prefs: Prefs): String? = info(prefs)?.mediaId
 
@@ -59,11 +38,8 @@ object WaitingMedia {
             if (info.kind == "gif") "gif" else "mp4")
 
     /** The imported file itself, or null with none imported or it gone. */
-    fun file(ctx: Context, prefs: Prefs): File? = file(ctx, prefs, true)
-
-    /** The file for the light showing now (the other light's as fallback). */
-    fun file(ctx: Context, prefs: Prefs, night: Boolean): File? {
-        val info = info(prefs, night) ?: return null
+    fun file(ctx: Context, prefs: Prefs): File? {
+        val info = info(prefs) ?: return null
         val f = file(ctx, info)
         return if (f.isFile && f.length() > 0L) f else null
     }
@@ -73,7 +49,7 @@ object WaitingMedia {
      * main thread. Returns null on success, or a short refusal reason:
      * "unreadable", "too big" or "not media".
      */
-    fun import(ctx: Context, prefs: Prefs, src: Uri, night: Boolean = true): String? {
+    fun import(ctx: Context, prefs: Prefs, src: Uri): String? {
         val cr = ctx.contentResolver
         val name = try {
             cr.query(src, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
@@ -109,14 +85,12 @@ object WaitingMedia {
             if (!tmp.renameTo(dest)) {
                 tmp.copyTo(dest, overwrite = true); tmp.delete()
             }
-            // this light's old file goes only once the new one stands;
-            // the other light's file is untouched. A night import also
-            // retires the single pre-split file it replaces
-            infoSlot(prefs, night)?.let { old ->
+            // the old file goes only once the new one stands
+            info(prefs)?.let { old ->
                 if (old.stamp != stamp) file(ctx, old).delete()
             }
-            prefs.put(keyOf(night), "$stamp|$total|$kind|$name")
-            if (night) prefs.put(PreferenceKeys.CLUSTER_WAITING_MEDIA, "")
+            prefs.put(PreferenceKeys.CLUSTER_WAITING_MEDIA,
+                "$stamp|$total|$kind|$name")
             null
         } catch (e: Exception) {
             "unreadable"
@@ -125,14 +99,11 @@ object WaitingMedia {
         }
     }
 
-    /** Removes one light's file; the other light's keeps showing in
-     *  both lights, and only with none left does the phrase return. */
-    fun remove(ctx: Context, prefs: Prefs, night: Boolean = true) {
-        infoSlot(prefs, night)?.let { file(ctx, it).delete() }
-        prefs.put(keyOf(night), "")
-        if (night) prefs.put(PreferenceKeys.CLUSTER_WAITING_MEDIA, "")
-        if (!hasAny(prefs) &&
-            prefs.s(PreferenceKeys.CLUSTER_WAITING_FACE, "") == "media")
+    /** Removes the imported file; the waiting phrase takes its place. */
+    fun remove(ctx: Context, prefs: Prefs) {
+        info(prefs)?.let { file(ctx, it).delete() }
+        prefs.put(PreferenceKeys.CLUSTER_WAITING_MEDIA, "")
+        if (prefs.s(PreferenceKeys.CLUSTER_WAITING_FACE, "") == "media")
             prefs.setClusterWaitingFace("phrase")
     }
 

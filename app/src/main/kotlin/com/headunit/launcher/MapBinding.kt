@@ -105,7 +105,7 @@ import com.mapbox.android.gestures.StandardScaleGestureDetector
  * - Asking the map what is on screen is asynchronous in Mapbox and never blocks the app; each question also has a time limit,
  *   so a map that isn't drawing (hidden, in the background) can't leave anything waiting.
  */
-class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1f, ratio: Float = 0f, smoothing: Int = 1, private val lean: Boolean = false) : DefaultLifecycleObserver, ComponentCallbacks2 {
+class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1f, ratio: Float = 0f, smoothing: Int = 1) : DefaultLifecycleObserver, ComponentCallbacks2 {
     val mapView: MapView
     private val mbMap: MapboxMap get() = mapView.mapboxMap
     private val prefs = Prefs(ctx)
@@ -143,30 +143,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private var lite = false
     private var hideTraffic = false
     private var trafficOn = true
-    // the lean maps' (driver's display, its preview) extra layers - place
-    // icons, traffic colours and the signal search along the route - as
-    // they always showed; the panel switch can take them off that second
-    // map to lighten it. The main screen never reads this
-    private var leanExtras = !lean || prefs.b(PreferenceKeys.CLUSTER_MAP_EXTRAS, true)
-    private fun extrasShown() = !lean || leanExtras
-
-    /** Place icons, traffic and signal search on the lean panel map, live. */
-    fun setLeanExtras(on: Boolean) {
-        if (!lean || on == leanExtras) return
-        leanExtras = on
-        main0.post {
-            try {
-                val st = style
-                if (st != null && st.styleLayerExists("dl-poi-icons"))
-                    st.setStyleLayerProperty("dl-poi-icons", "visibility",
-                        com.mapbox.bindgen.Value.valueOf(
-                            if (on && (poiFuel || poiEv || poiPark)) "visible" else "none"))
-            } catch (e: Throwable) { }
-            applyTraffic()
-        }
-        // back on while guiding: search the signals for the route already set
-        if (on && main.size >= 2) loadSignalsAlong(main)
-    }
     private var routing = false
     var tiltNow = 0.0
         private set
@@ -1721,10 +1697,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private var beamShown = false
     private var beamLat = 0.0; private var beamLon = 0.0; private var beamHead = -999.0
     private var beamScale = -1.0
-    // last beam actually placed: same car, heading, camera and speed again
-    // in the same tick needs no ten fresh pixelForCoordinate calls
-    private val beamKey = DoubleArray(9)
-    private var beamKeyValid = false
 
     private fun pushBeam() {
         // the old map-layer beam is kept hidden: the map engine placed its picture a cone-length behind the car, so the light
@@ -1776,21 +1748,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val bv = beamView
         val p = me
         val night = (lightPreset == "night" || lightPreset == "dusk") && !daylightOutside
-        if (p == null || !beamOn || !night || satellite || bv.parent == null) { bv.clear(); beamKeyValid = false; return }
-        val cam = try { mbMap.cameraState } catch (e: Throwable) { null }
-        if (cam != null) {
-            val k = beamKey
-            if (beamKeyValid && bv.on &&
-                Math.abs(k[0] - p.lat) < 1e-9 && Math.abs(k[1] - p.lon) < 1e-9 &&
-                Math.abs(k[2] - meHeading) < 0.01 && Math.abs(k[3] - cam.center.latitude()) < 1e-9 &&
-                Math.abs(k[4] - cam.center.longitude()) < 1e-9 && Math.abs(k[5] - cam.bearing) < 0.01 &&
-                Math.abs(k[6] - cam.zoom) < 0.001 && Math.abs(k[7] - beamSpeed) < 0.1 &&
-                Math.abs(k[8] - cam.pitch) < 0.01) return
-            k[0] = p.lat; k[1] = p.lon; k[2] = meHeading
-            k[3] = cam.center.latitude(); k[4] = cam.center.longitude()
-            k[5] = cam.bearing; k[6] = cam.zoom; k[7] = beamSpeed; k[8] = cam.pitch
-            beamKeyValid = true
-        }
+        if (p == null || !beamOn || !night || satellite || bv.parent == null) { bv.clear(); return }
         try {
             val g = beamGeom(p) ?: run { bv.clear(); return }
             val (ahead, len) = g
@@ -2182,10 +2140,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .filter(Expression.fromRaw("[\"match\",[\"get\",\"class\"],[\"motorway\",\"motorway_link\",\"trunk\",\"trunk_link\",\"primary\",\"secondary\",\"tertiary\",\"street\",\"street_limited\",\"primary_link\",\"secondary_link\",\"tertiary_link\",\"service\"],true,false]"))
             .lineColor("#808080").lineOpacity(0.01).lineWidth(1.0).lineEmissiveStrength(1.0).minZoom(detailMinZoom))
         // Mapbox's HD roads (the lanes it paints on motorways, where it has them): the middle line of every lane, for lining the lane
-        // guidance up with the painted lanes. Drawn almost invisibly, close in only, so the map can be asked where they are.
-        // Not on the lean maps (driver's display, its preview): nothing there ever asks
-        // laneCentresAlong, so the HD tiles were decoded at 1% opacity for nobody
-        if (!lean) try {
+        // guidance up with the painted lanes. Drawn almost invisibly, close in only, so the map can be asked where they are
+        try {
             addS(st, VectorSource.Builder("dl-hd").url("mapbox://mapbox.hd-road-v1").build())
             addL(st, LineLayer("dl-hdq", "dl-hd").sourceLayer("hd_road_centerlines").inSlot("bottom")
                 .lineColor("#808080").lineOpacity(0.01).lineWidth(1.0).lineEmissiveStrength(1.0).minZoom(15.5))
@@ -2209,7 +2165,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             try {
                 if (st.styleLayerExists("dl-poi-icons")) {
                     st.setStyleLayerProperty("dl-poi-icons", "filter", poiFilter())
-                    st.setStyleLayerProperty("dl-poi-icons", "visibility", com.mapbox.bindgen.Value.valueOf(if ((fuel || ev || park) && extrasShown()) "visible" else "none"))
+                    st.setStyleLayerProperty("dl-poi-icons", "visibility", com.mapbox.bindgen.Value.valueOf(if (fuel || ev || park) "visible" else "none"))
                 }
             } catch (e: Throwable) { }
         }
@@ -2244,7 +2200,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 .textAnchor(TextAnchor.TOP).textOffset(listOf(0.0, 1.3)).textOptional(true).textMaxWidth(8.0)
                 .minZoom(10.5)
             l.filter(Expression.fromRaw(poiFilter().toJson()))
-            if (!(poiFuel || poiEv || poiPark) || !extrasShown()) l.visibility(Visibility.NONE)
+            if (!(poiFuel || poiEv || poiPark)) l.visibility(Visibility.NONE)
             addL(st, l)
         } catch (e: Throwable) { android.util.Log.w("MapBinding", "place icons", e) }
     }
@@ -2300,7 +2256,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         }
     }
 
-    private fun brandLogoId(domain: String) = "dl-brand-logo-" + domain.replace(LOGO_ID_RX, "_")
+    private fun brandLogoId(domain: String) = "dl-brand-logo-" + domain.replace(Regex("[^a-z0-9.-]"), "_")
 
     private fun installBrandLogos(st: Style) {
         try {
@@ -2454,7 +2410,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun clusterPoiDomain(p: Overpass.ClusterPoi): String? =
         if (!clusterPoiLogos) null else Logos.domainFor(Place(p.name, "", p.pos, p.web))
 
-    private fun clusterLogoId(domain: String) = "dl-cpoi-logo-" + domain.replace(LOGO_ID_RX, "_")
+    private fun clusterLogoId(domain: String) = "dl-cpoi-logo-" + domain.replace(Regex("[^a-z0-9.-]"), "_")
 
     /** Fetches the logos these places need that aren't loaded yet, then puts them on the map. */
     private fun fetchClusterLogos(list: List<Overpass.ClusterPoi>) {
@@ -2659,9 +2615,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** Reads the roads on screen (every few seconds at most, in the background), for snapping your position to the road. */
     private fun refreshRoads() {
-        // on the lean maps the roads read here only place street lamps:
-        // lamps off, the full-screen query every 4 s has no consumer
-        if (lean && !lampsOn) return
         val st = style ?: return
         if (roadsQuerying || !canQuery() || !st.styleLayerExists("dl-roadq")) return
         val now = android.os.SystemClock.uptimeMillis()
@@ -3198,9 +3151,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      * (from an earlier route) are skipped, so a reroute usually needs little or nothing new.
      */
     private fun loadSignalsAlong(route: List<LL>) {
-        // on the lean panel map with its extras switched off, the main
-        // screen already searched these signals: don't duplicate it here
-        if (lean && !leanExtras) return
         if (route.size < 2 || route === sigRoute) return
         sigRoute = route
         val token = ++signalToken
@@ -3412,7 +3362,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .lineOpacity(trafficOpacity()).lineEmissiveStrength(1.0)
             .lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND)
             .minZoom(8.0)
-            .visibility(vis(trafficOn && extrasShown() && hudColour == null && !(routing && hideTraffic))),
+            .visibility(vis(trafficOn && hudColour == null && !(routing && hideTraffic))),
             // (the TomTom and OpenStreetMap maps have no layer slots: the traffic went on top of everything, and the green of the
             // free-flowing roads beside a motorway covered their names at night. It goes under the map's first names there.)
             labelBelow)
@@ -3878,7 +3828,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     private fun applyTraffic() {
-        try { layer("dl-traffic")?.visibility(vis(trafficOn && extrasShown() && hudColour == null && !(routing && hideTraffic))) } catch (e: Throwable) { }
+        try { layer("dl-traffic")?.visibility(vis(trafficOn && hudColour == null && !(routing && hideTraffic))) } catch (e: Throwable) { }
         try { (layer("dl-traffic") as? LineLayer)?.let { it.lineWidth(trafficWidth()); it.lineOffset(trafficOffset()); it.lineOpacity(trafficOpacity()) } } catch (e: Throwable) { }
     }
     // Driving with no route, the traffic lines are all there is to show it: they're drawn about 1.6 times as wide and fully solid,
@@ -5616,9 +5566,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     fun setFlow(on: Boolean) { flowWanted = on; syncFlow() }
 
     private fun syncFlow() {
-        // lean maps never get flowFrame() beats: a static band sat there,
-        // so the layer stays hidden instead of drawn unanimated
-        val want = flowWanted && routing && !lean
+        val want = flowWanted && routing
         if (want == flowOn) return
         flowOn = want
         main0.post {
@@ -6174,23 +6122,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private val spriteBmps = LinkedHashMap<String, Bitmap>()
     private var spriteBmp: Bitmap? = null
 
-    // coalesced to one run per frame turn: setMe and the camera move it
-    // triggers each asked for the model again in the same tick (2x pushModel,
-    // 3x placeLocator, 4x placeBeam a tick, JNI and full-view invalidation
-    // each). The queued run reads the final state, so nothing lags a frame
-    // behind the camera that asked last
-    private var modelQueued = false
-    private var locatorQueued = false
-
     /** Picks (and if needed draws, in the background) the picture for the current heading, map bearing and tilt. */
     private fun pushModel(force: Boolean) {
-        if (force) { modelQueued = false; pushModelNow(true); return }
-        if (modelQueued) return
-        modelQueued = true
-        main0.post { if (modelQueued) { modelQueued = false; pushModelNow(false) } }
-    }
-
-    private fun pushModelNow(force: Boolean) {
         if (locatorStyle == "flat" || modelOn) { placeLocator(); return }
         val cam = try { mbMap.cameraState } catch (e: Throwable) { return }
         modelZoom = cam.zoom
@@ -6347,12 +6280,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** Puts the locator view on the car's spot on screen (called after every camera move and every move of the car). */
     fun placeLocator() {
-        if (locatorQueued) return
-        locatorQueued = true
-        main0.post { if (locatorQueued) { locatorQueued = false; placeLocatorNow() } }
-    }
-
-    private fun placeLocatorNow() {
         try { placeBeam() } catch (e: Throwable) { }
         val v = locatorView
         val p = me
@@ -7482,7 +7409,6 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     companion object {
         private var tileCacheSized = false
-        private val LOGO_ID_RX = Regex("[^a-z0-9.-]")
         /** Stands in for the access token until one is entered (the map can't even be created without some token). */
         const val NO_TOKEN = "pk.none"
         /** The car shapes for the "Car" locator, in the order they're offered. */

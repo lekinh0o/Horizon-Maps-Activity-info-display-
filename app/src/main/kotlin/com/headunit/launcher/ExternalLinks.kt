@@ -24,9 +24,7 @@ object ExternalLinks {
         if (i == null) return null
         return when (i.action) {
             // (NAVIGATE: "navigate to …" from Gemini / Google Assistant on the phone)
-            Intent.ACTION_VIEW, "android.intent.action.NAVIGATE", "androidx.car.app.action.NAVIGATE" ->
-                i.dataString ?: listOf("query", "q", "destination", "address").firstNotNullOfOrNull { i.getStringExtra(it) }
-                    ?: i.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_VIEW, "android.intent.action.NAVIGATE", "androidx.car.app.action.NAVIGATE" -> i.dataString
             Intent.ACTION_SEND -> listOfNotNull(i.getStringExtra(Intent.EXTRA_SUBJECT), i.getStringExtra(Intent.EXTRA_TEXT)).joinToString("\n").ifBlank { null }
             else -> null
         }
@@ -74,10 +72,8 @@ object ExternalLinks {
         val text = raw.trim()
         if (text.isEmpty()) return null
         val lower = text.lowercase()
-        if (lower.startsWith("geo:") || lower.startsWith("geo.action:")) {
-            // geo.action custom actions without a place (mute, traffic, select_search_result…) are not destinations
-            if (lower.startsWith("geo.action:") && param(text, "q") == null && param(text, "query") == null) return null
-            val q = param(text, "q") ?: param(text, "query") ?: param(text, "destination")
+        if (lower.startsWith("geo:")) {
+            val q = param(text, "q")
             val label = q?.let { Regex("\\(([^)]*)\\)").find(it)?.groupValues?.get(1) }.orEmpty()
             // Gemini / Google Assistant: intent=add_a_stop is "add a stop at …" (the next stop, keeping where you're going);
             // without it (or intent=navigation) the place is the new destination
@@ -85,7 +81,7 @@ object ExternalLinks {
             val qp = ll(q)
             if (qp != null) return SharedTarget(qp, label.ifBlank { "Shared location" }, null, stop)
             if (!q.isNullOrBlank()) return SharedTarget(null, q, q.replace(Regex("\\([^)]*\\)"), "").trim(), stop)
-            val p = ll(text.substringAfter(':').substringBefore('?'))
+            val p = ll(text.removePrefix("geo:").substringBefore('?'))
             return if (p != null) SharedTarget(p, "Shared location", null, stop) else null
         }
         if (lower.startsWith("google.navigation:")) {
