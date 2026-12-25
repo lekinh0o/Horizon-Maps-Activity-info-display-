@@ -221,6 +221,18 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         item { SetSwitch("st-clu", L.t("Show on the panel"), L.t("On cars that offer it; applies when Android Auto reconnects"), cluster) { prefs.put(PreferenceKeys.CLUSTER_MAP, it) } }
                         item { SetSwitch("st-showfps", L.t("Show FPS"), L.t("Frames per second on the car screen and the driver's display, to compare performance settings"), prefs.showFps()) { prefs.put(PreferenceKeys.SHOW_FPS, it) } }
+                        item {
+                            SetChoice("st-perfprofile", L.t("Performance profile"),
+                                listOf("quality" to L.t("Quality"), "balanced" to L.t("Balanced"), "performance" to L.t("Performance")),
+                                prefs.perfProfile(),
+                                L.t("Quality, Balanced or Performance for the car screen and the driver's display, like a phone. Quality is exactly as today; the profile only caps, your other settings keep their values")) { prefs.put(PreferenceKeys.PERF_PROFILE, it) }
+                        }
+                        item {
+                            SetChoice("st-perfprofilepanel", L.t("Driver's display profile"),
+                                listOf("follow" to L.t("Follow general"), "quality" to L.t("Quality"), "balanced" to L.t("Balanced"), "performance" to L.t("Performance")),
+                                prefs.perfProfilePanelChoice(),
+                                L.t("Follow the general profile, or give the driver's display its own")) { prefs.put(PreferenceKeys.PERF_PROFILE_PANEL, it) }
+                        }
                         // the visual style, only while style by day and night is off: with it
                         // on, Day style and Night style below are what counts
                         if (cluster && !autoStyle) item {

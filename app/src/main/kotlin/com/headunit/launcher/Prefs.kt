@@ -775,6 +775,12 @@ internal object PreferenceKeys {
     const val VEHICLE_LIGHT_POST = "vehiclelightpost"
     /** Show FPS badge on the car screen and the driver's display (perf: measure before tuning). Off until picked. */
     const val SHOW_FPS = "showfps"
+    /** Performance profile, like a phone's: "quality" (exactly as before, until picked), "balanced" or
+     *  "performance", for the car screen and the driver's display together. The panel may follow it
+     *  ("follow", to start with) or wear its own. The profile only caps: individual controls keep
+     *  their own values and meaning, and returning to quality restores today's behaviour whole. */
+    const val PERF_PROFILE = "perfprofile"
+    const val PERF_PROFILE_PANEL = "perfprofilepanel"
     const val CLUSTER_ARROW_POLO_HEADLIGHT = "clusterarrowpoloheadlight"
     const val CLUSTER_ARROW_POLO_DRL = "clusterarrowpolodrl"
     const val CLUSTER_ARROW_POLO_TAILLIGHT = "clusterarrowpolotaillight"
@@ -1260,6 +1266,35 @@ class Prefs(ctx: Context) {
     fun vehicleLightPost(): Boolean = b(PreferenceKeys.VEHICLE_LIGHT_POST, false)
     /** FPS badge on both car surfaces; off until picked. */
     fun showFps(): Boolean = b(PreferenceKeys.SHOW_FPS, false)
+    /** The general performance profile: "quality" until picked, so nothing jumps. */
+    fun perfProfile(): String = s(PreferenceKeys.PERF_PROFILE, "quality")
+        .takeIf { it == "quality" || it == "balanced" || it == "performance" } ?: "quality"
+    /** The panel's own choice: "follow" until picked, or a profile of its own. */
+    fun perfProfilePanelChoice(): String = s(PreferenceKeys.PERF_PROFILE_PANEL, "follow")
+        .takeIf { it == "follow" || it == "quality" || it == "balanced" || it == "performance" }
+        ?: "follow"
+    /** The profile the driver's display actually wears. */
+    fun perfProfilePanel(): String =
+        perfProfilePanelChoice().takeIf { it != "follow" } ?: perfProfile()
+    /** Car-screen map redraw ceiling by profile. Quality adds no ceiling of
+     *  its own (today's automatic lands at 40; a frame rate picked by hand
+     *  still wins whole), balanced caps at 35, performance at 30. */
+    fun perfMapFpsCap(): Int = when (perfProfile()) {
+        "balanced" -> 35; "performance" -> 30; else -> 60 }
+    /** Car-screen camera beat ceiling by profile, same rule: quality uncapped
+     *  (today's automatic is 30), balanced 30, performance 24. */
+    fun perfCameraCap(): Int = when (perfProfile()) {
+        "balanced" -> 30; "performance" -> 24; else -> 60 }
+    /** Driver's-display pixel ratio factor by its profile (quality is the approved 1.3);
+     *  read when the cluster map is made, so it applies on reconnect. */
+    fun perfPanelPixelFactor(): Float = when (perfProfilePanel()) {
+        "balanced" -> 1.15f; "performance" -> 1.0f; else -> 1.3f }
+    /** The breathing size the profile allows: the picked value whole in quality,
+     *  capped at 50 in balanced, still in performance. The stored value never moves. */
+    fun effectiveBreath(): Int = when (perfProfilePanel()) {
+        "balanced" -> minOf(clusterArrowPoloBreath(), 50)
+        "performance" -> 0
+        else -> clusterArrowPoloBreath() }
     /** One of the Polo's lights: "auto" (DRL alone by day, every light by night),
      *  "on" or "off"; automatic until another is picked. */
     fun clusterArrowPoloLight(key: String): String =

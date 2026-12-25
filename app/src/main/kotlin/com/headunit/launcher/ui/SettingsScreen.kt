@@ -2646,7 +2646,8 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // the essential controls below need no disclosure; everything
             // else the old tabs held opens Advanced on its disclosure
             val essential = h in setOf(
-                "Show on the panel", "Visual style", "HUD colour", "Text size",
+                "Show on the panel", "Show FPS", "Performance profile",
+                "Driver's display profile", "Visual style", "HUD colour", "Text size",
                 "Custom dimensions", "Map width", "Map height",
                 "Display container (overlay)", "Container position",
                 "Container width", "Container height", "Container colour", "Show alerts")
@@ -2663,6 +2664,10 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
     SGroup {
         SToggle(prefs, L.t("Show on the panel"), PreferenceKeys.CLUSTER_MAP, true, L.t("On cars that offer it; applies when Android Auto reconnects"))
         SToggle(prefs, L.t("Show FPS"), PreferenceKeys.SHOW_FPS, false, L.t("Frames per second on the car screen and the driver's display, to compare performance settings"))
+        SChoice(L.t("Performance profile"), listOf("quality" to L.t("Quality"), "balanced" to L.t("Balanced"), "performance" to L.t("Performance")), prefs.perfProfile(),
+            L.t("Quality, Balanced or Performance for the car screen and the driver's display, like a phone. Quality is exactly as today; the profile only caps, your other settings keep their values")) { prefs.put(PreferenceKeys.PERF_PROFILE, it) }
+        SChoice(L.t("Driver's display profile"), listOf("follow" to L.t("Follow general"), "quality" to L.t("Quality"), "balanced" to L.t("Balanced"), "performance" to L.t("Performance")), prefs.perfProfilePanelChoice(),
+            L.t("Follow the general profile, or give the driver's display its own")) { prefs.put(PreferenceKeys.PERF_PROFILE_PANEL, it) }
         if (cluster) {
             // the style by context: off, the style picked in the selector is
             // the style, as always; on, day and night each wear their own,
@@ -3810,11 +3815,21 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
     // let go on leaving, set up as the cluster's is: MSAA 2 and the same
     // 20 fps cap, not MSAA 4 uncapped as it was
     var map by remember { mutableStateOf<MapBinding?>(null) }
+    // performance profile: the preview's MSAA follows the panel profile
+    // (2 in quality/balanced, off in performance); a profile change remakes
+    // this preview map alone, never the panel's
+    val previewSmoothing = if (prefs.perfProfilePanel() == "performance") 1 else 2
+    var mapSmoothing by remember { mutableStateOf(2) }
+    if (map != null && mapSmoothing != previewSmoothing) {
+        try { map?.destroy() } catch (e: Throwable) { }
+        map = null
+    }
     if (map == null && !vehicleOnly && !arrowHud &&
         prefs.b(PreferenceKeys.CLUSTER_MAP, true)) {
         val dens = ctx.resources.displayMetrics.density
+        mapSmoothing = previewSmoothing
         map = MapBinding(ctx, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f),
-            smoothing = 2, lean = true).apply {
+            smoothing = previewSmoothing, lean = true).apply {
             setMaxFps(20)
             setTheme("immersive")
             setFlags(prefs.b(PreferenceKeys.FLAGS_3D, true))
@@ -4128,7 +4143,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 prefs.s(PreferenceKeys.CAR_COLOUR, "#F4F5F7"))
             val poloAngle = prefs.clusterArrowPoloAngle()
             val poloCam = prefs.clusterArrowPoloCam()
-            val poloBreath = prefs.clusterArrowPoloBreath()
+            val poloBreath = prefs.effectiveBreath()
             // the full lighting for the 3D model, read here for the same reason:
             // the fifteen fixed ids' modes and intensities, by id
             val poloLightModes = prefs.vehicleLightModes()

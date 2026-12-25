@@ -122,7 +122,7 @@ private fun carSlotTint(engine: NavEngine, id: String, c: Vw): Color = when (eng
  * one. Still, it reads near 0 instead of inventing a number.
  */
 @Composable
-private fun FpsBadge() {
+private fun FpsBadge(prefs: com.headunit.launcher.Prefs) {
     val view = LocalView.current
     var fps by remember { mutableStateOf(0) }
     DisposableEffect(view) {
@@ -130,16 +130,19 @@ private fun FpsBadge() {
         view.viewTreeObserver.addOnDrawListener(listener)
         onDispose { try { view.viewTreeObserver.removeOnDrawListener(listener) } catch (e: Exception) { } }
     }
+    var profile by remember { mutableStateOf("") }
     LaunchedEffect(view) {
         var last = FpsDraws.car
         while (true) {
             kotlinx.coroutines.delay(1000)
             fps = FpsDraws.car - last
             last = FpsDraws.car
+            profile = L.t(when (prefs.perfProfile()) {
+                "balanced" -> "Balanced"; "performance" -> "Performance"; else -> "Quality" })
         }
     }
     Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.TopEnd) {
-        Text("$fps fps", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        Text(if (profile.isEmpty()) "$fps fps" else "$fps fps · $profile", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.clip(RoundedCornerShape(8.dp))
                 .background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 3.dp))
     }
@@ -177,7 +180,7 @@ fun CarOverlay(engine: NavEngine, area: State<android.graphics.Rect?>, dark: Sta
             CompositionLocalProvider(LocalVw provides v) {
                 Box(Modifier.fillMaxSize()) {
                     CarScreen(engine, area.value, actions, onCover)
-                    if (engine.prefs.showFps()) FpsBadge()
+                    if (engine.prefs.showFps()) FpsBadge(engine.prefs)
                 }
             }
         }

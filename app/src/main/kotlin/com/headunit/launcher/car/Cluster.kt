@@ -159,9 +159,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // with edge smoothing: the driver's display has few pixels, and without it the edges of the buildings and roads were
             // jagged and flickered as the map moved (zoidbergdk #566). 2x is enough at this size (4x was the
             // single most cuttable GPU cost on this second map, for no visible gain over 2x)
-            // pixelRatio stays x1.3 (approved quality); the lean flag only
-            // drops work this map never consumes
-            val m = MapBinding(p.context, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f), smoothing = 2, lean = true)
+            // pixelRatio x1.3 in quality (approved), x1.15 balanced, x1.0
+            // performance, by the panel's performance profile; read here, so
+            // a change applies when Android Auto reconnects. The floor moves
+            // with the factor, or a low-dpi display would supersample past it
+            val pf = Prefs(p.context.applicationContext).perfPanelPixelFactor()
+            val m = MapBinding(p.context, true, 1f, (dens * pf).coerceIn(pf - 0.05f, 2.5f), smoothing = 2, lean = true)
             // the camera beat here is ~15/s: cap the render at 20 so the map's own animations
             // (flowing light, blinking) can't run free at 60 between camera moves, with headroom
             // over the beat so no camera update is ever dropped by the cap
@@ -932,7 +935,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (now - fpsLastAt >= 1000L) {
             val fps = com.headunit.launcher.ui.FpsDraws.cluster - fpsLastCount
             fpsLastCount = com.headunit.launcher.ui.FpsDraws.cluster; fpsLastAt = now
-            v.text = "$fps fps"
+            val profile = com.headunit.launcher.L.t(when (prefs.perfProfilePanel()) {
+                "balanced" -> "Balanced"; "performance" -> "Performance"; else -> "Quality" })
+            v.text = "$fps fps · $profile"
         }
     }
 
@@ -1415,7 +1420,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             sizePct = prefs.clusterArrowPoloSize(),
             px = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0).coerceIn(-2000, 2000),
             py = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0).coerceIn(-2000, 2000),
-            breathPct = prefs.clusterArrowPoloBreath(),
+            breathPct = prefs.effectiveBreath(),
             lightModes = prefs.vehicleLightModes().mapKeys { LightId.of(it.key) },
             lightPcts = prefs.vehicleLightPcts().mapKeys { LightId.of(it.key) },
             lightsBreathing = prefs.b(PreferenceKeys.CLUSTER_ARROW_POLO_LIGHTBREATH, true),
@@ -1627,7 +1632,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             poloSize = prefs.clusterArrowPoloSize(),
             poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0).coerceIn(-2000, 2000),
             poloPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0).coerceIn(-2000, 2000),
-            poloBreath = prefs.clusterArrowPoloBreath(),
+            poloBreath = prefs.effectiveBreath(),
             turnOn = arrowTurnOn,
         )
     }

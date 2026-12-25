@@ -5466,6 +5466,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** Cool running is on now. */
     @Volatile var coolOn = false
         private set
+    private var appliedDetailKey = ""
     private fun updateCool() {
         val mode = prefs.s(PreferenceKeys.CAR_COOL, "off")
         val h = heatLevel
@@ -5474,13 +5475,25 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             "auto" -> if (coolOn) h > android.os.PowerManager.THERMAL_STATUS_NONE else h >= android.os.PowerManager.THERMAL_STATUS_MODERATE
             else -> false
         }
-        if (want == coolOn) return
+        // the performance profile's top step wears the same lite detail cool
+        // running does (never below the picked detail's own floor); the
+        // applied key makes a profile change land live, within the second,
+        // without touching the cool-running switch or the detail setting
+        val liteWanted = want || prefs.perfProfile() == "performance"
+        val detail = if (liteWanted) (if (prefs.mapDetail() == "lightest") "lightest" else "lite")
+            else prefs.mapDetail()
+        val key = "$want|$detail"
+        if (key == appliedDetailKey) return
+        val coolChanged = want != coolOn
+        appliedDetailKey = key
         coolOn = want
         scope.launch {
             try {
-                map.setMapDetail(if (want) (if (prefs.mapDetail() == "lightest") "lightest" else "lite") else prefs.mapDetail())
-                map.lampsEnabled(!want && prefs.b(PreferenceKeys.LAMPS, DeviceClass.strong()))
-                map.setNoEffects(want)
+                map.setMapDetail(detail)
+                if (coolChanged) {
+                    map.lampsEnabled(!want && prefs.b(PreferenceKeys.LAMPS, DeviceClass.strong()))
+                    map.setNoEffects(want)
+                }
             } catch (e: Exception) { }
         }
     }
@@ -5498,10 +5511,14 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val want = if (p == "auto") autoFps else (p.toIntOrNull() ?: 30).coerceIn(15, 60)
             // a hot phone or battery saver: fewer frames, whatever is chosen (60 a second on a phone running Android Auto drained
             // the battery and made it hot, and a hot phone slows itself down, which made the arrow lag)
-            glideFps = minOf(want, heatCap(), if (coolOn) 30 else 60)
+            // performance profile caps the car screen only (camera -/30/24,
+            // map redraw -/35/30); quality adds no cap of its own, and
+            // heat/cool-running still cap below it whenever they bite
+            glideFps = minOf(want, heatCap(), if (coolOn) 30 else 60,
+                if (isCar) prefs.perfCameraCap() else 60)
             // cap the map's own redraw a step above the camera beat (never at it, which dropped
             // updates): its animations no longer run free at 60 between camera moves
-            map.setMaxFps(minOf(60, glideFps + 10))
+            map.setMaxFps(minOf(60, glideFps + 10, if (isCar) prefs.perfMapFpsCap() else 60))
             if (isCar) updateCool()
         }
         // with another app in front (guidance carrying on in the background) a few updates a second is plenty: nobody sees the map

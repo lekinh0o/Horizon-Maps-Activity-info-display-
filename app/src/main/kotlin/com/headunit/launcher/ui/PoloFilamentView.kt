@@ -142,6 +142,16 @@ class PoloFilamentView(
     // off keeps the approved quality whole (bloom 384/6, HDR HIGH,
     // confirmation at full resolution)
     private var lightPost = false
+    // performance profile the panel wears (quality until picked): balanced
+    // and performance turn the light post-processing on by themselves, and
+    // performance drops bloom whole and keeps only the beams' core shell.
+    // The etapa-3 switch keeps its own value and meaning underneath.
+    private var perfPanel = "quality"
+    private fun readPerf() {
+        val prefs = Prefs(context.applicationContext)
+        perfPanel = prefs.perfProfilePanel()
+        lightPost = prefs.vehicleLightPost() || perfPanel != "quality"
+    }
     private var destroyed = false
     private var engine: Engine? = null
     private var renderer: Renderer? = null
@@ -258,9 +268,7 @@ class PoloFilamentView(
         vw.scene = sc
         // a touch of bloom, so the lit lamps glow the way the sprite's do -
         // at night only: by day it was a full-screen pass for nothing
-        lightPost = try {
-            Prefs(context.applicationContext).vehicleLightPost()
-        } catch (e: Throwable) { false }
+        try { readPerf() } catch (e: Throwable) { lightPost = false }
         applyPostProcessing(vw)
         applyRenderScale()
 
@@ -343,7 +351,7 @@ class PoloFilamentView(
     private fun applyPostProcessing(vw: View) {
         try {
             vw.bloomOptions = vw.bloomOptions.apply {
-                enabled = night
+                enabled = night && perfPanel != "performance"
                 resolution = if (lightPost) 192 else 384
                 levels = if (lightPost) 5 else 6
             }
@@ -607,11 +615,11 @@ class PoloFilamentView(
         }
         val colourChanged = colour != this.colour
         val nightChanged = night != this.night
-        val lightPostNow = try {
-            Prefs(context.applicationContext).vehicleLightPost()
-        } catch (e: Throwable) { lightPost }
-        val lightPostChanged = lightPostNow != lightPost
-        lightPost = lightPostNow
+        val perfBefore = perfPanel
+        val lightPostBefore = lightPost
+        try { readPerf() } catch (e: Throwable) { }
+        val lightPostChanged = lightPost != lightPostBefore || perfPanel != perfBefore
+        val beamsCoreChanged = (perfPanel == "performance") != (perfBefore == "performance")
         val profileChanged = lightProfileJson != this.lightProfileJson
         this.active = active
         this.colour = colour
@@ -680,6 +688,21 @@ class PoloFilamentView(
             if (lightPostChanged) {
                 if (!bloomRetried) view?.let { v -> applyPostProcessing(v) }
                 applyRenderScale()
+                dirtyFrames = maxOf(dirtyFrames, 12); postFrame()
+            }
+            if (beamsCoreChanged && !vehicleChanged && !profileChanged) {
+                // core-only beams on/off: rebuild the cones with the shells
+                // the profile allows, from the state already in force
+                try {
+                    val inForce = profile
+                    val model = asset
+                    val mats = orderedMats
+                    if (inForce != null && model != null && mats != null)
+                        modelInfo?.let { buildBeams(inForce, it, mats, model) }
+                } catch (e: Throwable) {
+                    Log.w("HorizonVehicle", "light beams not rebuilt for profile", e)
+                    destroyBeams()
+                }
                 dirtyFrames = maxOf(dirtyFrames, 12); postFrame()
             }
             if (nightChanged) {
@@ -885,8 +908,12 @@ class PoloFilamentView(
         // source material was compiled with
         val sides = 24
         val rings = 15
-        val shellScales = floatArrayOf(1.0f, 0.66f, 0.36f)
-        val shellWeights = floatArrayOf(0.20f, 0.50f, 1.0f)
+        // performance profile: core shell only (4 draws, not 12); the core
+        // keeps its own scale and weight, so the beam narrows, never brightens
+        val shellScales = if (perfPanel == "performance") floatArrayOf(0.36f)
+            else floatArrayOf(1.0f, 0.66f, 0.36f)
+        val shellWeights = if (perfPanel == "performance") floatArrayOf(1.0f)
+            else floatArrayOf(0.20f, 0.50f, 1.0f)
         val stride = 40
         val vertexData = ByteBuffer.allocateDirect(
             shellScales.size * rings * (sides + 1) * stride)

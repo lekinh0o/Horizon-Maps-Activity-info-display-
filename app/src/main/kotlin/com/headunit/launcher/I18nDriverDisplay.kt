@@ -496,6 +496,14 @@ internal object I18nDriverDisplay {
         "Smaller bloom, medium HDR buffer and a scaled import confirmation; off keeps full quality",
         "Show FPS",
         "Frames per second on the car screen and the driver's display, to compare performance settings",
+        "Performance profile",
+        "Quality, Balanced or Performance for the car screen and the driver's display, like a phone. Quality is exactly as today; the profile only caps, your other settings keep their values",
+        "Quality",
+        "Balanced",
+        "Performance",
+        "Driver's display profile",
+        "Follow the general profile, or give the driver's display its own",
+        "Follow general",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -989,6 +997,14 @@ internal object I18nDriverDisplay {
         "Bloom menor, buffer HDR médio e confirmação de importação em escala; desligado mantém a qualidade total",
         "Mostrar FPS",
         "Quadros por segundo na multimídia e no painel do motorista, para comparar ajustes de desempenho",
+        "Perfil de desempenho",
+        "Qualidade, Equilibrado ou Desempenho para a multimídia e o painel do motorista, como no smartphone. Qualidade é exatamente como hoje; o perfil só limita, os outros ajustes mantêm os valores",
+        "Qualidade",
+        "Equilibrado",
+        "Desempenho",
+        "Perfil do ecrã do condutor",
+        "Seguir o perfil geral, ou dar ao ecrã do condutor um perfil próprio",
+        "Seguir o geral",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1480,6 +1496,14 @@ internal object I18nDriverDisplay {
         "Bloom menor, buffer HDR médio e confirmação de importação em escala; desligado mantém a qualidade total",
         "Mostrar FPS",
         "Quadros por segundo na multimídia e no painel do motorista, para comparar ajustes de desempenho",
+        "Perfil de desempenho",
+        "Qualidade, Equilibrado ou Desempenho para a multimídia e o painel do motorista, como no smartphone. Qualidade é exatamente como hoje; o perfil só limita, os outros ajustes mantêm os valores",
+        "Qualidade",
+        "Equilibrado",
+        "Desempenho",
+        "Perfil do painel do motorista",
+        "Seguir o perfil geral, ou dar ao painel do motorista um perfil próprio",
+        "Seguir o geral",
     ),
     )
 
