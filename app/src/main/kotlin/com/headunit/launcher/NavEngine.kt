@@ -9828,6 +9828,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var onRoad by mutableStateOf("")
     private var limitRoad = ""
     private var roadShown = ""
+    /** The current-road pill text as the main screen shows it (name, town under it), for the driver's display to mirror. */
+    val roadPill: String get() = roadShown
 
     private var limitRoadAt = 0L
     private var limitRoadHead = -1.0

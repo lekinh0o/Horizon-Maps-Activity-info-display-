@@ -370,6 +370,21 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 prefs.clusterCardTripOn(editStyle)) {
                                 prefs.put(prefs.clusterCardTripKey(editStyle), it) } }
                         }
+                        if (cluster && editStyle != "arrow" && prefs.clusterCardSplit()) {
+                            item { SetSwitch("st-cluroadpill", L.t("Road name at the arrow"),
+                                L.t("Blue pill under the arrow, as on the main screen"),
+                                prefs.clusterRoadPillOn(editStyle)) {
+                                prefs.put(prefs.clusterRoadPillKey(editStyle), it) } }
+                            if (prefs.clusterRoadPillOn(editStyle)) {
+                                val roadPct = prefs.clusterRoadPillSize(editStyle)
+                                item { SetStepper("st-cluroadpillsize", L.t("Road name size"),
+                                    "$roadPct %",
+                                    minus = { prefs.put(prefs.clusterRoadPillSizeKey(editStyle),
+                                        (roadPct - 10).coerceIn(70, 200)) },
+                                    plus = { prefs.put(prefs.clusterRoadPillSizeKey(editStyle),
+                                        (roadPct + 10).coerceIn(70, 200)) }) }
+                            }
+                        }
                         if (cluster && editStyle != "arrow" && prefs.clusterCardSplit() &&
                             prefs.clusterCardTripOn(editStyle)) {
                             val tripPxKey = if (editStyle == "hud")

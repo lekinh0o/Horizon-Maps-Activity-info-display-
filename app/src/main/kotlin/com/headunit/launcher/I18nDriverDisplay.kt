@@ -504,6 +504,10 @@ internal object I18nDriverDisplay {
         "Driver's display profile",
         "Follow the general profile, or give the driver's display its own",
         "Follow general",
+        "Road name at the arrow",
+        "Blue pill under the arrow, as on the main screen",
+        "Road name size",
+        "The name of the road you're on, under your arrow",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -1005,6 +1009,10 @@ internal object I18nDriverDisplay {
         "Perfil do ecrã do condutor",
         "Seguir o perfil geral, ou dar ao ecrã do condutor um perfil próprio",
         "Seguir o geral",
+        "Nome da rua na seta",
+        "Pílula azul debaixo da seta, como no ecrã principal",
+        "Tamanho do nome da rua",
+        "O nome da rua onde está, debaixo da sua seta",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1504,6 +1512,10 @@ internal object I18nDriverDisplay {
         "Perfil do painel do motorista",
         "Seguir o perfil geral, ou dar ao painel do motorista um perfil próprio",
         "Seguir o geral",
+        "Nome da rua na seta",
+        "Pill azul embaixo da seta, igual à multimídia",
+        "Tamanho do nome da rua",
+        "O nome da rua onde você está, embaixo da sua seta",
     ),
     )
 

@@ -744,6 +744,14 @@ internal object PreferenceKeys {
     const val CLUSTER_CARD_TRIP_H = "clustercardtriph"
     const val CLUSTER_HUD_CARD_TRIP_W = "clusterhudcardtripw"
     const val CLUSTER_HUD_CARD_TRIP_H = "clusterhudcardtriph"
+    /** Current-road pill fixed under the locator arrow, as the main screen
+     *  draws it (MapBinding.placeLocator): own switch and size per map style
+     *  (Classic/Immersive), on at 100% to start with. Position is the
+     *  locator's, as on the main screen - no nudge keys. */
+    const val CLUSTER_ROAD_PILL_ON = "clusterroadpillon"
+    const val CLUSTER_HUD_ROAD_PILL_ON = "clusterhudroadpillon"
+    const val CLUSTER_ROAD_PILL_SIZE = "clusterroadpillsize"
+    const val CLUSTER_HUD_ROAD_PILL_SIZE = "clusterhudroadpillsize"
     const val CLUSTER_CARD_TRIP_PX = "clustercardtrippx"
     const val CLUSTER_CARD_TRIP_PY = "clustercardtrippy"
     const val CLUSTER_HUD_CARD_TRIP_PX = "clusterhudcardtrippx"
@@ -1453,6 +1461,12 @@ class Prefs(ctx: Context) {
         "arrow" -> PreferenceKeys.CLUSTER_ARROW_CARD_TRIP_ON
         else -> PreferenceKeys.CLUSTER_CARD_TRIP_ON }
     fun clusterCardTurnOn(style: String): Boolean = b(clusterCardTurnKey(style), true)
+    fun clusterRoadPillKey(style: String): String =
+        if (style == "hud") PreferenceKeys.CLUSTER_HUD_ROAD_PILL_ON else PreferenceKeys.CLUSTER_ROAD_PILL_ON
+    fun clusterRoadPillSizeKey(style: String): String =
+        if (style == "hud") PreferenceKeys.CLUSTER_HUD_ROAD_PILL_SIZE else PreferenceKeys.CLUSTER_ROAD_PILL_SIZE
+    fun clusterRoadPillOn(style: String): Boolean = b(clusterRoadPillKey(style), true)
+    fun clusterRoadPillSize(style: String): Int = i(clusterRoadPillSizeKey(style), 100).coerceIn(70, 200)
     fun clusterCardTripOn(style: String): Boolean = b(clusterCardTripKey(style), true)
     fun clusterCardTripWH(): Pair<Int, Int> =
         clusterCompWH(PreferenceKeys.CLUSTER_CARD_TRIP_W, PreferenceKeys.CLUSTER_CARD_TRIP_H, 100, 10, 200)

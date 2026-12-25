@@ -1134,6 +1134,18 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 } else m.setLocator("arrow", hud ?: prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6"))
             } catch (x: Exception) { }
         }
+        // the current-road pill fixed under the locator arrow, mirrored from
+        // the main screen: its MapBinding already anchors roadView to the
+        // locator pixel on every camera/car move (placeLocator), blue pill,
+        // name and town - this display simply never fed it a name. Split
+        // card only: with the one card the turn's road stays in the card.
+        // No road known, switch off or one card: empty name hides the pill.
+        try {
+            val pillStyle = if (hudOn) "hud" else "classic"
+            m.setRoadNameScale(prefs.clusterRoadPillSize(pillStyle) / 100f)
+            m.setRoadName(if (prefs.clusterCardSplit() && prefs.clusterRoadPillOn(pillStyle))
+                e?.roadPill.orEmpty() else "")
+        } catch (x: Exception) { }
         // the arrival flag and the turn arrow on the map, mirrored from the main screen's engine: the cluster
         // never asked for either, so it showed the blue route alone while the main screen drew both
         val dest = if (route.isNotEmpty()) e?.dest?.pos else null
@@ -1977,9 +1989,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (turnText.isNotEmpty()) {
             try { cardArrow?.setImageResource(com.headunit.launcher.NavService.arrowRes(parts.getOrNull(0).orEmpty(), e?.mirrored != true, e?.roundaboutClockwise == true)) } catch (x: Exception) { }
             cardDist?.text = parts.getOrNull(1).orEmpty()
-            // split: current road under the arrow, omitted while unknown;
-            // one card: the next turn's road, as it has always been
-            val road = if (split) roadNow.take(32) else parts.getOrNull(2).orEmpty()
+            // split: no road in the card - the current road rides in the
+            // blue pill fixed under the locator arrow, as the main screen
+            // draws it; one card: the next turn's road, as it has always been
+            val road = if (split) "" else parts.getOrNull(2).orEmpty()
             cardStreet?.text = road; cardStreet?.visibility = if (road.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         }
         if (split) {

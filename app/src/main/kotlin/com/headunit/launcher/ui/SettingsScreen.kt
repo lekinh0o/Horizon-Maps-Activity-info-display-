@@ -3080,6 +3080,13 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                     L.t("Arrow, distance and current road"))
                 SToggle(prefs, L.t("Arrival block"), prefs.clusterCardTripKey(editing), true,
                     L.t("Arrival hour and time left"))
+                SToggle(prefs, L.t("Road name at the arrow"), prefs.clusterRoadPillKey(editing), true,
+                    L.t("Blue pill under the arrow, as on the main screen"))
+                if (prefs.clusterRoadPillOn(editing)) SStepper(L.t("Road name size"),
+                    prefs.clusterRoadPillSize(editing).toFloat(), 70f..200f, "%",
+                    sub = L.t("The name of the road you're on, under your arrow"),
+                    steps = 12, reset = 100f) {
+                    prefs.put(prefs.clusterRoadPillSizeKey(editing), it) }
             }
             // one item per place: picking the timeline's place swaps the two
             SChoice(L.t("Card place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
@@ -4458,10 +4465,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         Text(if (guiding && turn != null) Geo.fmtDist(turn.dist, imp) else "300 m",
                             color = Color.White, fontWeight = FontWeight.Bold,
                             fontSize = (17 * k * textK * cardContent).sp, maxLines = 1)
-                        val cardRoad = if (splitCard) {
-                            if (guiding) engine.roadNow.substringBefore('\n').trim().take(32)
-                            else L.t("Current road")
-                        } else if (guiding && turn != null) listOf(
+                        // split: no road in the card, it rides in the blue
+                        // pill under the arrow (drawn below in the preview)
+                        val cardRoad = if (splitCard) ""
+                        else if (guiding && turn != null) listOf(
                             if (turn.maneuver.uppercase().startsWith("ROUNDABOUT") && turn.exit > 0)
                                 L.t("Take exit {0}", turn.exit) else "",
                             turn.street.take(32),
@@ -4485,6 +4492,25 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                     fontSize = (13 * k * textK * cardContent).sp, maxLines = 3,
                     modifier = Modifier.padding(horizontal = (12 * k * cardContent).dp,
                         vertical = (4 * k * cardContent).dp))
+            }
+            // split card's current-road pill in the preview: blue, centred
+            // under where the locator sits, as the display anchors it to
+            // the arrow; size follows its stepper
+            if (splitCard && prefs.clusterRoadPillOn(splitStyle)) Box(
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = (64 * k).dp),
+                contentAlignment = Alignment.Center) {
+                val roadPct = prefs.clusterRoadPillSize(splitStyle) / 100f
+                Text(if (guiding) engine.roadNow.substringBefore('\n').trim()
+                        .ifBlank { L.t("Current road") } else L.t("Current road"),
+                    color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = (14 * k * roadPct).sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF2F7FC4))
+                        .padding(horizontal = (16 * k * roadPct).dp,
+                            vertical = (6 * k * roadPct).dp))
             }
             // split card's arrival pill in the preview, bottom centre, its own
             // size and nudges, as on the display
