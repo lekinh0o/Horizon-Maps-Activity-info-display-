@@ -188,13 +188,15 @@ class PoloFilamentView(
     // back and gathers the most light, while one grazing the edge
     // crosses only the halo: that accumulation is the volumetric
     // diffusion, a radial gradient with no hard silhouette, and the
-    // many short segments along the throw make the longitudinal
-    // gradient just as smooth. No custom shader anywhere.
+    // vertex alpha along the throw makes the longitudinal gradient
+    // just as smooth. One primitive per shell (perf etapa 2): the
+    // falloff that used to ride one material per segment is baked
+    // into the vertex alpha, so four beams draw in 12 calls, not
+    // 168. No custom shader anywhere.
     private class Beam(
         val entity: Int,
         val mats: Array<MaterialInstance>,
         val weights: FloatArray,
-        val segments: Int,
         val low: Boolean,
     ) {
         var visible = false
@@ -826,15 +828,18 @@ class PoloFilamentView(
         }
         val modelCentreX = (info.minX + info.maxX) / 2.0f
 
-        // one shared segmented cone per shell: unit length along +Z,
-        // radius growing from the lens to the throw's end. Fourteen
-        // short segments, each with its own material fading with
-        // distance, plus the vertex alpha interpolated between rings,
-        // give a continuous gradient instead of visible steps. The
-        // shells share the throw but not the girth: halo widest and
-        // faintest, core narrowest and brightest. Both windings are
-        // emitted, so the cone reads from every angle whatever
-        // culling the source material was compiled with
+        // one shared cone per shell: unit length along +Z, radius
+        // growing from the lens to the throw's end. The rings exist
+        // only to carry the vertex alpha: the old per-segment
+        // material falloff (1-t)^1.7 times the old vertex alpha
+        // (1-t)^1.35 is the single (1-t)^3.05 baked below, so the
+        // longitudinal gradient is the same curve, interpolated
+        // continuously instead of stepped per segment, and each
+        // shell draws as one primitive. The shells share the throw
+        // but not the girth: halo widest and faintest, core
+        // narrowest and brightest. Both windings are emitted, so
+        // the cone reads from every angle whatever culling the
+        // source material was compiled with
         val sides = 24
         val rings = 15
         val shellScales = floatArrayOf(1.0f, 0.66f, 0.36f)
@@ -862,8 +867,9 @@ class PoloFilamentView(
                 vertexData.put(255.toByte()); vertexData.put(255.toByte())
                 vertexData.put(255.toByte())
                 // vertex alpha multiplies the base colour between
-                // rings: strong at the lens, gone at the tip
-                vertexData.put((Math.pow(1.0 - t, 1.35) * 255)
+                // rings: strong at the lens, gone at the tip. The
+                // exponent carries both old falloffs (see above)
+                vertexData.put((Math.pow(1.0 - t, 3.05) * 255)
                     .toInt().toByte())
                 vertexData.putFloat(side / sides.toFloat())
                 vertexData.putFloat(t)
@@ -943,9 +949,9 @@ class PoloFilamentView(
             val sinP = kotlin.math.sin(pitch).toFloat()
             for (x in xs) {
                 val entity = EntityManager.get().create()
-                // one material per shell per segment, halo first so
-                // the core draws over the diffusion, never under it
-                val beamMats = Array(shellScales.size * segments) {
+                // one material per shell, halo first so the core
+                // draws over the diffusion, never under it
+                val beamMats = Array(shellScales.size) {
                     val inst = sourceMaterial.createInstance()
                     // a fresh instance wears the material's defaults,
                     // not the source's values; texture slots are put
@@ -972,16 +978,18 @@ class PoloFilamentView(
                     inst
                 }
                 val builder = RenderableManager.Builder(
-                    shellScales.size * segments)
+                    shellScales.size)
                     .boundingBox(Box(0.0f, 0.0f, 0.5f, 1.0f, 1.0f, 0.5f))
                     .castShadows(false)
                     .receiveShadows(false)
                     .culling(false)
                 for (prim in beamMats.indices) {
+                    // the whole shell in one draw: its segment
+                    // indices already lie contiguous in the buffer
                     builder.geometry(prim,
                         RenderableManager.PrimitiveType.TRIANGLES,
-                        vb, ib, prim * indicesPerSegment,
-                        indicesPerSegment)
+                        vb, ib, prim * segments * indicesPerSegment,
+                        segments * indicesPerSegment)
                     builder.material(prim, beamMats[prim])
                 }
                 builder.build(eng, entity)
@@ -999,9 +1007,9 @@ class PoloFilamentView(
                     x, originY, originZ, 1.0f,
                 ))
                 val weights = FloatArray(beamMats.size) {
-                    shellWeights[it / segments]
+                    shellWeights[it]
                 }
-                beams.add(Beam(entity, beamMats, weights, segments, low))
+                beams.add(Beam(entity, beamMats, weights, low))
             }
         }
         // the high beam throws the longer, rounder beam; the low beam
@@ -1040,19 +1048,16 @@ class PoloFilamentView(
             if (kotlin.math.abs(level - beam.lastLevel) < 0.01f) continue
             beam.lastLevel = level
             for (i in beam.mats.indices) {
-                // the falloff along the throw, sampled at each
-                // segment's middle: bright at the lens, gone at the
-                // tip, in emissive (which the bloom picks up, so the
-                // core glows) over a faint transparent body. The
-                // shell's weight is the radial gradient: core full,
+                // the falloff along the throw rides the vertex
+                // alpha now; what the material carries is the
+                // shell's weight, the radial gradient: core full,
                 // halo a whisper, so the edge dissolves instead of
-                // ending. Both lamps burn warm - headlight warm
-                // white, low beam deeper amber and a touch denser, the
-                // way it scatters in mist
-                val segment = i % beam.segments
-                val t = (segment + 0.5) / beam.segments.toDouble()
-                val falloff = Math.pow(1.0 - t, 1.7).toFloat() *
-                    beam.weights[i]
+                // ending, in emissive (which the bloom picks up, so
+                // the core glows) over a faint transparent body.
+                // Both lamps burn warm - headlight warm white, low
+                // beam deeper amber and a touch denser, the way it
+                // scatters in mist
+                val falloff = beam.weights[i]
                 val mat = beam.mats[i]
                 try {
                     if (beam.low) {
