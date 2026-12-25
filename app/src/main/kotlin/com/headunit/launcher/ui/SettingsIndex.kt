@@ -364,6 +364,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Vehicle view angle", "40° is the front three-quarter, 0° the side, 220° the rear three-quarter", "No route (Arrow HUD)", 20),
     SettingRef("Vehicle camera height", "How high the camera looks at the breathing vehicle", "No route (Arrow HUD)", 20),
     SettingRef("Vehicle position", "Move the breathing vehicle with the arrows on the driver's display", "No route (Arrow HUD)", 20),
+    SettingRef("Light vehicle post-processing", "Smaller bloom, medium HDR buffer and a scaled import confirmation; off keeps full quality", "No route (Arrow HUD)", 20),
     SettingRef("Hazard lights", "Sets every light in the set at once", "Lighting", 20),
     SettingRef("High beams (left + right)", "Sets every light in the set at once", "Lighting", 20),
     SettingRef("Low beams (left + right)", "Sets every light in the set at once", "Lighting", 20),

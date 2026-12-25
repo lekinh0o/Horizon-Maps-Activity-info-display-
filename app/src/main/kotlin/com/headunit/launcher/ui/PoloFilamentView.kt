@@ -29,6 +29,7 @@ import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.Gltfio
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
+import com.headunit.launcher.Prefs
 import com.headunit.launcher.ui.lighting.LightId
 import com.headunit.launcher.ui.lighting.VehicleLightDetector
 import com.headunit.launcher.ui.lighting.VehicleLightingController
@@ -137,6 +138,10 @@ class PoloFilamentView(
     private var failed = false
     private var superseded = false
     private var bloomRetried = false
+    // perf etapa 3: light post-processing, read from the menus' switch;
+    // off keeps the approved quality whole (bloom 384/6, HDR HIGH,
+    // confirmation at full resolution)
+    private var lightPost = false
     private var destroyed = false
     private var engine: Engine? = null
     private var renderer: Renderer? = null
@@ -253,7 +258,10 @@ class PoloFilamentView(
         vw.scene = sc
         // a touch of bloom, so the lit lamps glow the way the sprite's do -
         // at night only: by day it was a full-screen pass for nothing
-        vw.bloomOptions = vw.bloomOptions.apply { enabled = night }
+        lightPost = try {
+            Prefs(context.applicationContext).vehicleLightPost()
+        } catch (e: Throwable) { false }
+        applyPostProcessing(vw)
         applyRenderScale()
 
         // near-black behind the car, as the Arrow HUD's waiting face is
@@ -325,11 +333,36 @@ class PoloFilamentView(
      * at the panel's size. The import confirmation ([interactive]) keeps
      * full resolution, so the model is judged at its sharpest.
      */
+    /**
+     * Bloom and the HDR colour buffer, full quality unless the light
+     * post-processing switch is on (perf etapa 3, an A/B he picks):
+     * bloom at half the minor-axis resolution with one blur level fewer
+     * and a medium HDR buffer instead of high. Strength and threshold
+     * never move, so the lamps glow as much - the halo is just coarser.
+     */
+    private fun applyPostProcessing(vw: View) {
+        try {
+            vw.bloomOptions = vw.bloomOptions.apply {
+                enabled = night
+                resolution = if (lightPost) 192 else 384
+                levels = if (lightPost) 5 else 6
+            }
+            vw.renderQuality = vw.renderQuality.apply {
+                hdrColorBuffer = if (lightPost) View.QualityLevel.MEDIUM
+                    else View.QualityLevel.HIGH
+            }
+        } catch (e: Throwable) { }
+    }
+
     private fun applyRenderScale() {
         val vw = view ?: return
         try {
             vw.dynamicResolutionOptions = vw.dynamicResolutionOptions.apply {
-                enabled = !interactive
+                // the confirmation keeps full resolution under the finger,
+                // unless light post-processing scales it like the waiting
+                // faces (perf etapa 3): 12x the panel's pixels was the
+                // dearest surface in the app
+                enabled = !interactive || lightPost
                 homogeneousScaling = true
                 minScale = 0.75f
                 maxScale = 0.75f
@@ -574,6 +607,11 @@ class PoloFilamentView(
         }
         val colourChanged = colour != this.colour
         val nightChanged = night != this.night
+        val lightPostNow = try {
+            Prefs(context.applicationContext).vehicleLightPost()
+        } catch (e: Throwable) { lightPost }
+        val lightPostChanged = lightPostNow != lightPost
+        lightPost = lightPostNow
         val profileChanged = lightProfileJson != this.lightProfileJson
         this.active = active
         this.colour = colour
@@ -639,9 +677,14 @@ class PoloFilamentView(
                 }
             }
             if (colourChanged) applyMaterials()
+            if (lightPostChanged) {
+                if (!bloomRetried) view?.let { v -> applyPostProcessing(v) }
+                applyRenderScale()
+                dirtyFrames = maxOf(dirtyFrames, 12); postFrame()
+            }
             if (nightChanged) {
                 if (!bloomRetried) try {
-                    view?.let { v -> v.bloomOptions = v.bloomOptions.apply { enabled = night } }
+                    view?.let { v -> applyPostProcessing(v) }
                 } catch (e: Throwable) { }
                 indirectLight?.intensity = if (night) NIGHT_AMBIENT else DAY_AMBIENT
                 engine?.let { eng ->

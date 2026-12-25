@@ -433,6 +433,13 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             L.t("What Arrow HUD shows while no route guides")) {
                             prefs.setClusterWaitingFace(it) } }
                         if (hasVehicle) item {
+                            SetSwitch("st-vehiclelightpost",
+                                L.t("Light vehicle post-processing"),
+                                L.t("Smaller bloom, medium HDR buffer and a scaled import confirmation; off keeps full quality"),
+                                prefs.vehicleLightPost()) {
+                                prefs.put(PreferenceKeys.VEHICLE_LIGHT_POST, it) }
+                        }
+                        if (hasVehicle) item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Lighting"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(L.t("Automatic lights every light by night and only the DRL by day"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -771,6 +771,8 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_POLO_ANGLE = "clusterarrowpoloangle"
     const val CLUSTER_ARROW_POLO_CAM = "clusterarrowpolocam"
     const val CLUSTER_ARROW_POLO_BREATH = "clusterarrowpolobreath"
+    /** Light post-processing for the vehicle 3D (perf etapa 3): smaller bloom, medium HDR buffer and a three-quarter-scale import confirmation. Off until picked, so quality stays as approved. */
+    const val VEHICLE_LIGHT_POST = "vehiclelightpost"
     const val CLUSTER_ARROW_POLO_HEADLIGHT = "clusterarrowpoloheadlight"
     const val CLUSTER_ARROW_POLO_DRL = "clusterarrowpolodrl"
     const val CLUSTER_ARROW_POLO_TAILLIGHT = "clusterarrowpolotaillight"
@@ -1252,6 +1254,8 @@ class Prefs(ctx: Context) {
     fun clusterArrowPoloCam(): Int = i(PreferenceKeys.CLUSTER_ARROW_POLO_CAM, 1).coerceIn(0, 2)
     /** The breathing effect's size in percent (100 as approved, 0 still). */
     fun clusterArrowPoloBreath(): Int = i(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, 100).coerceIn(0, 200)
+    /** Light post-processing for the vehicle 3D; off (full quality) until picked. */
+    fun vehicleLightPost(): Boolean = b(PreferenceKeys.VEHICLE_LIGHT_POST, false)
     /** One of the Polo's lights: "auto" (DRL alone by day, every light by night),
      *  "on" or "off"; automatic until another is picked. */
     fun clusterArrowPoloLight(key: String): String =

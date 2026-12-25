@@ -2427,6 +2427,9 @@ private fun VehicleSection(prefs: Prefs) {
             prefs.clusterArrowPoloCam().toString(),
             L.t("How high the camera looks at the breathing vehicle")) {
             prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_CAM, it.toInt()) }
+        SToggle(prefs, L.t("Light vehicle post-processing"),
+            PreferenceKeys.VEHICLE_LIGHT_POST, false,
+            L.t("Smaller bloom, medium HDR buffer and a scaled import confirmation; off keeps full quality"))
         SNudgeArrows(L.t("Vehicle position"),
             prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0),
             move = { dx, dy ->

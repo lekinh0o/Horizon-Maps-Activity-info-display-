@@ -492,6 +492,8 @@ internal object I18nDriverDisplay {
         "Arrival width",
         "Arrival height",
         "Current road",
+        "Light vehicle post-processing",
+        "Smaller bloom, medium HDR buffer and a scaled import confirmation; off keeps full quality",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -981,6 +983,8 @@ internal object I18nDriverDisplay {
         "Largura da chegada",
         "Altura da chegada",
         "Rua atual",
+        "Pós-processamento leve do veículo",
+        "Bloom menor, buffer HDR médio e confirmação de importação em escala; desligado mantém a qualidade total",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1468,6 +1472,8 @@ internal object I18nDriverDisplay {
         "Largura da chegada",
         "Altura da chegada",
         "Rua atual",
+        "Pós-processamento leve do veículo",
+        "Bloom menor, buffer HDR médio e confirmação de importação em escala; desligado mantém a qualidade total",
     ),
     )
 
