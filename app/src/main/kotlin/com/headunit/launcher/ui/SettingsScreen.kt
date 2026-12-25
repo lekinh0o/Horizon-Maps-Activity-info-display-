@@ -2186,10 +2186,12 @@ private fun VehicleSection(prefs: Prefs) {
             }
         }
         run {
-            // the waiting video or GIF: the driver's own file, played in
-            // a loop while no route guides, in place of the drawn logo
+            // the waiting video or GIF, one file for day and one for
+            // night, swapping with the display's light; with only one
+            // imported it shows in both lights. The driver's own file,
+            // played in a loop while no route guides
             val mctx = LocalContext.current
-            val media = WaitingMedia.info(prefs)
+            var pickNight by remember { mutableStateOf(true) }
             fun mtoast(text: String) = android.widget.Toast.makeText(
                 mctx, text, android.widget.Toast.LENGTH_LONG).show()
             val pickMedia = rememberLauncherForActivityResult(
@@ -2197,8 +2199,9 @@ private fun VehicleSection(prefs: Prefs) {
                 val uri = res.data?.data
                     ?: return@rememberLauncherForActivityResult
                 val app = mctx.applicationContext
+                val night = pickNight
                 Thread {
-                    val why = try { WaitingMedia.import(app, prefs, uri) }
+                    val why = try { WaitingMedia.import(app, prefs, uri, night) }
                         catch (e: Throwable) { "unreadable" }
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         when (why) {
@@ -2215,7 +2218,8 @@ private fun VehicleSection(prefs: Prefs) {
                     }
                 }.start()
             }
-            fun chooseMedia() {
+            fun chooseMedia(night: Boolean) {
+                pickNight = night
                 val tries = listOf(
                     Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .setType("*/*")
@@ -2234,19 +2238,28 @@ private fun VehicleSection(prefs: Prefs) {
                 if (!started) mtoast(L.t(
                     "No app on this unit can pick a file (try installing a file manager)"))
             }
-            SItem(L.t("Import video or GIF"),
-                if (media != null) media.name + " · " +
-                    String.format(java.util.Locale.UK, "%.1f MB",
-                        media.size / (1024.0 * 1024.0))
-                else L.t("A short MP4, WebM or GIF shown while no route guides")) {
-                SButton(L.t(if (media == null) "Import" else "Change")) {
-                    chooseMedia()
+            for (night in listOf(false, true)) {
+                val media = WaitingMedia.infoSlot(prefs, night)
+                SItem(L.t(if (night) "Import night video or GIF"
+                        else "Import day video or GIF"),
+                    if (media != null) media.name + " · " +
+                        String.format(java.util.Locale.UK, "%.1f MB",
+                            media.size / (1024.0 * 1024.0))
+                    else L.t(if (night)
+                        "Shown by night while no route guides; without one, the day file shows"
+                    else
+                        "Shown by day while no route guides; without one, the night file shows")) {
+                    SButton(L.t(if (media == null) "Import" else "Change")) {
+                        chooseMedia(night)
+                    }
                 }
-            }
-            if (media != null) SItem(L.t("Remove imported video or GIF"),
-                L.t("The waiting message takes its place")) {
-                SButton(L.t("Remove")) {
-                    WaitingMedia.remove(mctx.applicationContext, prefs)
+                if (media != null) SItem(L.t(if (night)
+                        "Remove night video or GIF"
+                    else "Remove day video or GIF"),
+                    L.t("The waiting message takes its place")) {
+                    SButton(L.t("Remove")) {
+                        WaitingMedia.remove(mctx.applicationContext, prefs, night)
+                    }
                 }
             }
         }
@@ -2626,7 +2639,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 "Show on the panel", "Visual style", "HUD colour", "Text size",
                 "Custom dimensions", "Map width", "Map height",
                 "Display container (overlay)", "Container position",
-                "Container width", "Container height", "Show alerts")
+                "Container width", "Container height", "Container colour", "Show alerts")
             if (!essential) {
                 advancedOpen = true; openAdv = driverTabFor(h)
             }
@@ -2694,6 +2707,22 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                     prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, it)
                 })
             }
+            if (containerOn || highlight == "Container colour")
+                SColours(L.t("Container colour"), listOf(
+                    "#22D3EE" to L.t("Cyan"), "#4C8DFF" to L.t("Blue"),
+                    "#3DDC84" to L.t("Green"), "#FFC400" to L.t("Amber"),
+                    "#FF9E00" to L.t("Orange"), "#FF4D5E" to L.t("Red"),
+                    "#FF6FB5" to L.t("Pink"), "#A56BFF" to L.t("Purple"),
+                    "#F2F2F6" to L.t("White")),
+                    prefs.clusterContainerColour()) {
+                    prefs.put(PreferenceKeys.CLUSTER_CONTAINER_COLOUR, it)
+                    if (!containerOn) {
+                        if (prefs.clusterMapW(editing) == 0) prefs.put(dimsWKey, 1010)
+                        if (prefs.clusterMapH(editing) == 0) prefs.put(dimsHKey, 376)
+                        prefs.put(dimsKey, true)
+                        prefs.put(PreferenceKeys.CLUSTER_WINDOW_OUTLINE, true)
+                    }
+                }
             if (containerOn || highlight == "Container position") {
                 val (contX, contY) = prefs.clusterContainerXY()
                 SNudgeArrows(L.t("Container position"), contX, contY,
@@ -4061,7 +4090,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             // preview so a face that will not play/render falls back to
             // the phrase under its error - and only then: while the
             // video/GIF or vehicle shows, the phrase never draws behind it
-            val mediaInfo = WaitingMedia.info(prefs)
+            val mediaInfo = WaitingMedia.info(prefs, night)
             var mediaReason by remember(mediaInfo?.mediaId) {
                 mutableStateOf<String?>(null) }
             val confirmGeneration = VehicleConfirmGate.generation
@@ -4235,7 +4264,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             if (waitingFace == "media" && mediaInfo != null &&
                 mediaReason == null) {
                 val mediaFile = remember(mediaInfo.mediaId) {
-                    WaitingMedia.file(previewCtx, prefs) }
+                    WaitingMedia.file(previewCtx, prefs, night) }
                 if (mediaFile != null) key(mediaInfo.mediaId) {
                     androidx.compose.ui.viewinterop.AndroidView(
                         factory = { vctx -> WaitingMediaView(vctx).apply {
@@ -4668,10 +4697,12 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 .padding(horizontal = 10.dp, vertical = 4.dp))
         // the container's neon tube in the preview, as on the panel
         if (outlineOn) {
+            val contCol = Color(android.graphics.Color.parseColor(
+                prefs.clusterContainerColour()))
             Box(Modifier.fillMaxSize()
-                .border(5.dp, Color(0x5522D3EE), RoundedCornerShape(20.dp)))
+                .border(5.dp, contCol.copy(alpha = 0.33f), RoundedCornerShape(20.dp)))
             Box(Modifier.fillMaxSize()
-                .border(2.dp, Color(0xFF22D3EE), RoundedCornerShape(20.dp)))
+                .border(2.dp, contCol, RoundedCornerShape(20.dp)))
         }
     }
     }

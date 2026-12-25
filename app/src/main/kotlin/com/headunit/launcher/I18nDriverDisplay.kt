@@ -473,6 +473,14 @@ internal object I18nDriverDisplay {
         "Container width",
         "Container height",
         "Arrow size in pixels, by map zoom",
+        "Import day video or GIF",
+        "Import night video or GIF",
+        "Shown by day while no route guides; without one, the night file shows",
+        "Shown by night while no route guides; without one, the day file shows",
+        "Remove day video or GIF",
+        "Remove night video or GIF",
+        "Container colour",
+        "The display container frame colour",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -943,6 +951,14 @@ internal object I18nDriverDisplay {
         "Largura do contentor",
         "Altura do contentor",
         "Tamanho da seta em pixels, por zoom do mapa",
+        "Importar vídeo ou GIF do dia",
+        "Importar vídeo ou GIF da noite",
+        "Mostrado de dia enquanto nenhuma rota guia; sem um, mostra o da noite",
+        "Mostrado de noite enquanto nenhuma rota guia; sem um, mostra o do dia",
+        "Remover o vídeo ou GIF do dia",
+        "Remover o vídeo ou GIF da noite",
+        "Cor do contentor",
+        "A cor da moldura do contentor do ecrã",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1411,6 +1427,14 @@ internal object I18nDriverDisplay {
         "Largura do contêiner",
         "Altura do contêiner",
         "Tamanho da seta em pixels, por zoom do mapa",
+        "Importar vídeo ou GIF do dia",
+        "Importar vídeo ou GIF da noite",
+        "Mostrado de dia enquanto nenhuma rota guia; sem um, mostra o da noite",
+        "Mostrado de noite enquanto nenhuma rota guia; sem um, mostra o do dia",
+        "Remover o vídeo ou GIF do dia",
+        "Remover o vídeo ou GIF da noite",
+        "Cor do contêiner",
+        "A cor da moldura do contêiner da tela",
     ),
     )
 
