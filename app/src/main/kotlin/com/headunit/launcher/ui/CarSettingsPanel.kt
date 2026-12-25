@@ -208,6 +208,11 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             else CarSettingsCard.driverProfile.takeIf { it in stylesInUse }
                                 ?: listOf("classic", "hud", "arrow").first { it in stylesInUse }
                         val editLabel = styleOptions.first { it.first == editStyle }.second
+                        // edited and active-now said out loud, as on the phone
+                        val activeLabel = styleOptions.first {
+                            it.first == prefs.clusterEffectiveStyle(
+                                engine.map.lightNow == "night" || engine.map.lightNow == "dusk") }.second
+                        val editingLine = L.t("Editing: {0} · On the panel now: {1}", editLabel, activeLabel)
                         item {
                             Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
                                 Text(L.t("Driver's display"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -220,7 +225,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         if (cluster && !autoStyle) item {
                             SetChoice("st-cluvstyle", L.t("Visual style"), styleOptions,
                                 prefs.clusterVisualStyle(),
-                                L.t("Editing: {0}", editLabel)) { prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it) }
+                                editingLine) { prefs.put(PreferenceKeys.CLUSTER_VISUAL_STYLE, it) }
                         }
                         if (cluster) item { SetSwitch("st-cluauto", L.t("Style by day and night"),
                             L.t("The driver's display wears one style by day and another by night, following the main screen's day and night"),
@@ -237,7 +242,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetChoice("st-cluprofile", L.t("Profile to edit"),
                                 styleOptions.filter { it.first in stylesInUse },
                                 editStyle,
-                                L.t("Editing: {0}", editLabel)) { CarSettingsCard.driverProfile = it }
+                                editingLine) { CarSettingsCard.driverProfile = it }
                         }
                         if (cluster) item {
                             SetChoice("st-clut", L.t("Text size"), listOf("-1" to L.t("Smaller"), "0" to L.t("Normal"), "1" to L.t("Larger"), "2" to L.t("Largest")),

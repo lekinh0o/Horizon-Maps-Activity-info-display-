@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -221,6 +223,62 @@ internal fun SSlider(title: String, value: Float, range: ClosedFloatingPointRang
             valueRange = range, steps = steps,
             colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.tile),
         )
+    }
+}
+
+/**
+ * The same setting as [SSlider], as − [value] + instead of a slider (Panel and
+ * Vehicle, at the driver's ask): one tap moves one step - the slider's own
+ * step, from [steps] over [range] unless [step] says it outright (pixels) -
+ * holding a button repeats, and the value is saved on every tap, so the
+ * preview and the panel follow live. Same range, unit and reset as before;
+ * nothing stored changes shape.
+ */
+@Composable
+internal fun SStepper(title: String, value: Float, range: ClosedFloatingPointRange<Float>, unit: String, sub: String? = null, steps: Int = 0, reset: Float? = null, step: Float? = null, onDone: (Int) -> Unit) {
+    val c = LocalVw.current
+    var v by remember(title, value) { mutableStateOf(value.coerceIn(range.start, range.endInclusive)) }
+    val by = step ?: if (steps > 0) (range.endInclusive - range.start) / (steps + 1) else 1f
+    fun move(dir: Int) {
+        val next = (v + dir * by).coerceIn(range.start, range.endInclusive)
+        if (next != v) { v = next; onDone(next.roundToInt()) }
+    }
+    @Composable
+    fun StepButton(glyph: String, dir: Int, filled: Boolean) {
+        var held by remember { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(held) {
+            if (held) {
+                kotlinx.coroutines.delay(450)
+                while (held) { move(dir); kotlinx.coroutines.delay(90) }
+            }
+        }
+        val atEnd = if (dir < 0) v <= range.start else v >= range.endInclusive
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (filled) c.accent else c.tile)
+                .pointerInput(title, dir, value) {
+                    detectTapGestures(onPress = {
+                        move(dir); held = true
+                        try { awaitRelease() } finally { held = false }
+                    })
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(glyph, color = (if (filled) Color.White else c.text).copy(alpha = if (atEnd) 0.35f else 1f),
+                fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    SItem(title, sub) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            StepButton("−", -1, filled = false)
+            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(c.bg).padding(horizontal = 12.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center) {
+                Text("${v.roundToInt()}$unit", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            StepButton("+", 1, filled = true)
+            if (reset != null && v.roundToInt() != reset.roundToInt())
+                SButton(L.t("Reset")) { v = reset; onDone(reset.roundToInt()) }
+        }
     }
 }
 

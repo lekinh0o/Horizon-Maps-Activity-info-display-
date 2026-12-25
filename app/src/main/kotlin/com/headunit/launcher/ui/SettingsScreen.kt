@@ -458,7 +458,13 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                             }
                         }
                     }
-                    Text(L.t("Editing: {0}", styleLabel(editing)), color = c.sub, fontSize = 13.sp,
+                    // edited and active-now are separate states, said out loud:
+                    // with style by day and night on they can differ, and the
+                    // selector above only chooses which profile is edited
+                    Text(L.t("Editing: {0} · On the panel now: {1}", styleLabel(editing),
+                        styleLabel(prefs.clusterEffectiveStyle(
+                            engine.map.lightNow == "night" || engine.map.lightNow == "dusk"))),
+                        color = c.sub, fontSize = 13.sp,
                         modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 10.dp))
                 }
                 if (withPreview && pinPreview) SettingsMapPreview(engine, if (narrowS) 170 else 210)
@@ -1961,13 +1967,13 @@ private fun driverTabFor(title: String): String? = when (title) {
     else -> null
 }
 
-/** A size slider in pixels, not percent: [basePx] is the element's size on
+/** A size stepper in pixels, not percent: [basePx] is the element's size on
  *  the glass at the old 100% in the reference window (1010x376), so a saved
  *  percent reads as exactly the pixels it always drew - nothing jumps -
- *  and moving the slider writes the percent those pixels mean. The stored
+ *  and stepping it writes the percent those pixels mean. The stored
  *  value stays the percent every drawing path already reads. */
 @Composable
-private fun DriverPxSlider(title: String, pct: Int, basePx: Int,
+private fun DriverPxStepper(title: String, pct: Int, basePx: Int,
                            minPct: Int = 10, maxPct: Int = 200,
                            sub: String = "", resetPct: Int = 100,
                            save: (Int) -> Unit) {
@@ -1975,15 +1981,14 @@ private fun DriverPxSlider(title: String, pct: Int, basePx: Int,
     val hi = basePx * maxPct / 100f
     // 4 px a step, centred: the element grows 2 px to each side
     val stepPx = 4f
-    SSlider(L.t(title), basePx * pct / 100f, lo..hi, " px",
-        sub = sub,
-        steps = ((hi - lo) / stepPx).toInt() - 1,
-        reset = basePx * resetPct / 100f, live = true) {
+    SStepper(L.t(title), basePx * pct / 100f, lo..hi, " px",
+        sub = sub, step = stepPx,
+        reset = basePx * resetPct / 100f) {
         save((it * 100f / basePx).roundToInt().coerceIn(minPct, maxPct))
     }
 }
 
-/** One element's width and height sliders in pixels, apart from each other:
+/** One element's width and height steppers in pixels, apart from each other:
  *  width stretches it sideways, height stretches the whole element up and
  *  down. The element still wraps its content at any setting - nothing
  *  stretched empty, nothing cut off. The base sizes are each element's
@@ -2002,10 +2007,10 @@ private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
         titleW.startsWith("Alert") -> 380 to 56
         else -> 56 to 56
     }
-    DriverPxSlider(titleW, wh.first, baseW,
+    DriverPxStepper(titleW, wh.first, baseW,
         sub = L.t("Scales it sideways; it still wraps its content")) {
         prefs.put(wKey, it) }
-    DriverPxSlider(titleH, wh.second, baseH,
+    DriverPxStepper(titleH, wh.second, baseH,
         sub = L.t("Scales it up and down; it still wraps its content")) {
         prefs.put(hKey, it) }
 }
@@ -2338,7 +2343,7 @@ private fun VehicleSection(prefs: Prefs) {
                 if (it != "mixed") prefs.putVehicleLightModes(
                     members.map { id -> id.key }, it) }
             if (memberModes.any { it != "off" })
-                SSlider(L.t(group.label) + " · " + L.t("Intensity"),
+                SStepper(L.t(group.label) + " · " + L.t("Intensity"),
                     (members.sumOf { pcts[it.key] ?: 100 } /
                         members.size).toFloat(),
                     0f..200f, "%", steps = 39, reset = 100f) {
@@ -2373,7 +2378,7 @@ private fun VehicleSection(prefs: Prefs) {
                 L.t("Automatic lights every light by night and only the DRL by day")) {
                 prefs.putVehicleLightModes(listOf(id.key), it) }
             if ((modes[id.key] ?: "auto") != "off")
-                SSlider(L.t(id.label) + " · " + L.t("Intensity"),
+                SStepper(L.t(id.label) + " · " + L.t("Intensity"),
                     (pcts[id.key] ?: 100).toFloat(),
                     0f..200f, "%", steps = 39, reset = 100f) {
                     prefs.putVehicleLightPcts(listOf(id.key), it.toInt()) }
@@ -2403,15 +2408,15 @@ private fun VehicleSection(prefs: Prefs) {
     SGroup(L.t("No route (Arrow HUD)"),
         footer = L.t("The vehicle breathing while no route guides") + " " +
             L.t("Position and size apply straight away.")) {
-        DriverPxSlider("Vehicle size", prefs.clusterArrowPoloSize(), 1010,
+        DriverPxStepper("Vehicle size", prefs.clusterArrowPoloSize(), 1010,
             minPct = 50,
             sub = L.t("The vehicle breathing on the driver's display while no route guides")) {
             prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_SIZE, it) }
-        DriverPxSlider("Vehicle breathing size", prefs.clusterArrowPoloBreath(), 20,
+        DriverPxStepper("Vehicle breathing size", prefs.clusterArrowPoloBreath(), 20,
             minPct = 0,
             sub = L.t("How much the vehicle rises, falls and shines while it waits; 0 is still")) {
             prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, it) }
-        if (hasVehicle) SSlider(L.t("Vehicle view angle"), prefs.clusterArrowPoloAngle().toFloat(), 0f..350f, "°",
+        if (hasVehicle) SStepper(L.t("Vehicle view angle"), prefs.clusterArrowPoloAngle().toFloat(), 0f..350f, "°",
             sub = L.t("40° is the front three-quarter, 0° the side, 220° the rear three-quarter"),
             steps = 34, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_ARROW_POLO_ANGLE, it) }
         if (hasVehicle) SChoice(L.t("Vehicle camera height"),
@@ -2440,25 +2445,24 @@ private fun VehicleSection(prefs: Prefs) {
             L.t("Position and size apply straight away.")) {
         // position in pixels of the reference window, 4 px a step; a
         // saved place on the old scale reads across in px, unchanged
-        SSlider(L.t("Car left/right"), prefs.clusterCarXPx().toFloat(),
+        SStepper(L.t("Car left/right"), prefs.clusterCarXPx().toFloat(),
             -200f..200f, " px",
-            sub = L.t("0 is centred; + moves right"), steps = 99, reset = 0f,
-            live = true) {
+            sub = L.t("0 is centred; + moves right"), steps = 99, reset = 0f) {
             prefs.put(PreferenceKeys.CLUSTER_CAR_X_PX,
                 it.coerceIn(-200, 200)) }
-        SSlider(L.t("Car up/down"), prefs.clusterCarYPx().toFloat(),
+        SStepper(L.t("Car up/down"), prefs.clusterCarYPx().toFloat(),
             -80f..carMaxY * 8f, " px",
             sub = L.t("− moves up; + moves down"),
             steps = (carMaxY * 8 + 80) / 4 - 1,
-            reset = -16f, live = true) {
+            reset = -16f) {
             prefs.put(PreferenceKeys.CLUSTER_CAR_Y_PX,
                 it.coerceIn(-80, carMaxY * 8)) }
         SItem(L.t("Car and arrow size"), L.t("Arrow size in pixels, by map zoom"))
-        DriverPxSlider("Far away · zoom 13 or less", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200), 64, minPct = 30, resetPct = 55) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
-        DriverPxSlider("Far · zoom 14", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200), 64, minPct = 30, resetPct = 70) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
-        DriverPxSlider("Medium · zoom 15", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200), 64, minPct = 30, resetPct = 85) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
-        DriverPxSlider("Close · zoom 16", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200), 64, minPct = 30, resetPct = 100) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
-        DriverPxSlider("Very close · zoom 17 or more", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200), 64, minPct = 30, resetPct = 115) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
+        DriverPxStepper("Far away · zoom 13 or less", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200), 64, minPct = 30, resetPct = 55) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
+        DriverPxStepper("Far · zoom 14", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200), 64, minPct = 30, resetPct = 70) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
+        DriverPxStepper("Medium · zoom 15", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200), 64, minPct = 30, resetPct = 85) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
+        DriverPxStepper("Close · zoom 16", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200), 64, minPct = 30, resetPct = 100) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
+        DriverPxStepper("Very close · zoom 17 or more", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200), 64, minPct = 30, resetPct = 115) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
     }
     }
 }
@@ -2593,7 +2597,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
     val clusterFull = prefs.clusterEffectiveDetail() == "full"
     val clusterDetailOn = prefs.s(PreferenceKeys.CLUSTER_DETAIL, "lite") == "full"
     // The one zoom value, including the old Closer/Normal/Further choice until it is folded in (each old
-    // step was 0.7 of a level). The slider shows small steps, not hundredths of a level.
+    // step was 0.7 of a level). The stepper shows small steps, not hundredths of a level.
     val zoomTotal = (prefs.i(PreferenceKeys.CLUSTER_ZOOM, 0).coerceIn(-2, 1) * 70 +
         prefs.i(PreferenceKeys.CLUSTER_ZOOM_FINE, 0).coerceIn(-290, 320)).coerceIn(-290, 320)
     val cardAnchor = prefs.s(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
@@ -2677,7 +2681,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // window in it. A size stored before this switch existed is born
             // on, kept as it was; turning off keeps the stored size for when
             // it comes back on. A jump from the settings search to the
-            // width/height shows the sliders even while off, and moving one
+            // width/height shows the steppers even while off, and moving one
             // turns the switch on with it. Each style keeps its own size:
             // moving it writes only the edited profile's keys
             val (dimsKey, dimsWKey, dimsHKey) = prefs.clusterDimsKeys(editing)
@@ -2764,13 +2768,13 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             }
             if (containerOn || dimsOn || highlight == "Map width" || highlight == "Map height" ||
                 highlight == "Container width" || highlight == "Container height") {
-                SSlider(L.t(if (containerOn) "Container width" else "Map width"), (if (prefs.clusterMapW(editing) == 0) 1010 else prefs.clusterMapW(editing)).toFloat(), 400f..1440f, " px",
-                    sub = L.t("Centred in the area the car shows"), steps = 259, reset = 1010f, live = true) {
+                SStepper(L.t(if (containerOn) "Container width" else "Map width"), (if (prefs.clusterMapW(editing) == 0) 1010 else prefs.clusterMapW(editing)).toFloat(), 400f..1440f, " px",
+                    sub = L.t("Centred in the area the car shows"), steps = 259, reset = 1010f) {
                     prefs.put(dimsKey, true)
                     prefs.put(dimsWKey, it)
                 }
-                SSlider(L.t(if (containerOn) "Container height" else "Map height"), (if (prefs.clusterMapH(editing) == 0) 376 else prefs.clusterMapH(editing)).toFloat(), 200f..540f, " px",
-                    sub = L.t("Centred in the area the car shows"), steps = 84, reset = 376f, live = true) {
+                SStepper(L.t(if (containerOn) "Container height" else "Map height"), (if (prefs.clusterMapH(editing) == 0) 376 else prefs.clusterMapH(editing)).toFloat(), 200f..540f, " px",
+                    sub = L.t("Centred in the area the car shows"), steps = 84, reset = 376f) {
                     prefs.put(dimsKey, true)
                     prefs.put(dimsHKey, it)
                 }
@@ -2844,15 +2848,15 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             // edited: Arrow HUD never wears that map (the breathing Polo waits, the arrow
             // guides), so under Arrow alone these would be dead controls
             if (editHud) {
-                SSlider(L.t("Immersive HUD zoom"), (prefs.clusterHudZoomFine() / 5f).roundToInt().toFloat(), -58f..64f, "",
+                SStepper(L.t("Immersive HUD zoom"), (prefs.clusterHudZoomFine() / 5f).roundToInt().toFloat(), -58f..64f, "",
                     sub = L.t("0 is the usual distance; + is closer and − is further away"), steps = 121, reset = 28f) {
                     prefs.put(PreferenceKeys.CLUSTER_HUD_ZOOM_FINE, (it * 5).coerceIn(-290, 320))
                 }
-                SSlider(L.t("Immersive HUD tilt"), prefs.clusterHudPitch().toFloat(), 0f..75f, "°",
+                SStepper(L.t("Immersive HUD tilt"), prefs.clusterHudPitch().toFloat(), 0f..75f, "°",
                     sub = L.t("0° is flat, 40° is the usual view and 75° is the most tilted"), steps = 14, reset = 68f) {
                     prefs.put(PreferenceKeys.CLUSTER_HUD_PITCH, it)
                 }
-                SSlider(L.t("Immersive HUD transparency"), prefs.clusterHudAlpha().toFloat(), 0f..70f, "%",
+                SStepper(L.t("Immersive HUD transparency"), prefs.clusterHudAlpha().toFloat(), 0f..70f, "%",
                     sub = L.t("How see-through its background is; the writing stays solid"), steps = 13, reset = 35f) {
                     prefs.put(PreferenceKeys.CLUSTER_HUD_ALPHA, it)
                 }
@@ -2899,12 +2903,12 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 SToggle(prefs, L.t("Map details"), PreferenceKeys.CLUSTER_EXTRAS, true,
                     L.t("Facades and landmarks need Buildings on; also paths and street furniture"))
             }
-            if (editClassic) SSlider(L.t("Zoom"), (zoomTotal / 5f).roundToInt().toFloat(), -58f..64f, "",
+            if (editClassic) SStepper(L.t("Zoom"), (zoomTotal / 5f).roundToInt().toFloat(), -58f..64f, "",
                 sub = L.t("0 is the usual distance; + is closer and − is further away"), steps = 121, reset = 0f) {
                 prefs.put(PreferenceKeys.CLUSTER_ZOOM_FINE, (it * 5).coerceIn(-290, 320))
                 prefs.put(PreferenceKeys.CLUSTER_ZOOM, 0)
             }
-            if (editClassic) SSlider(L.t("Tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
+            if (editClassic) SStepper(L.t("Tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
                 sub = L.t("0° is flat, 40° is the usual view and 75° is the most tilted"), steps = 14, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
         }
         // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
@@ -2955,7 +2959,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
     if (arrowHud) SDisclosure(L.t("Arrow"), open = openAdv == "arrow",
         onToggle = { openAdv = if (openAdv == "arrow") null else "arrow" }) {
         // the big arrow and the distance block, sized and placed as the turn card is:
-        // a percent slider and 20 px arrows each, from where they have always sat.
+        // a percent stepper and 20 px arrows each, from where they have always sat.
         // One group per element, in the same order as everywhere else: place,
         // position, width, height, then the element's own extra
         SGroup {
@@ -2974,9 +2978,9 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             DriverWH(prefs, "Arrow width", "Arrow height",
                 PreferenceKeys.CLUSTER_ARROW_HUD_W, PreferenceKeys.CLUSTER_ARROW_HUD_H,
                 prefs.clusterArrowHudWH())
-            SSlider(L.t("Arrow tilt"), prefs.clusterArrowHudTilt().toFloat(), 0f..60f, "°",
+            SStepper(L.t("Arrow tilt"), prefs.clusterArrowHudTilt().toFloat(), 0f..60f, "°",
                 sub = L.t("0° is flat as it always was; more lays the arrow back in perspective"),
-                steps = 11, reset = 0f, live = true) {
+                steps = 11, reset = 0f) {
                 prefs.put(PreferenceKeys.CLUSTER_ARROW_HUD_TILT, it)
             }
         }
@@ -3079,7 +3083,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             else DriverWH(prefs, "Card width", "Card height",
                 PreferenceKeys.CLUSTER_CARD_W, PreferenceKeys.CLUSTER_CARD_H,
                 prefs.clusterCardWH())
-            if (editClassic) SSlider(L.t("Card transparency"),
+            if (editClassic) SStepper(L.t("Card transparency"),
                 prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, if (prefs.b(PreferenceKeys.GLASS, false)) 35 else 20).coerceIn(0, 70).toFloat(),
                 0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
                 steps = 13, reset = if (prefs.b(PreferenceKeys.GLASS, false)) 35f else 20f) {
@@ -3112,7 +3116,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             else DriverWH(prefs, "Timeline width", "Timeline height",
                 PreferenceKeys.CLUSTER_TIMELINE_W, PreferenceKeys.CLUSTER_TIMELINE_H,
                 prefs.clusterTimelineWH())
-            if (editClassic) SSlider(L.t("Timeline transparency"),
+            if (editClassic) SStepper(L.t("Timeline transparency"),
                 prefs.i(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, 24).coerceIn(0, 70).toFloat(),
                 0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
                 steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_TIMELINE_ALPHA, it) }
@@ -3138,7 +3142,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             else DriverWH(prefs, "Mini map width", "Mini map height",
                 PreferenceKeys.CLUSTER_MINI_W, PreferenceKeys.CLUSTER_MINI_H,
                 prefs.clusterMiniWH())
-            if (editClassic) SSlider(L.t("Mini map transparency"),
+            if (editClassic) SStepper(L.t("Mini map transparency"),
                 prefs.i(PreferenceKeys.CLUSTER_MINI_ALPHA, 24).coerceIn(0, 70).toFloat(),
                 0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
                 steps = 13, reset = 24f) { prefs.put(PreferenceKeys.CLUSTER_MINI_ALPHA, it) }
