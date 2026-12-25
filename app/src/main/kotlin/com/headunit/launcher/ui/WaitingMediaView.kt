@@ -44,6 +44,7 @@ class WaitingMediaView(ctx: Context) : FrameLayout(ctx) {
     private var px = 0
     private var py = 0
     private var gifDrawable: android.graphics.drawable.Drawable? = null
+    private var layoutSig = ""
 
     init {
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -98,7 +99,9 @@ class WaitingMediaView(ctx: Context) : FrameLayout(ctx) {
             if (active && prepared) startPlayer()
             else if (!active) try { player?.pause() } catch (e: Exception) {}
         }
-        requestLayout()
+        // setState lands every tick; layout only when what it places changed
+        val sig = "$active|$key|$kind|$sizePct|$px|$py|$mediaW|$mediaH"
+        if (sig != layoutSig) { layoutSig = sig; requestLayout() }
     }
 
     private fun loadVideo(file: File) {
