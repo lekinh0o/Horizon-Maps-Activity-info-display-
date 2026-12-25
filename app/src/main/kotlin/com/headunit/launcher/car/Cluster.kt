@@ -2191,7 +2191,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         val insetX = minOf(boxW * 0.34f, aw / 2f); val insetY = minOf(box * 0.34f, ah / 2f)
         val acx = (left + aw * 0.335f + arrowPx * u).coerceIn(left + insetX, right - insetX)
         val acy = (top + ah / 2f + arrowPy * u).coerceIn(top + insetY, bottom - insetY)
-        val ox = acx - boxW / 2f
+        var ox = acx - boxW / 2f
         val oy = acy - box / 2f
         fun px(x: Float) = ox + x * sx
         fun py(y: Float) = oy + y * sy
@@ -2276,6 +2276,55 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             left + laneRowW / 2f, maxOf(left + laneRowW / 2f, right - laneRowW / 2f))
         val laneCy = (top + ah / 2f + arrowPy * u).coerceIn(
             top + laneCellH / 2f, maxOf(top + laneCellH / 2f, bottom - laneCellH / 2f))
+
+        // one fixed vertical axis for the arrow, whatever manoeuvre it draws: the
+        // glyph's own horizontal extent (stem, head and wings, in the 48-unit box;
+        // the faded roads not taken do not count) is centred on acx, so a straight
+        // arrow, a right turn and the arrival flag all stand on the same centre line
+        // instead of dancing sideways with each model's shape. The lanes' row is
+        // already centred on laneCx the same way, however many lanes there are
+        if (!lanesActive) {
+            val uManAxis = maneuver.uppercase()
+            val glyphCx = when {
+                uManAxis.startsWith("ARRIVE") -> 26f // pole at 14, flag to 38
+                uManAxis == "MAKE_UTURN" || uManAxis == "ROUNDABOUT_BACK" ||
+                    uManAxis == "LEFT_U_TURN" || uManAxis == "RIGHT_U_TURN" ->
+                    // stem and arc span 16..32, the head reaches 8 or 40
+                    if (uManAxis == "RIGHT_U_TURN" ||
+                        (uManAxis != "LEFT_U_TURN" && clockwise)) 28f else 20f
+                uManAxis.startsWith("ROUNDABOUT") -> {
+                    // the ring spans 13.5..34.5; the exit head may reach past it
+                    // (the same sums the drawing branch below makes)
+                    val raw = if (exitAngle.isFinite()) exitAngle else Geo.maneuverAngle(maneuver)
+                    val r180 = ((raw % 360f) + 540f) % 360f - 180f
+                    val turn = (Math.round(r180 / 45f) * 45f).toFloat().coerceIn(-135f, 135f)
+                    fun wrap(d: Float) = ((d % 360f) + 360f) % 360f
+                    val exitDeg = turn - 90f
+                    var sweep = if (clockwise) wrap(exitDeg - 90f) else -wrap(90f - exitDeg)
+                    if (kotlin.math.abs(sweep) < 25f) sweep = if (clockwise) 335f else -335f
+                    val endDeg = Math.toRadians((90f + sweep).toDouble())
+                    val dx = kotlin.math.cos(endDeg).toFloat()
+                    val dy = kotlin.math.sin(endDeg).toFloat()
+                    val ex = 24f + dx * 14.1f
+                    val tipX = ex + dx * 9f
+                    val wingX1 = ex - dy * 7.5f
+                    val wingX2 = ex + dy * 7.5f
+                    (minOf(13.5f, tipX, wingX1, wingX2) +
+                        maxOf(34.5f, tipX, wingX1, wingX2)) / 2f
+                }
+                else -> {
+                    // stem at 24, head centred 11 units along the turn, tip 11 more,
+                    // wings 9.5 to each side of the head
+                    val r = Math.toRadians(Geo.maneuverAngle(maneuver).toDouble())
+                    val ux = kotlin.math.sin(r).toFloat()
+                    val uy = -kotlin.math.cos(r).toFloat()
+                    val ex = 24f + ux * 11f
+                    (minOf(24f, ex + ux * 11f, ex - uy * 9.5f, ex + uy * 9.5f) +
+                        maxOf(24f, ex + ux * 11f, ex - uy * 9.5f, ex + uy * 9.5f)) / 2f
+                }
+            }
+            ox += (24f - glyphCx) * sx
+        }
 
         // the arrow - or the lanes in its place - laid back in perspective by the angle
         // picked in the menus: the whole glyph (glow, bright edge, translucent body,
@@ -2502,9 +2551,9 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         // not repeated here: while they are active they stand in the arrow's place above.
         // Held inside the visible area by its own measured width and height, so it stops
         // at the edge instead of running off. Distance and road lines are centred on
-        // the block's own axis, not left-aligned: a short road under a long distance
-        // (or the other way round) read as crooked, the block's left edge staying
-        // where the size and nudges put it and the writing centred inside it
+        // the block's fixed axis, not left-aligned: a short road under a long distance
+        // (or the other way round) read as crooked, and the axis itself does not move
+        // with the content, only with the driver's nudges
         paint.maskFilter = null
         paint.style = android.graphics.Paint.Style.FILL
         paint.textAlign = android.graphics.Paint.Align.LEFT
@@ -2584,10 +2633,16 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             if (pass == 1 || blockH <= ah) break
             ds *= (ah / blockH).coerceIn(0.4f, 1f)
         }
-        val tx = (left + aw * 0.545f + distPx * u)
-            .coerceIn(left + 8f * u, maxOf(left + 8f * u, right - 8f * u - blockW))
-        // the block's axis: distance and every road line centred on it
-        val axisX = tx + blockW / 2f
+        // the block's axis is fixed, not measured from its left edge: anchoring the
+        // edge made the centre walk right as the distance text or the road grew
+        // ("500 m" against "1,2 km", a short street against a long one), so the
+        // writing danced sideways while driving. The axis sits where a full-width
+        // block's centre has always sat, moved only by the driver's own nudges;
+        // the block grows and shrinks around it, held whole inside the visible
+        // area. Distance and every road line stay centred on it
+        val axisX = (left + aw * 0.545f + distPx * u + 220f * u * textScale)
+            .coerceIn(left + 8f * u + blockW / 2f,
+                maxOf(left + 8f * u + blockW / 2f, right - 8f * u - blockW / 2f))
         paint.textAlign = android.graphics.Paint.Align.CENTER
         paint.typeface = android.graphics.Typeface.create(
             android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
