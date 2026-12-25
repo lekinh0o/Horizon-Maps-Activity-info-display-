@@ -427,6 +427,8 @@ private val allSettingsIndex = listOf(
     SettingRef("Car model", "Show your car instead of the arrow on the driver's display", "Model", 20),
     SettingRef("Car left/right", "Move the car or arrow sideways on the driver's display", "On the map", 20),
     SettingRef("Car up/down", "Move the car or arrow up or down on the driver's display", "On the map", 20),
+    SettingRef("Car left/right", "Move the car or arrow sideways on the driver's display", "On the map", 19),
+    SettingRef("Car up/down", "Move the car or arrow up or down on the driver's display", "On the map", 19),
     SettingRef("Car and arrow size", "Size at each map zoom on the driver's display", "On the map", 20),
     SettingRef("Far away · zoom 13 or less", "Size at each map zoom on the driver's display", "On the map", 20),
     SettingRef("Far · zoom 14", "Size at each map zoom on the driver's display", "On the map", 20),

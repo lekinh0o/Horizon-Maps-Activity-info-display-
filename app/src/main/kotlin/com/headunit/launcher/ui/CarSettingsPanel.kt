@@ -385,6 +385,27 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                         (roadPct + 10).coerceIn(70, 200)) }) }
                             }
                         }
+                        // car/arrow displacement, same preferences and 4 px step
+                        // as the phone (Vehicle and Panel > On the map)
+                        if (cluster && editStyle != "arrow") {
+                            val carPitch = if ("hud" in prefs.clusterStylesInUse()) prefs.clusterHudPitch()
+                                else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
+                            val carMaxY = (((0.75 - (0.35 + ((carPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
+                            val carX = prefs.clusterCarXPx()
+                            val carY = prefs.clusterCarYPx()
+                            item { SetStepper("st-clucarx", L.t("Car left/right"),
+                                "$carX px",
+                                minus = { prefs.put(PreferenceKeys.CLUSTER_CAR_X_PX,
+                                    (carX - 4).coerceIn(-200, 200)) },
+                                plus = { prefs.put(PreferenceKeys.CLUSTER_CAR_X_PX,
+                                    (carX + 4).coerceIn(-200, 200)) }) }
+                            item { SetStepper("st-clucary", L.t("Car up/down"),
+                                "$carY px",
+                                minus = { prefs.put(PreferenceKeys.CLUSTER_CAR_Y_PX,
+                                    (carY - 4).coerceIn(-80, carMaxY * 8)) },
+                                plus = { prefs.put(PreferenceKeys.CLUSTER_CAR_Y_PX,
+                                    (carY + 4).coerceIn(-80, carMaxY * 8)) }) }
+                        }
                         if (cluster && editStyle != "arrow" && prefs.clusterCardSplit() &&
                             prefs.clusterCardTripOn(editStyle)) {
                             val tripPxKey = if (editStyle == "hud")

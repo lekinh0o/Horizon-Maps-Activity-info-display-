@@ -1940,6 +1940,7 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Convenience stores", "Shopping centres", "Pharmacies", "Brand logos",
     "Sun in its real place", "Flatten the map to 2D at turns", "Tilt with speed",
     "Circle the car when stopped", "Traffic overview when stopped",
+    "Car left/right", "Car up/down",
     "Custom dimensions", "Map width", "Map height" -> "map"
     "Arrow width", "Arrow height", "Arrow position", "Arrow tilt",
     "Distance width", "Distance height", "Distance position",
@@ -2637,7 +2638,8 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 "Timeline place", "Timeline position", "Timeline width", "Timeline height",
                 "Mini map place", "Mini map position", "Mini map width", "Mini map height",
                 "Flatten the map to 2D at turns", "Tilt with speed",
-                "Circle the car when stopped", "Traffic overview when stopped" ->
+                "Circle the car when stopped", "Traffic overview when stopped",
+                "Car left/right", "Car up/down" ->
                     if (editing == "arrow") onEditing(
                         if (prefs.clusterAutoStyle() &&
                             "classic" !in setOf(prefs.clusterDayStyle(), prefs.clusterNightStyle()))
@@ -2922,6 +2924,28 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             }
             if (editClassic) SStepper(L.t("Tilt"), prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75).toFloat(), 0f..75f, "°",
                 sub = L.t("0° is flat, 40° is the usual view and 75° is the most tilted"), steps = 14, reset = 40f) { prefs.put(PreferenceKeys.CLUSTER_PITCH, it) }
+        }
+        // the car/arrow displacement, the same preferences and px step as
+        // Vehicle > On the map: shown here too so it is found from the
+        // panel menu, one value everywhere, preview included
+        val panelCarPitch = if ("hud" in prefs.clusterStylesInUse()) prefs.clusterHudPitch()
+            else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
+        val panelCarMaxY = (((0.75 - (0.35 + ((panelCarPitch - 40) / 35.0).coerceIn(0.0, 1.0) * 0.2)) / 0.04) - 2).toInt().coerceIn(0, 10)
+        SGroup(L.t("On the map"),
+            footer = L.t("The car or the arrow on the driver's display map") + " " +
+                L.t("Position and size apply straight away.")) {
+            SStepper(L.t("Car left/right"), prefs.clusterCarXPx().toFloat(),
+                -200f..200f, " px",
+                sub = L.t("0 is centred; + moves right"), steps = 99, reset = 0f) {
+                prefs.put(PreferenceKeys.CLUSTER_CAR_X_PX,
+                    it.coerceIn(-200, 200)) }
+            SStepper(L.t("Car up/down"), prefs.clusterCarYPx().toFloat(),
+                -80f..panelCarMaxY * 8f, " px",
+                sub = L.t("− moves up; + moves down"),
+                steps = (panelCarMaxY * 8 + 80) / 4 - 1,
+                reset = -16f) {
+                prefs.put(PreferenceKeys.CLUSTER_CAR_Y_PX,
+                    it.coerceIn(-80, panelCarMaxY * 8)) }
         }
         // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
         // petrol starts off because the map already draws its own petrol-station icons there.
