@@ -339,6 +339,57 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 "#F2F2F6" to L.t("White")),
                                 prefs.clusterHudColour()) { prefs.put(PreferenceKeys.CLUSTER_HUD_COLOUR, it) }
                         }
+                        // split card, same preferences as the phone: general switch,
+                        // each block on/off for the edited style, arrival pill
+                        // position and size in px (manoeuvre keeps the card controls)
+                        if (cluster && editStyle != "arrow") item {
+                            SetSwitch("st-clusplit", L.t("Split card"),
+                                L.t("Manoeuvre pill apart from the arrival pill, current road under the arrow"),
+                                prefs.clusterCardSplit()) { prefs.put(PreferenceKeys.CLUSTER_CARD_SPLIT, it) }
+                        }
+                        if (cluster && (editStyle == "arrow" || prefs.clusterCardSplit())) {
+                            item { SetSwitch("st-cluturnblock", L.t("Manoeuvre block"),
+                                L.t("Arrow, distance and current road"),
+                                prefs.clusterCardTurnOn(editStyle)) {
+                                prefs.put(prefs.clusterCardTurnKey(editStyle), it) } }
+                            item { SetSwitch("st-clutripblock", L.t("Arrival block"),
+                                L.t("Arrival hour and time left"),
+                                prefs.clusterCardTripOn(editStyle)) {
+                                prefs.put(prefs.clusterCardTripKey(editStyle), it) } }
+                        }
+                        if (cluster && editStyle != "arrow" && prefs.clusterCardSplit() &&
+                            prefs.clusterCardTripOn(editStyle)) {
+                            val tripPxKey = if (editStyle == "hud")
+                                PreferenceKeys.CLUSTER_HUD_CARD_TRIP_PX else PreferenceKeys.CLUSTER_CARD_TRIP_PX
+                            val tripPyKey = if (editStyle == "hud")
+                                PreferenceKeys.CLUSTER_HUD_CARD_TRIP_PY else PreferenceKeys.CLUSTER_CARD_TRIP_PY
+                            val tripWKey = if (editStyle == "hud")
+                                PreferenceKeys.CLUSTER_HUD_CARD_TRIP_W else PreferenceKeys.CLUSTER_CARD_TRIP_W
+                            val tripHKey = if (editStyle == "hud")
+                                PreferenceKeys.CLUSTER_HUD_CARD_TRIP_H else PreferenceKeys.CLUSTER_CARD_TRIP_H
+                            val (tripW, tripH) = if (editStyle == "hud")
+                                prefs.clusterHudCardTripWH() else prefs.clusterCardTripWH()
+                            val tripPx = prefs.i(tripPxKey, 0)
+                            val tripPy = prefs.i(tripPyKey, 0)
+                            item { SetArrows("st-clusplitpos", L.t("Arrival position"), tripPx, tripPy,
+                                move = { dx, dy ->
+                                    prefs.put(tripPxKey, (tripPx + dx).coerceIn(-2000, 2000))
+                                    prefs.put(tripPyKey, (tripPy + dy).coerceIn(-2000, 2000))
+                                },
+                                reset = { prefs.put(tripPxKey, 0); prefs.put(tripPyKey, 0) }) }
+                            item { SetStepper("st-clusplitw", L.t("Arrival width"),
+                                "${320 * tripW / 100} px",
+                                minus = { prefs.put(tripWKey,
+                                    (tripW - (400 / 320).coerceAtLeast(1)).coerceIn(10, 200)) },
+                                plus = { prefs.put(tripWKey,
+                                    (tripW + (400 / 320).coerceAtLeast(1)).coerceIn(10, 200)) }) }
+                            item { SetStepper("st-clusplith", L.t("Arrival height"),
+                                "${48 * tripH / 100} px",
+                                minus = { prefs.put(tripHKey,
+                                    (tripH - (400 / 48).coerceAtLeast(1)).coerceIn(10, 200)) },
+                                plus = { prefs.put(tripHKey,
+                                    (tripH + (400 / 48).coerceAtLeast(1)).coerceIn(10, 200)) }) }
+                        }
                         if (cluster) item { SetSwitch("st-clualert", L.t("Show alerts"), L.t("Speed, camera and hazard warnings below the turn card"),
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
                     }

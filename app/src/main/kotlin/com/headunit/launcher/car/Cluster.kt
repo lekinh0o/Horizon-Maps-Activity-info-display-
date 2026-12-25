@@ -317,6 +317,24 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             card.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) main.post { placeCard() } }
             cardView = card; cardTurn = turnRow; cardArrow = arrow; cardDist = dist; cardStreet = street; cardTrip = trip; barDens = dens
             cardBgView = cardBg; turnBgView = turnBg
+            // split card: the arrival figures in their own discreet pill at the
+            // bottom, apart from the manoeuvre pill at the top (Waze-style, as
+            // approved); the fused trip row above stays for the one-card look
+            val tripBlockBg = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xCC141B28.toInt(), 0xCC0C1119.toInt())).apply {
+                cornerRadius = 24f * dens
+                setStroke((1f * dens).toInt().coerceAtLeast(1), 0x38FFFFFF)
+            }
+            val tripBlock = label(true).apply {
+                gravity = android.view.Gravity.CENTER; maxLines = 3
+                background = tripBlockBg
+                val ph = (16 * dens).toInt(); val pv = (7 * dens).toInt(); setPadding(ph, pv, ph, pv)
+                visibility = android.view.View.GONE
+            }
+            root.addView(tripBlock, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.START))
+            tripBlock.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) main.post { placeTripBlock() } }
+            tripBlockView = tripBlock; tripBlockBgView = tripBlockBg
             // the route timeline (the route bar: traffic colours, event markers and progress), only with a route and
             // only when switched on in the car's settings; placed by its own anchor, never the card's place
             val timeline = ClusterTimelineView(ctx).apply { visibility = android.view.View.GONE }
@@ -439,6 +457,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var cardDist: android.widget.TextView? = null
     private var cardStreet: android.widget.TextView? = null
     private var cardTrip: android.widget.TextView? = null
+    /** Split card's arrival pill and its fill, apart from the manoeuvre card. */
+    private var tripBlockView: android.widget.TextView? = null
+    private var tripBlockBgView: android.graphics.drawable.GradientDrawable? = null
     private var timelineView: ClusterTimelineView? = null
     private var miniView: ClusterMiniMapView? = null
     /** The route the mini map's sampled points came from, and what it last drew (so it only redraws on change). */
@@ -650,7 +671,21 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             }
             placeAnchored(v, anchor, 0, px = prefs.i(PreferenceKeys.CLUSTER_CARD_PX, 0),
                 py = prefs.i(PreferenceKeys.CLUSTER_CARD_PY, 0))
+            placeTripBlock()
             placeAlert()
+        } catch (e: Exception) { }
+    }
+
+    /** Split card's arrival pill: centre bottom to start with, nudged in pixels
+     *  by its own arrows per style, clamped inside the visible area. */
+    private fun placeTripBlock() {
+        val v = tripBlockView ?: return
+        if (v.visibility != android.view.View.VISIBLE) return
+        try {
+            val hud = hudShowing()
+            placeAnchored(v, 0 to 1, 0,
+                px = prefs.i(if (hud) PreferenceKeys.CLUSTER_HUD_CARD_TRIP_PX else PreferenceKeys.CLUSTER_CARD_TRIP_PX, 0).coerceIn(-2000, 2000),
+                py = prefs.i(if (hud) PreferenceKeys.CLUSTER_HUD_CARD_TRIP_PY else PreferenceKeys.CLUSTER_CARD_TRIP_PY, 0).coerceIn(-2000, 2000))
         } catch (e: Exception) { }
     }
 
@@ -1425,6 +1460,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 mm.locatorView.visibility = android.view.View.GONE
             }
             cardView?.visibility = android.view.View.GONE
+            tripBlockView?.visibility = android.view.View.GONE
             timelineView?.visibility = android.view.View.GONE
             miniView?.visibility = android.view.View.GONE
             v.visibility = android.view.View.VISIBLE
@@ -1454,10 +1490,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val addr = if (eta != null && eta.dist <= 500.0) arrivalAddress(e) else ""
         // the address has its own card in Arrow HUD (below); the road line stays the
         // next step's street, as it always was
+        // split card: the current road under the big arrow; unknown, the next
+        // step's street stands in so the line never goes blank mid-route
+        val roadNow = e?.roadNow.orEmpty().substringBefore('\n').trim()
         val road = if (turn == null) "" else listOf(
             if (turn.maneuver.uppercase().startsWith("ROUNDABOUT") && turn.exit > 0)
                 com.headunit.launcher.L.t("Take exit {0}", turn.exit) else "",
-            turn.street.ifBlank { turn.sign },
+            roadNow.ifBlank { turn.street.ifBlank { turn.sign } },
             turn.laneAdvice.orEmpty(),
         ).filter { it.isNotBlank() }.joinToString(" · ")
         // every lane of the junction, left to right, each with its arrows and whether it is
@@ -1482,14 +1521,17 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             }
         } ?: emptyList()
         val totalText = if (eta == null) "" else try {
-            listOf(Geo.fmtDur(eta.secs), Geo.fmtDist(eta.dist, imp), eta.arrive).joinToString(" · ")
+            // arrival hour + time left, as the split card's arrival pill
+            eta.arrive + " " + com.headunit.launcher.L.t("Arrival") + " · " + Geo.fmtDur(eta.secs)
         } catch (x: Exception) { "" }
+        val arrowTurnOn = prefs.clusterCardTurnOn("arrow")
+        val arrowTripOn = prefs.clusterCardTripOn("arrow")
         val rb = maneuver.uppercase().startsWith("ROUNDABOUT")
         v.setData(
             maneuver = maneuver,
-            distText = distText,
-            roadText = road,
-            totalText = totalText,
+            distText = if (arrowTurnOn) distText else "",
+            roadText = if (arrowTurnOn) road else "",
+            totalText = if (arrowTripOn) totalText else "",
             totalPos = prefs.clusterArrowTotalPos(),
             accent = android.graphics.Color.parseColor(prefs.clusterHudColour()),
             night = night,
@@ -1520,7 +1562,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             addrPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_ADDR_PY, 0).coerceIn(-2000, 2000),
             addrW = prefs.clusterArrowAddrWH().first,
             addrH = prefs.clusterArrowAddrWH().second,
-            lanes = lanes,
+            lanes = if (arrowTurnOn) lanes else emptyList(),
             // no route: the waiting face picked in the menus - the phrase
             // in the arrows' neon, or the imported video or GIF
             // (updateWaitingMedia) or 3D vehicle (updateVehicle) in its
@@ -1535,6 +1577,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             poloPx = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PX, 0).coerceIn(-2000, 2000),
             poloPy = prefs.i(PreferenceKeys.CLUSTER_ARROW_POLO_PY, 0).coerceIn(-2000, 2000),
             poloBreath = prefs.clusterArrowPoloBreath(),
+            turnOn = arrowTurnOn,
         )
     }
 
@@ -1720,6 +1763,19 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // destination's address joins the trip row, so the number can be checked
         // against the houses going past; the rest of the trip it costs nothing
         val addr = if (eta == null || eta.dist <= 500.0) arrivalAddress(e) else ""
+        val split = prefs.clusterCardSplit()
+        val splitStyle = if (hudShowing()) "hud" else "classic"
+        val turnOn = prefs.clusterCardTurnOn(splitStyle)
+        val tripOn = prefs.clusterCardTripOn(splitStyle)
+        val roadNow = e?.roadNow.orEmpty().substringBefore('\n').trim()
+        // split arrival pill: hour + time left (distance not always, as his
+        // photos); the address still joins in the last 500 m, as before
+        val tripBlockText = if (eta == null) {
+            if (e?.arrival != null && addr.isNotBlank()) "🏁 $addr" else ""
+        } else try {
+            val base = eta.arrive + " " + com.headunit.launcher.L.t("Arrival") + " · " + Geo.fmtDur(eta.secs)
+            if (addr.isBlank()) base else "$base\n🏁 $addr"
+        } catch (x: Exception) { "" }
         val tripText = if (eta == null) {
             if (e?.arrival != null && addr.isNotBlank()) "🏁 $addr" else ""
         } else try {
@@ -1739,8 +1795,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // (textScaleX) and the side padding, as the alert pill did; now the layout
         // is at the base size and the card still wraps its words inside that
         val (cardW, cardH) = if (hudShowing()) prefs.clusterHudCardWH() else prefs.clusterCardWH()
+        val (tripW, tripH) = if (hudShowing()) prefs.clusterHudCardTripWH() else prefs.clusterCardTripWH()
         val size = when (prefs.clusterText(effStyle())) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
-        val sizeKey = size * 100000f + cardW * 1000f + cardH
+        val sizeKey = size * 10000000f + cardW * 100000f + cardH * 1000f + tripW * 10f + tripH +
+            (if (split) 0.5f else 0f)
         if (sizeKey != barSize) {
             barSize = sizeKey
             val dip = android.util.TypedValue.COMPLEX_UNIT_DIP
@@ -1771,6 +1829,20 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             card.pivotX = 0f; card.pivotY = 0f
             card.scaleX = cardW / (100f * content)
             card.scaleY = cardH / (100f * content)
+            // arrival pill scaled whole by its own width/height, writing by
+            // their geometric mean, as the card and the alert pill are
+            val tripContent = kotlin.math.sqrt(tripW.coerceIn(10, 200) * tripH.coerceIn(10, 200) / 10000f)
+            tripBlockView?.let { tb ->
+                tb.setTextSize(dip, size * 0.85f * tripContent)
+                tb.textScaleX = 1f
+                tb.setPadding((16 * barDens * tripContent).toInt(), (7 * barDens * tripContent).toInt(),
+                    (16 * barDens * tripContent).toInt(), (7 * barDens * tripContent).toInt())
+                tb.maxWidth = ((effectiveVisible().width() - 16 * barDens) * 100 * tripContent /
+                    tripW.coerceIn(10, 200)).toInt().coerceAtLeast((60 * barDens).toInt())
+                tb.pivotX = 0f; tb.pivotY = 0f
+                tb.scaleX = tripW / (100f * tripContent)
+                tb.scaleY = tripH / (100f * tripContent)
+            }
         }
         // the card's colour as on the main screen: Settings › Map look › Turn card colour, or the road signs' colours for the country
         // and the road (GitHub #602)
@@ -1802,7 +1874,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // enough that white writing stays readable on the pale colours too; the HUD
         // transparency still sets how see-through the fills are
         val hud = if (hudShowing()) prefs.clusterHudColour() else null
-        if (cardCol != turnColSet || glass != glassSet || cardSlider != cardAlphaSet || hud != hudCardSet) {
+        if (cardCol != turnColSet || glass != glassSet || cardSlider != cardAlphaSet || hud != hudCardSet ||
+            split != splitSet) {
+            splitSet = split
             turnColSet = cardCol; glassSet = glass; cardAlphaSet = cardSlider; hudCardSet = hud
             val cardA = if (cardSlider >= 0) cardSlider else if (glass) 0xA6 else 0xCC
             // the turn row a touch stronger than the trip row, as it always was (85 over 80, 72 over 65)
@@ -1819,30 +1893,54 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 turnBgView?.colors = intArrayOf(withAlpha(top, turnA), withAlpha(foot, turnA))
                 cardBgView?.colors = intArrayOf(withAlpha(top, cardA), withAlpha(foot, cardA))
                 // the alert pill's own radius and light edge
-                cardBgView?.cornerRadius = 18f * barDens
-                cardBgView?.setStroke((1f * barDens).toInt().coerceAtLeast(1), 0x38FFFFFF)
+                cardBgView?.cornerRadius = (if (split) 24f else 18f) * barDens
+                // Immersive split pills wear the HUD accent as their edge
+                cardBgView?.setStroke((1f * barDens).toInt().coerceAtLeast(1),
+                    if (split) withAlpha(accent, 0xCC) else 0x38FFFFFF)
+                tripBlockBgView?.colors = intArrayOf(withAlpha(top, cardA), withAlpha(foot, cardA))
+                tripBlockBgView?.cornerRadius = 24f * barDens
+                tripBlockBgView?.setStroke((1f * barDens).toInt().coerceAtLeast(1), withAlpha(accent, 0xCC))
                 cardDist?.setTextColor(android.graphics.Color.WHITE)
             } else {
                 turnBgView?.colors = intArrayOf(withAlpha(cardCol, turnA), withAlpha(shade(cardCol, 0.78f), turnA))
                 cardBgView?.colors = intArrayOf(withAlpha(0xFF141B28.toInt(), cardA), withAlpha(0xFF0C1119.toInt(), cardA))
-                cardBgView?.cornerRadius = 16f * barDens
+                cardBgView?.cornerRadius = (if (split) 24f else 16f) * barDens
                 cardBgView?.setStroke((1f * barDens).toInt().coerceAtLeast(1), 0x38FFFFFF)
+                tripBlockBgView?.colors = intArrayOf(withAlpha(0xFF141B28.toInt(), cardA), withAlpha(0xFF0C1119.toInt(), cardA))
+                tripBlockBgView?.cornerRadius = 24f * barDens
+                tripBlockBgView?.setStroke((1f * barDens).toInt().coerceAtLeast(1), 0x38FFFFFF)
                 cardDist?.setTextColor(android.graphics.Color.WHITE)
             }
         }
         applyAlertAlpha()
-        val t = turnText + "\n" + tripText
+        val t = turnText + "\n" + tripText + "\n" + tripBlockText + "\n" + roadNow +
+            "\n" + split + turnOn + tripOn
         if (t == barText) return
         barText = t
-        if (tripText.isEmpty()) { card.visibility = android.view.View.GONE; return }
         val parts = turnText.split("|")
-        cardTurn?.visibility = if (turnText.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
         if (turnText.isNotEmpty()) {
             try { cardArrow?.setImageResource(com.headunit.launcher.NavService.arrowRes(parts.getOrNull(0).orEmpty(), e?.mirrored != true, e?.roundaboutClockwise == true)) } catch (x: Exception) { }
             cardDist?.text = parts.getOrNull(1).orEmpty()
-            val road = parts.getOrNull(2).orEmpty()
+            // split: current road under the arrow, omitted while unknown;
+            // one card: the next turn's road, as it has always been
+            val road = if (split) roadNow.take(32) else parts.getOrNull(2).orEmpty()
             cardStreet?.text = road; cardStreet?.visibility = if (road.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         }
+        if (split) {
+            cardTrip?.visibility = android.view.View.GONE
+            cardTurn?.visibility = if (turnText.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+            card.visibility = if (turnOn && turnText.isNotEmpty())
+                android.view.View.VISIBLE else android.view.View.GONE
+            tripBlockView?.text = tripBlockText
+            tripBlockView?.visibility = if (tripOn && tripBlockText.isNotEmpty())
+                android.view.View.VISIBLE else android.view.View.GONE
+            main.post { placeCard() }
+            return
+        }
+        tripBlockView?.visibility = android.view.View.GONE
+        if (tripText.isEmpty()) { card.visibility = android.view.View.GONE; return }
+        cardTurn?.visibility = if (turnText.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+        cardTrip?.visibility = android.view.View.VISIBLE
         cardTrip?.text = tripText
         card.visibility = android.view.View.VISIBLE
     }
@@ -1899,6 +1997,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
      *  the turn card, so either is only redone when the pick or the colour changes. */
     private var hudSet: String? = null
     private var hudCardSet: String? = null
+    private var splitSet: Boolean? = null
     private var pitchNow = -1.0
     /** Light & 3D bookkeeping: the sun switch as last applied to the map, when this display last
      *  saw driving and standing still (for circling / the traffic overview), the camera bearing
@@ -1944,7 +2043,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { owner.stop() } catch (e: Throwable) { }
         dropVehicle(); vehicleRoot = null; vehicleErrorView = null
         vehicleBytes = null; vehicleBytesId = null; vehicleFailedId = null
-        map = null; presentation = null; display = null; cardView = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; outlineView = null; alertShown = null; alertPlacedPx = Int.MAX_VALUE; alertPlacedPy = Int.MAX_VALUE; alertPlacedW = -1; alertPlacedH = -1; limitSignView = null; limitSignNum = -1; limitSignOver = false; limitSignPlacedPx = Int.MAX_VALUE; limitSignPlacedPy = Int.MAX_VALUE
+        map = null; presentation = null; display = null; cardView = null; tripBlockView = null; tripBlockBgView = null; splitSet = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; outlineView = null; alertShown = null; alertPlacedPx = Int.MAX_VALUE; alertPlacedPy = Int.MAX_VALUE; alertPlacedW = -1; alertPlacedH = -1; limitSignView = null; limitSignNum = -1; limitSignOver = false; limitSignPlacedPx = Int.MAX_VALUE; limitSignPlacedPy = Int.MAX_VALUE
     }
 }
 
@@ -2016,6 +2115,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
     private var poloPx = 0
     private var poloPy = 0
     private var poloBreath = 100
+    private var turnOn = true
     private var sig = ""
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
@@ -2039,13 +2139,13 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
                 waitingFace: String = "phrase",
                 waitingText: String = "Start your journey",
                 poloSize: Int = 100, poloPx: Int = 0, poloPy: Int = 0,
-                poloBreath: Int = 100) {
+                poloBreath: Int = 100, turnOn: Boolean = true) {
         val s = "$maneuver|$distText|$roadText|$totalText|$totalPos|$accent|$night|$waiting|" +
             "$textScale|$exit|$clockwise|${if (exitAngle.isNaN()) "-" else Math.round(exitAngle)}|" +
             "${sides?.joinToString(",") { Math.round(it).toString() }}|$area|" +
             "$arrowSize|$arrowW|$arrowPx|$arrowPy|$arrowTilt|$distSize|$distW|$distPx|$distPy|$totalPx|$totalPy|$totalW|$totalH|" +
             "$addrText|$addrPx|$addrPy|$addrW|$addrH|$waitingFace|$waitingText|$poloSize|$poloPx|$poloPy|" +
-            "$poloBreath|" +
+            "$poloBreath|$turnOn|" +
             lanes.joinToString(";") { (d, on) -> d.joinToString(",") { "${it.first}${if (it.second) 1 else 0}" } + (if (on) "*" else "") }
         if (s == sig) return
         sig = s
@@ -2066,6 +2166,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
         this.waitingText = waitingText
         this.poloSize = poloSize; this.poloPx = poloPx; this.poloPy = poloPy
         this.poloBreath = poloBreath
+        this.turnOn = turnOn
         invalidate()
     }
 
@@ -2183,7 +2284,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
             if (isShown) postInvalidateDelayed(72L)
             return
         }
-        val dim = if (waiting) 0.35f else 1f
+        val dim = if (waiting) 0.35f else if (turnOn) 1f else 0f
         val glowA = ((if (night) 165 else 95) * dim).toInt()
         val edge = if (day) shade(accent, 0.8f) else lighten(accent, 0.35f)
         val filament = if (day) shade(accent, 0.55f) else lighten(accent, 0.65f)

@@ -727,6 +727,27 @@ internal object PreferenceKeys {
     const val CLUSTER_HUD_LIMIT_H = "clusterhudlimith"
     const val CLUSTER_HUD_ALERT_W = "clusterhudalertw"
     const val CLUSTER_HUD_ALERT_H = "clusterhudalerth"
+    /** Split card (Waze-style): manoeuvre pill apart from the arrival pill, current
+     *  road under the arrow. On by default as approved; off restores the one card.
+     *  Each block has its own switch per style; the manoeuvre block keeps the card's
+     *  place/position/size keys above (seeded, no jump), the arrival block has its
+     *  own position and width/height per Classic/Immersive (Arrow keeps its trip
+     *  pill keys). */
+    const val CLUSTER_CARD_SPLIT = "clustercardsplit"
+    const val CLUSTER_CARD_TURN_ON = "clustercardturnon"
+    const val CLUSTER_HUD_CARD_TURN_ON = "clusterhudcardturnon"
+    const val CLUSTER_ARROW_CARD_TURN_ON = "clusterarrowcardturnon"
+    const val CLUSTER_CARD_TRIP_ON = "clustercardtripon"
+    const val CLUSTER_HUD_CARD_TRIP_ON = "clusterhudcardtripon"
+    const val CLUSTER_ARROW_CARD_TRIP_ON = "clusterarrowcardtripon"
+    const val CLUSTER_CARD_TRIP_W = "clustercardtripw"
+    const val CLUSTER_CARD_TRIP_H = "clustercardtriph"
+    const val CLUSTER_HUD_CARD_TRIP_W = "clusterhudcardtripw"
+    const val CLUSTER_HUD_CARD_TRIP_H = "clusterhudcardtriph"
+    const val CLUSTER_CARD_TRIP_PX = "clustercardtrippx"
+    const val CLUSTER_CARD_TRIP_PY = "clustercardtrippy"
+    const val CLUSTER_HUD_CARD_TRIP_PX = "clusterhudcardtrippx"
+    const val CLUSTER_HUD_CARD_TRIP_PY = "clusterhudcardtrippy"
     /** Arrow HUD's arrival address card: its place as 20 px nudges from the top centre
      *  (0,0 to start with, clear of the arrow, the distance block and the trip pill) and
      *  its width/height percents, as the other elements'. Only read while Arrow HUD is on. */
@@ -1378,6 +1399,24 @@ class Prefs(ctx: Context) {
         clusterCompWH(PreferenceKeys.CLUSTER_HUD_ALERT_W, PreferenceKeys.CLUSTER_HUD_ALERT_H, clusterAlertWH().first, 10, 200)
             .let { (if (has(PreferenceKeys.CLUSTER_HUD_ALERT_W)) it.first else clusterAlertWH().first) to
                    (if (has(PreferenceKeys.CLUSTER_HUD_ALERT_H)) it.second else clusterAlertWH().second) }
+    /** Split card switches, per style so one style never unsets another. */
+    fun clusterCardSplit(): Boolean = b(PreferenceKeys.CLUSTER_CARD_SPLIT, true)
+    fun clusterCardTurnKey(style: String): String = when (style) {
+        "hud" -> PreferenceKeys.CLUSTER_HUD_CARD_TURN_ON
+        "arrow" -> PreferenceKeys.CLUSTER_ARROW_CARD_TURN_ON
+        else -> PreferenceKeys.CLUSTER_CARD_TURN_ON }
+    fun clusterCardTripKey(style: String): String = when (style) {
+        "hud" -> PreferenceKeys.CLUSTER_HUD_CARD_TRIP_ON
+        "arrow" -> PreferenceKeys.CLUSTER_ARROW_CARD_TRIP_ON
+        else -> PreferenceKeys.CLUSTER_CARD_TRIP_ON }
+    fun clusterCardTurnOn(style: String): Boolean = b(clusterCardTurnKey(style), true)
+    fun clusterCardTripOn(style: String): Boolean = b(clusterCardTripKey(style), true)
+    fun clusterCardTripWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_CARD_TRIP_W, PreferenceKeys.CLUSTER_CARD_TRIP_H, 100, 10, 200)
+    fun clusterHudCardTripWH(): Pair<Int, Int> =
+        clusterCompWH(PreferenceKeys.CLUSTER_HUD_CARD_TRIP_W, PreferenceKeys.CLUSTER_HUD_CARD_TRIP_H, 100, 10, 200)
+            .let { (if (has(PreferenceKeys.CLUSTER_HUD_CARD_TRIP_W)) it.first else clusterCardTripWH().first) to
+                   (if (has(PreferenceKeys.CLUSTER_HUD_CARD_TRIP_H)) it.second else clusterCardTripWH().second) }
 
     /** The Immersive HUD accent colour, amber until another is picked; a malformed saved value
      *  (an edited backup) falls back to the amber rather than breaking the route's colour. */

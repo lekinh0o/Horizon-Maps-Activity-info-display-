@@ -1955,6 +1955,8 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Arrow HUD address height" -> "arrow"
     "Card place", "Card size", "Card width", "Card height",
     "Card position", "Card transparency",
+    "Split card", "Manoeuvre block", "Arrival block",
+    "Arrival position", "Arrival width", "Arrival height",
     "Route view", "Timeline place", "Timeline position", "Timeline transparency",
     "Timeline width", "Timeline height",
     "Mini map place", "Mini map position", "Mini map transparency",
@@ -2000,6 +2002,7 @@ private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
         titleW.startsWith("Arrow") -> 262 to 262
         titleW.startsWith("Distance") -> 200 to 100
         titleW.startsWith("Trip") -> 380 to 64
+        titleW.startsWith("Arrival") -> 320 to 48
         titleW.startsWith("Address") -> 440 to 54
         titleW.startsWith("Card") -> 440 to 132
         titleW.startsWith("Timeline") -> 808 to 44
@@ -2963,6 +2966,8 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
         // One group per element, in the same order as everywhere else: place,
         // position, width, height, then the element's own extra
         SGroup {
+            SToggle(prefs, L.t("Manoeuvre block"), prefs.clusterCardTurnKey("arrow"), true,
+                L.t("Arrow, distance and current road"))
             SNudgeArrows(L.t("Arrow position"),
                 prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PX, 0), prefs.i(PreferenceKeys.CLUSTER_ARROW_HUD_PY, 0),
                 move = { dx, dy ->
@@ -3002,6 +3007,8 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 prefs.clusterArrowDistWH())
         }
         SGroup(L.t("Trip")) {
+            SToggle(prefs, L.t("Arrival block"), prefs.clusterCardTripKey("arrow"), true,
+                L.t("Arrival hour and time left"))
             // the trip figures apart from the big arrow: where they sit is the driver's pick
             SChoice(L.t("Trip place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                 prefs.clusterArrowTotalPos(), L.t("Time left, distance left and arrival, apart from the next turn"), wrap = true) {
@@ -3057,6 +3064,14 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 prefs.clusterRouteMode(), L.t("Only while navigating; applies straight away"), wrap = true) { prefs.setClusterRouteMode(it) }
         }
         SGroup(L.t("Turn card")) {
+            SToggle(prefs, L.t("Split card"), PreferenceKeys.CLUSTER_CARD_SPLIT, true,
+                L.t("Manoeuvre pill apart from the arrival pill, current road under the arrow"))
+            if (prefs.clusterCardSplit()) {
+                SToggle(prefs, L.t("Manoeuvre block"), prefs.clusterCardTurnKey(editing), true,
+                    L.t("Arrow, distance and current road"))
+                SToggle(prefs, L.t("Arrival block"), prefs.clusterCardTripKey(editing), true,
+                    L.t("Arrival hour and time left"))
+            }
             // one item per place: picking the timeline's place swaps the two
             SChoice(L.t("Card place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
                 cardAnchor, wrap = true) { pick ->
@@ -3089,6 +3104,23 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 steps = 13, reset = if (prefs.b(PreferenceKeys.GLASS, false)) 35f else 20f) {
                 prefs.put(PreferenceKeys.CLUSTER_CARD_ALPHA, it)
             }
+        }
+        if (prefs.clusterCardSplit() && prefs.clusterCardTripOn(editing)) SGroup(L.t("Arrival block")) {
+            val tripPxKey = if (editHud) PreferenceKeys.CLUSTER_HUD_CARD_TRIP_PX else PreferenceKeys.CLUSTER_CARD_TRIP_PX
+            val tripPyKey = if (editHud) PreferenceKeys.CLUSTER_HUD_CARD_TRIP_PY else PreferenceKeys.CLUSTER_CARD_TRIP_PY
+            SNudgeArrows(L.t("Arrival position"),
+                prefs.i(tripPxKey, 0), prefs.i(tripPyKey, 0),
+                move = { dx, dy ->
+                    prefs.put(tripPxKey, (prefs.i(tripPxKey, 0) + dx).coerceIn(-2000, 2000))
+                    prefs.put(tripPyKey, (prefs.i(tripPyKey, 0) + dy).coerceIn(-2000, 2000))
+                },
+                reset = { prefs.put(tripPxKey, 0); prefs.put(tripPyKey, 0) })
+            if (editHud) DriverWH(prefs, "Arrival width", "Arrival height",
+                PreferenceKeys.CLUSTER_HUD_CARD_TRIP_W, PreferenceKeys.CLUSTER_HUD_CARD_TRIP_H,
+                prefs.clusterHudCardTripWH())
+            else DriverWH(prefs, "Arrival width", "Arrival height",
+                PreferenceKeys.CLUSTER_CARD_TRIP_W, PreferenceKeys.CLUSTER_CARD_TRIP_H,
+                prefs.clusterCardTripWH())
         }
         if (prefs.clusterShowsTimeline()) SGroup(L.t("Route timeline")) {
             SChoice(L.t("Timeline place"), listOf("tl" to L.t("Top left"), "bl" to L.t("Bottom left"), "ct" to L.t("Centre top"), "cb" to L.t("Centre bottom"), "tr" to L.t("Top right"), "br" to L.t("Bottom right")),
@@ -4138,28 +4170,28 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                             else -> "TURN_RIGHT"
                         },
                         distText = when {
-                            poloPreview -> ""
+                            poloPreview || !prefs.clusterCardTurnOn("arrow") -> ""
                             guiding && turn != null -> Geo.fmtDist(turn.dist, imp)
                             guiding && eta != null -> Geo.fmtDist(eta.dist, imp)
                             else -> "300 m"
                         },
                         roadText = when {
-                            poloPreview -> ""
+                            poloPreview || !prefs.clusterCardTurnOn("arrow") -> ""
                             guiding && turn != null -> listOf(
                                 if (rb && turn.exit > 0) L.t("Take exit {0}", turn.exit) else "",
-                                turn.street.ifBlank { turn.sign },
+                                engine.roadNow.substringBefore('\n').trim()
+                                    .ifBlank { turn.street.ifBlank { turn.sign } },
                                 turn.laneAdvice.orEmpty(),
                             ).filter { it.isNotBlank() }.joinToString(" · ")
                             guiding -> ""
-                            else -> L.t("Example turn")
+                            else -> L.t("Current road")
                         },
                         totalText = when {
-                            poloPreview -> ""
+                            poloPreview || !prefs.clusterCardTripOn("arrow") -> ""
                             guiding && eta != null -> try {
-                                listOf(Geo.fmtDur(eta.secs), Geo.fmtDist(eta.dist, imp), eta.arrive)
-                                    .joinToString(" · ")
+                                eta.arrive + " " + L.t("Arrival") + " · " + Geo.fmtDur(eta.secs)
                             } catch (e: Throwable) { "" }
-                            else -> "12 min · 8,4 km · 16:32"
+                            else -> "16:32 " + L.t("Arrival") + " · 12 min"
                         },
                         totalPos = prefs.clusterArrowTotalPos(),
                         accent = android.graphics.Color.parseColor(prefs.clusterHudColour()),
@@ -4201,7 +4233,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         poloPx = poloPx,
                         poloPy = poloPy,
                         poloBreath = poloBreath,
-                        lanes = realLanes ?: if (guiding || poloPreview) emptyList() else listOf(
+                        turnOn = prefs.clusterCardTurnOn("arrow"),
+                        lanes = if (!prefs.clusterCardTurnOn("arrow")) emptyList()
+                            else realLanes ?: if (guiding || poloPreview) emptyList() else listOf(
                             listOf("STRAIGHT" to false) to false,
                             listOf("STRAIGHT" to false) to false,
                             listOf("STRAIGHT" to false, "RIGHT" to true) to true,
@@ -4331,7 +4365,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 val f = if (lum > 0.75f) 0.5f else if (lum > 0.55f) 0.68f else 0.88f
                 Color(a.red * f, a.green * f, a.blue * f)
             }
-            Column(
+            val splitCard = prefs.clusterCardSplit()
+            val splitStyle = if (hud) "hud" else "classic"
+            if (!splitCard || prefs.clusterCardTurnOn(splitStyle)) Column(
                 Modifier.align(when {
                         cax == 0f && cay == 0f -> Alignment.TopStart
                         cax == 1f && cay == 0f -> Alignment.TopEnd
@@ -4377,7 +4413,10 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         Text(if (guiding && turn != null) Geo.fmtDist(turn.dist, imp) else "300 m",
                             color = Color.White, fontWeight = FontWeight.Bold,
                             fontSize = (17 * k * textK * cardContent).sp, maxLines = 1)
-                        val cardRoad = if (guiding && turn != null) listOf(
+                        val cardRoad = if (splitCard) {
+                            if (guiding) engine.roadNow.substringBefore('\n').trim().take(32)
+                            else L.t("Current road")
+                        } else if (guiding && turn != null) listOf(
                             if (turn.maneuver.uppercase().startsWith("ROUNDABOUT") && turn.exit > 0)
                                 L.t("Take exit {0}", turn.exit) else "",
                             turn.street.take(32),
@@ -4389,7 +4428,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Text(if (guiding && eta != null) {
+                if (!splitCard) Text(if (guiding && eta != null) {
                     val base = try {
                         listOf(Geo.fmtDur(eta.secs), Geo.fmtDist(eta.dist, imp), eta.arrive)
                             .joinToString(" · ")
@@ -4401,6 +4440,43 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                     fontSize = (13 * k * textK * cardContent).sp, maxLines = 3,
                     modifier = Modifier.padding(horizontal = (12 * k * cardContent).dp,
                         vertical = (4 * k * cardContent).dp))
+            }
+            // split card's arrival pill in the preview, bottom centre, its own
+            // size and nudges, as on the display
+            if (splitCard && prefs.clusterCardTripOn(splitStyle)) {
+                val tripWH = if (hud) prefs.clusterHudCardTripWH() else prefs.clusterCardTripWH()
+                val tripContent = kotlin.math.sqrt(
+                    tripWH.first.coerceIn(10, 200) * tripWH.second.coerceIn(10, 200) / 10000f)
+                Box(Modifier.align(Alignment.BottomCenter)
+                    .padding(horizontal = (10 * k).dp, vertical = (8 * k).dp)
+                    .widthIn(max = (900 * k * tripContent).dp)
+                    .graphicsLayer {
+                        translationX = prefs.i(
+                            if (hud) PreferenceKeys.CLUSTER_HUD_CARD_TRIP_PX
+                            else PreferenceKeys.CLUSTER_CARD_TRIP_PX, 0) * nudgeK
+                        translationY = prefs.i(
+                            if (hud) PreferenceKeys.CLUSTER_HUD_CARD_TRIP_PY
+                            else PreferenceKeys.CLUSTER_CARD_TRIP_PY, 0) * nudgeK
+                        scaleX = (tripWH.first / (100f * tripContent)).coerceIn(0.05f, 4.5f)
+                        scaleY = (tripWH.second / (100f * tripContent)).coerceIn(0.05f, 4.5f)
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
+                    .clip(RoundedCornerShape((24 * k).dp))
+                    .background((hudFill ?: Color(0xFF0C1119)).copy(alpha = cardAlpha))
+                    .border(1.dp, (hudAccent ?: Color.White).copy(alpha = 0.35f),
+                        RoundedCornerShape((24 * k).dp))
+                    .padding(horizontal = (16 * k * tripContent).dp,
+                        vertical = (7 * k * tripContent).dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(if (guiding && eta != null) {
+                        val base = try {
+                            eta.arrive + " " + L.t("Arrival") + " · " + Geo.fmtDur(eta.secs)
+                        } catch (e: Throwable) { "" }
+                        if (arrivalAddr.isBlank()) base else "$base\n🏁 $arrivalAddr"
+                    } else "16:32 " + L.t("Arrival") + " · 12 min",
+                        color = Color.White, fontWeight = FontWeight.Bold,
+                        fontSize = (13 * k * textK * tripContent).sp, maxLines = 3)
+                }
             }
             // the route timeline and mini map: the real views, with the real route in
             // them while guiding (traffic, events and progress as the cluster's have
