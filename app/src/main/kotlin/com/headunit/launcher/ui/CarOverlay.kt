@@ -77,6 +77,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -113,6 +115,43 @@ private fun carQuickTile(c: Vw): Color = c.tile.copy(alpha = maxOf(c.tile.alpha,
 /** Home's or Work's drive time colour: green when the road is clear, orange when held up, the accent when not known. */
 private fun carSlotTint(engine: NavEngine, id: String, c: Vw): Color = when (engine.slotDelay[id]) { null -> c.accent; 0 -> Good; else -> Warn }
 
+/**
+ * FPS badge (Show FPS, off until picked): counts real draws of this
+ * surface's view tree in a 1 s window and rewrites the text once a
+ * second, so measuring never forces a redraw of its own beyond that
+ * one. Still, it reads near 0 instead of inventing a number.
+ */
+@Composable
+private fun FpsBadge() {
+    val view = LocalView.current
+    var fps by remember { mutableStateOf(0) }
+    DisposableEffect(view) {
+        val listener = android.view.ViewTreeObserver.OnDrawListener { FpsDraws.car++ }
+        view.viewTreeObserver.addOnDrawListener(listener)
+        onDispose { try { view.viewTreeObserver.removeOnDrawListener(listener) } catch (e: Exception) { } }
+    }
+    LaunchedEffect(view) {
+        var last = FpsDraws.car
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            fps = FpsDraws.car - last
+            last = FpsDraws.car
+        }
+    }
+    Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.TopEnd) {
+        Text("$fps fps", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                .background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 3.dp))
+    }
+}
+
+/** Draw counters per car surface, fed by OnDrawListeners (see FpsBadge
+ *  and the cluster badge); read once a second, never reset by readers. */
+internal object FpsDraws {
+    @Volatile var car = 0
+    @Volatile var cluster = 0
+}
+
 @Composable
 fun CarOverlay(engine: NavEngine, area: State<android.graphics.Rect?>, dark: State<Boolean>, scale: State<Float>, actions: CarActions, onCover: (Int) -> Unit = {}) {
     val base = LocalDensity.current
@@ -135,7 +174,12 @@ fun CarOverlay(engine: NavEngine, area: State<android.graphics.Rect?>, dark: Sta
             val plain = LocalVw.current
             val glass = engine.prefs.b(PreferenceKeys.GLASS, false)
             val v = remember(plain, glass) { navVw(plain).let { if (glass) glassVw(it) else it } }
-            CompositionLocalProvider(LocalVw provides v) { CarScreen(engine, area.value, actions, onCover) }
+            CompositionLocalProvider(LocalVw provides v) {
+                Box(Modifier.fillMaxSize()) {
+                    CarScreen(engine, area.value, actions, onCover)
+                    if (engine.prefs.showFps()) FpsBadge()
+                }
+            }
         }
     }
 }

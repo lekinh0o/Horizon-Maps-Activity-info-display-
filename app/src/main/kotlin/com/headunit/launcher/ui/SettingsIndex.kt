@@ -333,6 +333,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Text and button size", "The size of everything on screen", "Sizes", 13),
     SettingRef("Your places", "Your own labelled places: rename, reorder or remove", "Your places", 10),
     SettingRef("Show on the panel", "The driver's display in the instrument cluster, on cars that offer it", "Driver's display", 19),
+    SettingRef("Show FPS", "Frames per second on the car screen and the driver's display, to compare performance settings", "Driver's display", 19),
     SettingRef("Visual style", "Classic, Immersive HUD or Arrow HUD on the driver's display", "Driver's display", 19),
     SettingRef("Style by day and night", "One style by day, another by night, on the driver's display", "Driver's display", 19),
     SettingRef("Day style", "The driver's display style by day", "Driver's display", 19),

@@ -2662,6 +2662,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
     // everything finer behind it, once, on the same preferences
     SGroup {
         SToggle(prefs, L.t("Show on the panel"), PreferenceKeys.CLUSTER_MAP, true, L.t("On cars that offer it; applies when Android Auto reconnects"))
+        SToggle(prefs, L.t("Show FPS"), PreferenceKeys.SHOW_FPS, false, L.t("Frames per second on the car screen and the driver's display, to compare performance settings"))
         if (cluster) {
             // the style by context: off, the style picked in the selector is
             // the style, as always; on, day and night each wear their own,

@@ -773,6 +773,8 @@ internal object PreferenceKeys {
     const val CLUSTER_ARROW_POLO_BREATH = "clusterarrowpolobreath"
     /** Light post-processing for the vehicle 3D (perf etapa 3): smaller bloom, medium HDR buffer and a three-quarter-scale import confirmation. Off until picked, so quality stays as approved. */
     const val VEHICLE_LIGHT_POST = "vehiclelightpost"
+    /** Show FPS badge on the car screen and the driver's display (perf: measure before tuning). Off until picked. */
+    const val SHOW_FPS = "showfps"
     const val CLUSTER_ARROW_POLO_HEADLIGHT = "clusterarrowpoloheadlight"
     const val CLUSTER_ARROW_POLO_DRL = "clusterarrowpolodrl"
     const val CLUSTER_ARROW_POLO_TAILLIGHT = "clusterarrowpolotaillight"
@@ -1256,6 +1258,8 @@ class Prefs(ctx: Context) {
     fun clusterArrowPoloBreath(): Int = i(PreferenceKeys.CLUSTER_ARROW_POLO_BREATH, 100).coerceIn(0, 200)
     /** Light post-processing for the vehicle 3D; off (full quality) until picked. */
     fun vehicleLightPost(): Boolean = b(PreferenceKeys.VEHICLE_LIGHT_POST, false)
+    /** FPS badge on both car surfaces; off until picked. */
+    fun showFps(): Boolean = b(PreferenceKeys.SHOW_FPS, false)
     /** One of the Polo's lights: "auto" (DRL alone by day, every light by night),
      *  "on" or "off"; automatic until another is picked. */
     fun clusterArrowPoloLight(key: String): String =

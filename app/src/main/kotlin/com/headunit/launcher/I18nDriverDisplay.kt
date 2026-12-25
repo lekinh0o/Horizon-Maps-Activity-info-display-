@@ -494,6 +494,8 @@ internal object I18nDriverDisplay {
         "Current road",
         "Light vehicle post-processing",
         "Smaller bloom, medium HDR buffer and a scaled import confirmation; off keeps full quality",
+        "Show FPS",
+        "Frames per second on the car screen and the driver's display, to compare performance settings",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -985,6 +987,8 @@ internal object I18nDriverDisplay {
         "Rua atual",
         "Pós-processamento leve do veículo",
         "Bloom menor, buffer HDR médio e confirmação de importação em escala; desligado mantém a qualidade total",
+        "Mostrar FPS",
+        "Quadros por segundo na multimídia e no painel do motorista, para comparar ajustes de desempenho",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1474,6 +1478,8 @@ internal object I18nDriverDisplay {
         "Rua atual",
         "Pós-processamento leve do veículo",
         "Bloom menor, buffer HDR médio e confirmação de importação em escala; desligado mantém a qualidade total",
+        "Mostrar FPS",
+        "Quadros por segundo na multimídia e no painel do motorista, para comparar ajustes de desempenho",
     ),
     )
 

@@ -95,6 +95,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     @Volatile private var poiBusy = false
     private var dark: Boolean? = null
     private var running = false
+    private var fpsView: android.widget.TextView? = null
+    private var fpsLastCount = 0
+    private var fpsLastAt = 0L
     /** The map needs a lifecycle to attach to (there's no activity on the driver's display): without it, it crashed the app. */
     private val owner = CarComposeOwner()
     @Volatile private var closing = false
@@ -395,6 +398,24 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val outline = ClusterWindowOutlineView(ctx).apply { visibility = android.view.View.GONE }
             root.addView(outline, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             outlineView = outline
+            // FPS badge (Show FPS, off until picked): counts real draws of
+            // this display's view tree; follow() rewrites the text once a
+            // second. Still, it reads near 0 instead of inventing a number.
+            val fpsBadge = android.widget.TextView(ctx).apply {
+                setTextColor(android.graphics.Color.WHITE)
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                textSize = 13f
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 8f * dens; setColor(0x99000000.toInt())
+                }
+                val ph = (8 * dens).toInt(); val pv = (3 * dens).toInt(); setPadding(ph, pv, ph, pv)
+                visibility = android.view.View.GONE
+            }
+            root.addView(fpsBadge, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.END).apply {
+                topMargin = (8 * dens).toInt(); rightMargin = (8 * dens).toInt()
+            })
+            fpsView = fpsBadge; fpsLastCount = com.headunit.launcher.ui.FpsDraws.cluster; fpsLastAt = 0L
+            root.viewTreeObserver.addOnDrawListener { com.headunit.launcher.ui.FpsDraws.cluster++ }
             owner.start()
             root.setViewTreeLifecycleOwner(owner)
             root.setViewTreeSavedStateRegistryOwner(owner)
@@ -894,8 +915,30 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private fun start() { if (!running) { running = true; main.post(tick) } }
     private fun stop() { running = false; main.removeCallbacks(tick) }
 
+    /** Show FPS badge: visible only while picked, text rewritten once a
+     *  second from the draw counter (see the badge in onSurfaceAvailable). */
+    private fun updateFpsBadge() {
+        val v = fpsView ?: return
+        if (!prefs.showFps()) {
+            if (v.visibility != android.view.View.GONE) v.visibility = android.view.View.GONE
+            return
+        }
+        if (v.visibility != android.view.View.VISIBLE) {
+            v.visibility = android.view.View.VISIBLE
+            fpsLastCount = com.headunit.launcher.ui.FpsDraws.cluster; fpsLastAt = 0L
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (fpsLastAt == 0L) { fpsLastAt = now; return }
+        if (now - fpsLastAt >= 1000L) {
+            val fps = com.headunit.launcher.ui.FpsDraws.cluster - fpsLastCount
+            fpsLastCount = com.headunit.launcher.ui.FpsDraws.cluster; fpsLastAt = now
+            v.text = "$fps fps"
+        }
+    }
+
     private fun follow() {
         val m = map ?: return
+        updateFpsBadge()
         // map size in px picked in the menus: reframe and replace everything, live
         val dimsStyle = effStyle()
         val (contX, contY) = prefs.clusterContainerXY()

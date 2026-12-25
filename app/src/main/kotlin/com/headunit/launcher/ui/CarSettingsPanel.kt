@@ -220,6 +220,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                         }
                         item { SetSwitch("st-clu", L.t("Show on the panel"), L.t("On cars that offer it; applies when Android Auto reconnects"), cluster) { prefs.put(PreferenceKeys.CLUSTER_MAP, it) } }
+                        item { SetSwitch("st-showfps", L.t("Show FPS"), L.t("Frames per second on the car screen and the driver's display, to compare performance settings"), prefs.showFps()) { prefs.put(PreferenceKeys.SHOW_FPS, it) } }
                         // the visual style, only while style by day and night is off: with it
                         // on, Day style and Night style below are what counts
                         if (cluster && !autoStyle) item {
