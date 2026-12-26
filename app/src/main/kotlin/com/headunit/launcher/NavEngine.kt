@@ -5666,7 +5666,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val gp = gPos ?: return
         // (with the app behind another one nobody sees the map: it isn't asked to draw, which kept the GPU busy for nothing in the
         // background, stingone #463. The first frame back in front catches up)
-        if (appVisible) map.setMe(gp, gHead, 0)
+        if (appVisible) map.setMe(gp, gHead, 0, standing)
         if (glideOnRoute && r != null && !previewing) {
             if (appVisible && now - gDoneAt >= (if (following) 350L else 1500L)) { gDoneAt = now; updateDone(r, gProg) }
         } else if (doneShown) { map.setDone(emptyList()); doneShown = false }

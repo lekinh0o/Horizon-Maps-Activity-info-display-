@@ -105,6 +105,25 @@ import com.mapbox.android.gestures.StandardScaleGestureDetector
  * - Asking the map what is on screen is asynchronous in Mapbox and never blocks the app; each question also has a time limit,
  *   so a map that isn't drawing (hidden, in the background) can't leave anything waiting.
  */
+
+/**
+ * When a locator update is no update at all: same place, same heading,
+ * within a deadband. Moving, the band is hair-thin (about a millimetre,
+ * a fifth of a degree) so the arrow never steps. Standing still it is
+ * wider (about half a metre, one degree): GPS wander and compass jitter
+ * while parked are not movement, and every picture sent for them is a
+ * frame the head unit decodes for nothing. Pure, so it is unit-tested.
+ */
+internal object StillFrame {
+    fun skip(oldLat: Double, oldLon: Double, oldHeading: Double,
+             lat: Double, lon: Double, heading: Double, still: Boolean): Boolean {
+        val posBand = if (still) 4e-6 else 1e-8
+        val headBand = if (still) 1.0 else 0.2
+        val dh = Math.abs(((heading - oldHeading + 540.0) % 360.0) - 180.0)
+        return Math.abs(oldLat - lat) < posBand && Math.abs(oldLon - lon) < posBand && dh < headBand
+    }
+}
+
 class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1f, ratio: Float = 0f, smoothing: Int = 1, private val lean: Boolean = false) : DefaultLifecycleObserver, ComponentCallbacks2 {
     val mapView: MapView
     private val mbMap: MapboxMap get() = mapView.mapboxMap
@@ -6337,7 +6356,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             val rw = (rb.width / 2 * roadNameScale).toInt(); val rh = (rb.height / 2 * roadNameScale).toInt()
             val rlp = roadView.layoutParams
             if (rlp == null || rlp.width != rw || rlp.height != rh) roadView.layoutParams = android.widget.FrameLayout.LayoutParams(rw, rh)
-            roadView.translationX = pt.x - rw / 2f
+            val roadX = pt.x - rw / 2f
+            if (Math.abs(roadView.translationX - roadX) > 0.5f) roadView.translationX = roadX
             // just below whichever reaches lower: the blue disc under the arrow (flattened by the tilt) or the arrow / car picture
             val dens = mapView.resources.displayMetrics.density
             val tilt = try { mbMap.cameraState.pitch } catch (e: Throwable) { tiltNow }
@@ -6350,7 +6370,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                         // (the car picture sits ahead of your position now, turning about its rear wheels: its back is nearer)
                         else if (locatorStyle != "flat" && bmp != null) drawnBelowCentre(bmp) * spriteSize() * (if (locatorStyle == "car") 0.4f else 1f)
                         else flatArrow?.let { drawnBelowCentre(it) * (if (theme == "immersive") 0.25f else 0.625f) * arrowScale * Math.cos(Math.toRadians(tilt)).toFloat() } ?: 0f
-            roadView.translationY = pt.y + maxOf(discHalf, below) + 3f * dens
+            val roadY = pt.y + maxOf(discHalf, below) + 3f * dens
+            if (Math.abs(roadView.translationY - roadY) > 0.5f) roadView.translationY = roadY
             // the lane sign and the traffic lights go in front of the road name: while one is over it, the name steps aside (#557)
             // (faded rather than switched, and only when the answer changes, so it doesn't blink as a light comes and goes at the edge)
             val roadHide = signOverRoadName(p, roadView.translationX, roadView.translationY, rw, rh, dens)
@@ -6376,8 +6397,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             val r = Math.toRadians(spriteRel)
             ox = (d * Math.sin(r)).toFloat(); oy = (-d * Math.cos(r) * cosT).toFloat()
         }
-        v.translationX = pt.x - w / 2f + ox
-        v.translationY = pt.y - h / 2f + oy
+        val locX = pt.x - w / 2f + ox
+        val locY = pt.y - h / 2f + oy
+        if (Math.abs(v.translationX - locX) > 0.5f) v.translationX = locX
+        if (Math.abs(v.translationY - locY) > 0.5f) v.translationY = locY
         v.rotation = spriteRot.toFloat()
         if (v.visibility != android.view.View.VISIBLE) v.visibility = android.view.View.VISIBLE
     }
@@ -6771,13 +6794,17 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         try { setMe(p, bearing ?: 0.0, 0) } catch (e: Throwable) { }
     }
 
-    fun setMe(p0: LL?, heading: Double = 0.0, durationMs: Long = 1000) {
+    fun setMe(p0: LL?, heading: Double = 0.0, durationMs: Long = 1000, still: Boolean = false) {
         // in the lane stretch before a junction your arrow rides in the lane with the route line, not on the road's middle line
         val p = p0?.let { onShift(it) }
         meAnim?.cancel()
         if (durationMs <= 0 && p != null) {
             val o = me
-            if (o != null && Math.abs(o.lat - p.lat) < 1e-8 && Math.abs(o.lon - p.lon) < 1e-8 && Math.abs(meHeading - heading) < 0.2) return
+            // nothing has really moved: no new picture for the head unit to
+            // decode. Standing still the deadband is wider (GPS wander and
+            // compass jitter are not movement); moving, it stays hair-thin
+            // so the arrow never steps
+            if (o != null && StillFrame.skip(o.lat, o.lon, meHeading, p.lat, p.lon, heading, still)) return
         }
         val from = me
         if (p == null || from == null || durationMs <= 0 || Geo.dist(from, p) > 300) {

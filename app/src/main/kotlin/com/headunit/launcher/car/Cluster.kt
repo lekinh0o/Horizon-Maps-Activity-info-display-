@@ -907,11 +907,18 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     override fun onStableAreaChanged(stableArea: Rect) {}
 
     // ---- following the main car screen: about 15 times a second (smooth enough for a small screen, and light on the phone) ----
+    /** How long until the next follow tick: 66 ms while anything moves or
+     *  eases, 250 ms parked with a settled picture. The waiting faces
+     *  (breathing phrase, imported media, 3D vehicle) animate on their
+     *  own loops, so the slow tick freezes none of them; it only stops
+     *  waking fifteen times a second to find nothing changed. A route
+     *  starting, an alert or moving off is seen within a quarter second. */
+    private var tickDelayMs = 66L
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
             try { follow() } catch (e: Exception) { }
-            main.postDelayed(this, 66L)
+            main.postDelayed(this, tickDelayMs)
         }
     }
 
@@ -944,6 +951,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
 
     private fun follow() {
         val m = map ?: return
+        tickDelayMs = 250L
         updateFpsBadge()
         // map size in px picked in the menus: reframe and replace everything, live
         val dimsStyle = effStyle()
@@ -971,6 +979,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // on the black screen (updateArrowHud's waiting face); a route starting swaps it
         // for the big arrow, and ending the route hands back to the message
         if (effArrow()) {
+            val ea = ClusterLink.engine
+            if ((ea?.fix?.speed ?: 0.0) >= 0.8 || ea?.alert != null || ea?.overLimit == true)
+                tickDelayMs = 66L
             // map hidden behind Arrow HUD: its blinking animations rest too
             m.setStill(true)
             updateArrowHud(e, night)
@@ -1110,7 +1121,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (lm == null || kotlin.math.abs(lm[0] - pos.lat) >= 2e-8 || kotlin.math.abs(lm[1] - pos.lon) >= 2e-8 ||
             kotlin.math.abs(((lm[2] - bearing + 540.0) % 360.0) - 180.0) >= 0.05) {
             lastMeSent = doubleArrayOf(pos.lat, pos.lon, bearing)
-            m.setMe(pos, bearing, 0)
+            m.setMe(pos, bearing, 0, (e?.fix?.speed ?: 0.0) < 0.8)
         }
         // the car model or the arrow, as its switch stands now (not only as the map was made): turning the car
         // model off puts the arrow back straight away, and turning it on swaps the arrow for the car, the main
@@ -1325,6 +1336,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             lastCamSent = doubleArrayOf(pos.lat, pos.lon, camBearing, pitchNow, zoomNow, padNow, sidePadNow)
             m.cameraSet(pos, camBearing, pitchNow, zoomNow, padNow, sidePadNow)
         }
+        // fast tick while driving, circling, easing into place or showing
+        // something that pulses; parked and settled, the slow tick above
+        if (sp >= 0.8 || orbiting || orbitReturn || e?.alert != null || e?.overLimit == true ||
+            kotlin.math.abs(target - zoomNow) >= 0.002 ||
+            kotlin.math.abs(pitchTarget - pitchNow) >= 0.05 ||
+            kotlin.math.abs(padTarget - padNow) >= 0.0005 ||
+            kotlin.math.abs(sideTarget - sidePadNow) >= 0.0005) tickDelayMs = 66L
         updateAlert(e)
         updateLimitSign(e)
         updateTripBar(e, route.isNotEmpty())
