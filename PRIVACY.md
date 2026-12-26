@@ -58,4 +58,4 @@ If this policy changes, the new version will be published at this same address w
 
 ## Contact
 
-Email the developer at the address shown on the app's Google Play page, or open an issue at [github.com/benbishop028-arch/Horizon-Maps](https://github.com/benbishop028-arch/Horizon-Maps/issues).
+Email the developer at the address shown on the app's Google Play page, or open an issue at [github.com/lekinh0o/Horizon-Maps-Activity-info-display-](https://github.com/lekinh0o/Horizon-Maps-Activity-info-display-/issues).

@@ -4,7 +4,17 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ## Unreleased
 
+### New
+- Split guidance card on the driver's display: current road under the arrow, with separate turn and arrival blocks
+- Frame rate counter: optional, on the head unit and the driver's display
+- Performance profile: Quality, Balanced or Performance, for the head unit and the driver's display
+- Import your own 3D vehicle (GLB), with its lights
+- Waiting screen on the driver's display: your own video or GIF, by day and by night
+
 ### Improved
+- Google Maps links open in Horizon, waiting for you to confirm the destination, and can be pasted into search
+- Driver's display: the road name sits on the arrow, the car can be moved left, right, up and down, and size sliders became − and + buttons
+- Less drawing when nothing has changed, so the map and the driver's display work less
 - New app icon on Google Play: a little map with a glowing arrow, in a light version and a dark one that's used when the phone is in dark mode (on launchers that switch icons with dark mode). The GitHub version keeps its own icon
 
 ## 1.0.1202 — 7 Dec 2026

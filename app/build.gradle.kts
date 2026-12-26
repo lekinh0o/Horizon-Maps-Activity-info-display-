@@ -75,7 +75,7 @@ android {
             buildConfigField("String", "TOMTOM_API_KEY", "\"\"")
             buildConfigField("String", "DEFAULT_MAP", "\"mapbox\"")
             // where the build's "publish" option puts new versions (the "app" release); the app checks it for updates
-            buildConfigField("String", "UPDATE_REPO", "\"benbishop028-arch/Horizon-Maps\"")
+            buildConfigField("String", "UPDATE_REPO", "\"lekinh0o/Horizon-Maps-Activity-info-display-\"")
             // the APK file the updater looks for in that release
             buildConfigField("String", "UPDATE_APK", "\"HorizonNav-public.apk\"")
             // the GitHub edition updates itself from GitHub
@@ -84,7 +84,7 @@ android {
             // (the GitHub edition has no subscription: people use their own keys)
             buildConfigField("String", "KEY_SERVER", "\"\"")
             // Shared road reports (server/README.md): the same Cloudflare Worker's address. Empty: shared reports are switched off.
-            buildConfigField("String", "REPORT_SERVER", "\"https://horizon-maps-keys.benbishop028.workers.dev\"")
+            buildConfigField("String", "REPORT_SERVER", "\"\"")
         }
         // The Google Play edition: the same app as its own package (com.headunit.nav.play), so it installs beside the GitHub one.
         // Play only allows apps to update through Play, so it has no updater (and no permission to install apps), no PayPal
@@ -98,7 +98,7 @@ android {
             buildConfigField("String", "TOMTOM_API_KEY", "\"\"")
             buildConfigField("String", "DEFAULT_MAP", "\"mapbox\"")
             // (kept for the feedback and issue links, which still go to GitHub)
-            buildConfigField("String", "UPDATE_REPO", "\"benbishop028-arch/Horizon-Maps\"")
+            buildConfigField("String", "UPDATE_REPO", "\"lekinh0o/Horizon-Maps-Activity-info-display-\"")
             buildConfigField("String", "UPDATE_APK", "\"\"")
             buildConfigField("Boolean", "SELF_UPDATE", "false")
             buildConfigField("String", "STORE", "\"play\"")
@@ -106,7 +106,7 @@ android {
             // does now (your own keys), so the subscription stays switched off while it's being set up.
             buildConfigField("String", "KEY_SERVER", "\"\"")
             // Shared road reports: the same server's address (both editions share one set of reports). Empty: switched off.
-            buildConfigField("String", "REPORT_SERVER", "\"https://horizon-maps-keys.benbishop028.workers.dev\"")
+            buildConfigField("String", "REPORT_SERVER", "\"\"")
         }
     }
     compileOptions {

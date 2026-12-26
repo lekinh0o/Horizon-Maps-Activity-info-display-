@@ -95,6 +95,7 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           set -euo pipefail
           # Fork fix (lekinh0o): a fresh fork has no signing secrets, so instead of failing,
@@ -102,6 +103,10 @@ jobs:
           # app/build.gradle.kts already falls back to. Builds then sign consistently
           # within the run (and across runs only if real secrets are added later).
           if [ -z "$SIGNING_KEYSTORE_BASE64" ] || [ -z "$SIGNING_STORE_PASSWORD" ] || [ -z "$SIGNING_KEY_PASSWORD" ] || [ -z "$SIGNING_KEY_ALIAS" ]; then
+            if [ "$PUBLISH" = "true" ]; then
+              echo "ERROR: publishing needs a permanent key. Add the secrets SIGNING_KEYSTORE_BASE64, SIGNING_STORE_PASSWORD, SIGNING_KEY_PASSWORD and SIGNING_KEY_ALIAS."
+              exit 1
+            fi
             echo "WARNING: signing secrets are missing in this fork; generating an ephemeral debug keystore for this build."
             mkdir -p ~/.android
             keytool -genkeypair -keystore "$RUNNER_TEMP/signing.keystore" -storetype PKCS12 \
