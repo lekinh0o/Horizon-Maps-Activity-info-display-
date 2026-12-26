@@ -18,6 +18,17 @@ object ExternalLinks {
     private val placeRe = Regex("!3d(-?\\d+\\.\\d+)!4d(-?\\d+\\.\\d+)")
     private val atRe = Regex("@(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)")
     private val urlRe = Regex("https?://\\S+")
+    private val plusRe = Regex("\\b[23456789CFGHJMPQRVWX]{4,8}\\+[23456789CFGHJMPQRVWX]{2,3}\\b")
+
+    /** A Google Maps link (short or full), as opposed to plain text or another site's link. */
+    fun isMapsLink(text: String): Boolean {
+        val link = urlRe.find(text.trim())?.value ?: return false
+        val host = try { URL(link).host.lowercase() } catch (e: Exception) { return false }
+        val path = try { URL(link).path.lowercase() } catch (e: Exception) { "" }
+        return host == "maps.app.goo.gl" || (host == "goo.gl" && path.startsWith("/maps")) ||
+            host == "maps.google.com" || host == "maps.google.co.uk" ||
+            ((host == "www.google.com" || host == "google.com" || host == "www.google.co.uk") && path.startsWith("/maps"))
+    }
 
     /** Text or link carried by an intent, or null when it is not a destination. */
     fun textOf(i: Intent?): String? {
@@ -67,8 +78,9 @@ object ExternalLinks {
         return u
     }
 
-    /** Works out where to go (blocking: may follow a short link over the network). */
-    fun parse(raw: String): SharedTarget? {
+    /** Works out where to go (blocking: may follow a short link over the network). [expandLink] is
+     *  swapped in tests so the short-link path is checked without the network. */
+    fun parse(raw: String, expandLink: (String) -> String = ::expand): SharedTarget? {
         val text = raw.trim()
         if (text.isEmpty()) return null
         val lower = text.lowercase()
@@ -93,14 +105,32 @@ object ExternalLinks {
         val link = urlRe.find(text)?.value
         val before = if (link != null) text.substringBefore(link).trim().lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty() else ""
         if (link != null) {
-            val u = try { expand(link) } catch (e: Exception) { link }
-            val name = Regex("/place/([^/@]+)").find(u)?.groupValues?.get(1)?.let { dec(it).replace('+', ' ') }.orEmpty().ifBlank { before }
+            val u = try { expandLink(link) } catch (e: Exception) { link }
+            // a point shared by coordinates has the coordinates where a place name would be: that is not a name
+            val placeName = Regex("/place/([^/@]+)").find(u)?.groupValues?.get(1)?.let { dec(it).replace('+', ' ') }.orEmpty()
+                .let { if (ll(it) != null || plusRe.containsMatchIn(it)) "" else it }
+            val name = placeName.ifBlank { before }
             placeRe.find(u)?.let { m -> return SharedTarget(LL(m.groupValues[1].toDouble(), m.groupValues[2].toDouble()), name.ifBlank { "Shared location" }, null) }
             for (k in listOf("daddr", "destination", "q", "query", "ll", "center")) {
                 val v = param(u, k) ?: continue
                 val p = ll(v)
                 if (p != null) return SharedTarget(p, name.ifBlank { "Shared location" }, null)
                 if (k != "ll" && k != "center") return SharedTarget(null, name.ifBlank { v }, v)
+            }
+            // /maps/dir/Origin/Destination/@camera…: the last named segment is where it goes
+            val dirSeg = Regex("/maps/dir/([^?#]*)").find(u)?.groupValues?.get(1)
+                ?.split('/')?.map { dec(it).replace('+', ' ').trim() }
+                ?.filter { it.isNotBlank() && !it.startsWith("@") && !it.startsWith("data=") }?.lastOrNull()
+            if (!dirSeg.isNullOrBlank()) {
+                val p = ll(dirSeg)
+                if (p != null) return SharedTarget(p, name.ifBlank { "Shared location" }, null)
+                return SharedTarget(null, name.ifBlank { dirSeg }, dirSeg)
+            }
+            // a plus code on its own (2QJX+7H3 Betim): searched for as written, plus sign kept
+            plusRe.find(dec(u))?.let { m ->
+                val rest = dec(u).substringAfter(m.value).substringBefore('/').substringBefore('?').replace('+', ' ').trim()
+                val q = if (rest.isNotBlank() && rest.length < 60) m.value + " " + rest else m.value
+                return SharedTarget(null, name.ifBlank { q }, q)
             }
             atRe.find(u)?.let { m -> return SharedTarget(LL(m.groupValues[1].toDouble(), m.groupValues[2].toDouble()), name.ifBlank { "Shared location" }, null) }
             if (name.isNotBlank()) return SharedTarget(null, name, name)

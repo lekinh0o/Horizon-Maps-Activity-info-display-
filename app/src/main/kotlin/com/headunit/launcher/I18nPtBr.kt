@@ -8,7 +8,12 @@ package com.headunit.launcher
  */
 object I18nPtBr {
     /** Whole-phrase corrections (English to Brazilian Portuguese), used in place of the converted European wording. */
-    fun fixes(): List<Pair<String, String>> = emptyList()
+    fun fixes(): List<Pair<String, String>> = listOf(
+        "Couldn't open that Maps link" to "Não consegui abrir esse link do Maps",
+        "Couldn't read a place from that" to "Não consegui ler um lugar disso",
+        "Shared location" to "Local compartilhado",
+        "Shared from another app" to "Compartilhado de outro aplicativo",
+    )
 
     // European word -> Brazilian word (whole words; a capital first letter is kept)
     private val words: List<Pair<String, String>> = listOf(

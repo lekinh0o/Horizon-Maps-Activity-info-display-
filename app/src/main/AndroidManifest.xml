@@ -104,6 +104,7 @@
                 <data android:host="maps.google.com" />
                 <data android:host="maps.google.co.uk" />
                 <data android:host="maps.app.goo.gl" />
+                <data android:host="goo.gl" android:pathPrefix="/maps" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -111,6 +112,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:host="www.google.com" />
+                <data android:host="google.com" />
                 <data android:host="www.google.co.uk" />
                 <data android:pathPrefix="/maps" />
             </intent-filter>

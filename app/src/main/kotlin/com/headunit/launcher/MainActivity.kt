@@ -317,12 +317,15 @@ class MainActivity : ComponentActivity() {
         val text = ExternalLinks.textOf(i) ?: return
         // a destination from a voice assistant (Gemini, Google Assistant): its route choice waits for a tap
         val fromAssistant = i?.action == "android.intent.action.NAVIGATE" || i?.dataString?.startsWith("google.navigation:") == true
+        // a Google Maps link: the destination opens, but navigation only starts on a tap (no countdown by itself)
+        val fromMapsLink = ExternalLinks.isMapsLink(text)
         lifecycleScope.launch {
             val t = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ExternalLinks.parse(text) } } catch (e: Exception) { null }
             // wait (briefly) for a first position so the route can start from where you are
             var n = 0
             while (t?.pos != null && engine.fix == null && n < 20) { kotlinx.coroutines.delay(500); n++ }
-            if (t != null) { if (fromAssistant) engine.voiceAsked(); engine.openShared(t) } else engine.toast(L.t("Couldn't read a place from that"), 3500)
+            if (t != null) { if (fromAssistant) engine.voiceAsked(); engine.openShared(t, hold = fromMapsLink) }
+            else engine.toast(L.t(if (fromMapsLink) "Couldn't open that Maps link" else "Couldn't read a place from that"), 3500)
         }
     }
 

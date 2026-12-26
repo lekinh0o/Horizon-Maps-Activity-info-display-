@@ -3730,12 +3730,15 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var voiceHold by mutableStateOf(false)
         private set
     private var voiceAskedAt = 0L
+    private var holdWindowMs = 60_000L
     /** A voice assistant has just sent a destination: the route planned for it next is held for a tap. */
-    fun voiceAsked() { voiceAskedAt = android.os.SystemClock.elapsedRealtime() }
+    fun voiceAsked() { voiceAskedAt = android.os.SystemClock.elapsedRealtime(); holdWindowMs = 60_000L }
+    /** A Maps link has just sent a destination: held for a tap too, with longer to pick from search results first. */
+    fun linkAsked() { voiceAskedAt = android.os.SystemClock.elapsedRealtime(); holdWindowMs = 10 * 60_000L }
 
     fun startRoute(to: Place, departInMin: Int = 0, keepVia: Boolean = false, startNow: Boolean = false, preferVia: String = "", fromTrack: Boolean = false) {
         // (a re-plan of the same trip keeps what it was; a new destination is held only when it came from an assistant a moment ago)
-        if (!keepVia) { voiceHold = voiceAskedAt > 0L && android.os.SystemClock.elapsedRealtime() - voiceAskedAt < 60_000L && !startNow; voiceAskedAt = 0L }
+        if (!keepVia) { voiceHold = voiceAskedAt > 0L && android.os.SystemClock.elapsedRealtime() - voiceAskedAt < holdWindowMs && !startNow; voiceAskedAt = 0L }
         // (a drive somewhere ends any walk you're on, and a new destination starts on Drive: a re-plan of the same trip keeps
         // Walk or Cycle, so it never switches back to driving and starts the countdown by itself)
         endWalk(); walkDone = null; if (!keepVia) resetTripMode()
@@ -5275,18 +5278,29 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** Not a rest stop, picnic or play area, lay-by or car park (by its name, for search services that don't say which it is). */
     private val notServices = Regex("apartment|flats|residen|picnic|play|rest ?area|rest stop|lay-?by|toilet|viewpoint|car ?park|parking|rastplatz|parkplatz|aire de repos|aire de pique|area di sosta|área de descanso|rustplaats|parkeerplaats", RegexOption.IGNORE_CASE)
 
-    /** A destination shared from another app: routes straight to coordinates, or puts text in the search box. */
-    fun openShared(t: SharedTarget) {
+    /** A destination shared from another app: routes straight to coordinates, or puts text in the search box.
+     *  [hold]: a Maps link — the route choice waits for a tap on Start, and the car screen is not offered
+     *  the trip until navigation really begins. */
+    fun openShared(t: SharedTarget, hold: Boolean = false) {
         externalTick++
+        if (hold) linkAsked()
         val p = t.pos
         if (p != null) {
-            val pl = Place(t.name, "Shared from another app", p)
+            val pl = Place(t.name, L.t("Shared from another app"), p)
             // "add a stop at …" while driving: the next stop, keeping where you're going
             if (t.addStop && driving()) { addStop(pl, next = true); return }
             startRoute(pl)
-            try { RouteSync.offerToCar(this, pl) } catch (e: Exception) { }
+            if (!hold) try { RouteSync.offerToCar(this, pl) } catch (e: Exception) { }
         }
         else if (!t.query.isNullOrBlank()) { if (t.addStop && driving()) addStopByQuery(t.query) else externalQuery = t.query }
+    }
+
+    /** A Google Maps link pasted into the search box: resolved like a shared one, held for a tap. */
+    fun openMapsLink(text: String) {
+        scope.launch {
+            val t = try { withContext(Dispatchers.IO) { ExternalLinks.parse(text) } } catch (e: Exception) { null }
+            if (t != null) openShared(t, hold = true) else toast(L.t("Couldn't open that Maps link"), 3500)
+        }
     }
 
     // ---- guidance ----

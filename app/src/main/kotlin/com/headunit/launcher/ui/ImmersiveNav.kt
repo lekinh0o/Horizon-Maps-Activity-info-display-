@@ -318,7 +318,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             try { focus.requestFocus() } catch (_: Exception) { }
     }
     LaunchedEffect(q) {
-        if (q.length >= 3 && engine.prefs.b(PreferenceKeys.SEARCH_AS_TYPE, true)) { delay(700); engine.search(q, typed = true) } else if (q.isEmpty()) engine.results = emptyList()
+        // a Google Maps link pasted here opens as a destination instead of being searched for as text
+        if (com.headunit.launcher.ExternalLinks.isMapsLink(q)) { val link = q; q = ""; engine.openMapsLink(link) }
+        else if (q.length >= 3 && engine.prefs.b(PreferenceKeys.SEARCH_AS_TYPE, true)) { delay(700); engine.search(q, typed = true) } else if (q.isEmpty()) engine.results = emptyList()
     }
     // text shared from another app goes into the search box
     LaunchedEffect(engine.externalQuery) { engine.externalQuery?.let { q = it; engine.externalQuery = null } }
