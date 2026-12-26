@@ -789,6 +789,10 @@ internal object PreferenceKeys {
      *  their own values and meaning, and returning to quality restores today's behaviour whole. */
     const val PERF_PROFILE = "perfprofile"
     const val PERF_PROFILE_PANEL = "perfprofilepanel"
+    /** Diagnostic log capture (Settings > Performance > Diagnostics): the app's own
+     *  events and handled errors, redacted, in a ~2 MB ring file. Off until picked;
+     *  while off nothing is written. Same switch on the phone and the car screen. */
+    const val DIAG_LOG = "diaglog"
     const val CLUSTER_ARROW_POLO_HEADLIGHT = "clusterarrowpoloheadlight"
     const val CLUSTER_ARROW_POLO_DRL = "clusterarrowpolodrl"
     const val CLUSTER_ARROW_POLO_TAILLIGHT = "clusterarrowpolotaillight"
@@ -1274,6 +1278,8 @@ class Prefs(ctx: Context) {
     fun vehicleLightPost(): Boolean = b(PreferenceKeys.VEHICLE_LIGHT_POST, false)
     /** FPS badge on both car surfaces; off until picked. */
     fun showFps(): Boolean = b(PreferenceKeys.SHOW_FPS, false)
+    /** Diagnostic log capture; off until picked, nothing written while off. */
+    fun diagLog(): Boolean = b(PreferenceKeys.DIAG_LOG, false)
     /** The general performance profile: "quality" until picked, so nothing jumps. */
     fun perfProfile(): String = s(PreferenceKeys.PERF_PROFILE, "quality")
         .takeIf { it == "quality" || it == "balanced" || it == "performance" } ?: "quality"

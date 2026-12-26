@@ -934,6 +934,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         if (fpsLastAt == 0L) { fpsLastAt = now; return }
         if (now - fpsLastAt >= 1000L) {
             val fps = com.headunit.launcher.ui.FpsDraws.cluster - fpsLastCount
+            com.headunit.launcher.ui.FpsDraws.clusterFps = fps
             fpsLastCount = com.headunit.launcher.ui.FpsDraws.cluster; fpsLastAt = now
             val profile = com.headunit.launcher.L.t(when (prefs.perfProfilePanel()) {
                 "balanced" -> "Balanced"; "performance" -> "Performance"; else -> "Quality" })

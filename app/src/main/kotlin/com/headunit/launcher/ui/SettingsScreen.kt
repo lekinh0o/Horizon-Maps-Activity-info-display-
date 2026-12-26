@@ -529,7 +529,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                             12 -> { OfflineMapsContent(prefs, engine); OfflinePlacesGroup(engine) }
                             13 -> ScreenSection(prefs, engine)
                             14 -> AndroidAutoSection(prefs)
-                            15 -> PerformanceSection(prefs)
+                            15 -> PerformanceSection(prefs, engine)
                             16 -> KeysSection(prefs, engine)
                             17 -> AboutSection(prefs, engine)
                             19 -> DriverDisplaySection(prefs, editing) { editing = it }
@@ -3279,7 +3279,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
 // ------------------------------------------------------------------ Performance
 
 @Composable
-private fun PerformanceSection(prefs: Prefs) {
+private fun PerformanceSection(prefs: Prefs, engine: NavEngine) {
     // the heavy map settings live on the map pages: a quick way to them for a slow head unit
     if (prefs.mapSource() == "mapbox") SGroup(L.t("Slow head unit? Try these")) {
         SJump(L.t("Map detail"), 0, "Map detail")
@@ -3297,7 +3297,69 @@ private fun PerformanceSection(prefs: Prefs) {
     SGroup(L.t("Demo")) {
         SToggle(prefs, L.t("Demo drive button"), "demo", false, L.t("Plays a route back so you can try the guidance while parked"))
     }
-    SGroup(L.t("Diagnostics")) {
+    // Diagnostics: the app's own log, redacted, shareable as a file.
+    // Capture is off until picked and writes nothing while off; the
+    // same switch lives on the car screen's Panel page.
+    val diagCtx = LocalContext.current
+    var diagKb by remember { mutableStateOf((com.headunit.launcher.AppLog.sizeBytes(diagCtx) / 1024).toInt()) }
+    val diagSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) Thread {
+            val ok = try {
+                diagCtx.contentResolver.openOutputStream(uri)?.use { it.write(engine.diagnosticReport().toByteArray()) } != null
+            } catch (e: Throwable) { false }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (!ok) android.widget.Toast.makeText(diagCtx, L.t("Could not save the logs"), android.widget.Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+    SGroup(L.t("Diagnostics"), footer = L.t("FPS here counts interface draws each second, not map frames")) {
+        SItem(L.t("Capture logs"),
+            L.t("Records this app's own events and errors, with keys, places and coordinates removed. Off writes nothing"),
+            onClick = {
+                val on = !prefs.diagLog()
+                prefs.put(PreferenceKeys.DIAG_LOG, on)
+                com.headunit.launcher.AppLog.setEnabled(diagCtx, on)
+            }) {
+            Switch(prefs.diagLog(), { on ->
+                prefs.put(PreferenceKeys.DIAG_LOG, on)
+                com.headunit.launcher.AppLog.setEnabled(diagCtx, on)
+            })
+        }
+        SItem(L.t("Log file"), L.t("{0} KB kept, up to about 2 MB. Share or save it from the phone", diagKb)) {
+            SButton(L.t("Share logs"), primary = true) {
+                Thread {
+                    try {
+                        val dir = java.io.File(diagCtx.cacheDir, "diag").apply { mkdirs() }
+                        val f = java.io.File(dir, "horizon-diagnostics.txt")
+                        f.writeText(engine.diagnosticReport())
+                        val uri = androidx.core.content.FileProvider.getUriForFile(diagCtx, diagCtx.packageName + ".diaglog", f)
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                            putExtra(android.content.Intent.EXTRA_SUBJECT, L.t("Horizon Nav diagnostics"))
+                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            try { diagCtx.startActivity(android.content.Intent.createChooser(send, L.t("Share logs"))) }
+                            catch (e: Exception) { android.widget.Toast.makeText(diagCtx, L.t("Could not save the logs"), android.widget.Toast.LENGTH_LONG).show() }
+                        }
+                    } catch (e: Throwable) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            android.widget.Toast.makeText(diagCtx, L.t("Could not save the logs"), android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.start()
+            }
+            SButton(L.t("Save logs")) {
+                try { diagSaver.launch("horizon-diagnostics.txt") }
+                catch (e: Exception) { android.widget.Toast.makeText(diagCtx, L.t("Could not save the logs"), android.widget.Toast.LENGTH_LONG).show() }
+            }
+            SButton(L.t("Clear logs")) {
+                com.headunit.launcher.AppLog.clear(diagCtx)
+                diagKb = 0
+                android.widget.Toast.makeText(diagCtx, L.t("Logs cleared"), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
         SToggle(prefs, L.t("Show lane data diagnostics"), PreferenceKeys.HD_LANE_DIAGNOSTICS, false,
             L.t("Only shown in Demo mode; does not affect lane guidance."))
     }

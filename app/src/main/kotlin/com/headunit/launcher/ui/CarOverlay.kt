@@ -136,6 +136,7 @@ private fun FpsBadge(prefs: com.headunit.launcher.Prefs) {
         while (true) {
             kotlinx.coroutines.delay(1000)
             fps = FpsDraws.car - last
+            FpsDraws.carFps = fps
             last = FpsDraws.car
             profile = L.t(when (prefs.perfProfile()) {
                 "balanced" -> "Balanced"; "performance" -> "Performance"; else -> "Quality" })
@@ -153,6 +154,10 @@ private fun FpsBadge(prefs: com.headunit.launcher.Prefs) {
 internal object FpsDraws {
     @Volatile var car = 0
     @Volatile var cluster = 0
+    /** Last measured interface draws per second, per surface (the badge's
+     *  own number; not map frames). Read by the diagnostics header. */
+    @Volatile var carFps = 0
+    @Volatile var clusterFps = 0
 }
 
 @Composable

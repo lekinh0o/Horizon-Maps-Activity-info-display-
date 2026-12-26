@@ -150,6 +150,16 @@
                 <data android:scheme="geo" />
             </intent-filter>
         </service>
+        <!-- sharing the diagnostics log file from Settings > Performance > Diagnostics -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.diaglog"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/diag_file_paths" />
+        </provider>
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />

@@ -233,6 +233,23 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 prefs.perfProfilePanelChoice(),
                                 L.t("Follow the general profile, or give the driver's display its own")) { prefs.put(PreferenceKeys.PERF_PROFILE_PANEL, it) }
                         }
+                        // diagnostics: same capture switch as the phone
+                        // (Settings > Performance > Diagnostics); sharing
+                        // the file is on the phone, clearing works here
+                        item { SetSwitch("st-diaglog", L.t("Capture logs"),
+                            L.t("Share or save the log from the phone"),
+                            prefs.diagLog()) {
+                            prefs.put(PreferenceKeys.DIAG_LOG, it)
+                            com.headunit.launcher.AppLog.setEnabled(carCtx, it)
+                        } }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SetButton("st-diagclear", L.t("Clear logs"), c.tile, c.text) {
+                                    com.headunit.launcher.AppLog.clear(carCtx)
+                                    engine.toast(L.t("Logs cleared"), 2500)
+                                }
+                            }
+                        }
                         // the visual style, only while style by day and night is off: with it
                         // on, Day style and Night style below are what counts
                         if (cluster && !autoStyle) item {

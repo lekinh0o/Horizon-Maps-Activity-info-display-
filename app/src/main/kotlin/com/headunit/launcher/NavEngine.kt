@@ -783,6 +783,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     init {
         NetHealth.appCtx = ctx.applicationContext
         BgLog.appCtx = ctx.applicationContext
+        // diagnostic log capture (off until picked; while off this writes nothing)
+        AppLog.init(ctx, prefs.diagLog())
         EuFuel.filesDir = ctx.filesDir
         CarTrains.filesDir = ctx.filesDir   // (the car-train lines, for Avoid car trains)   // (Italy's fuel price list is kept on the device)
         // the language for directions (Settings > Sound & voice > Language): before the voice starts, so it starts in it
@@ -1386,6 +1388,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private fun onMapError(msg: String) {
         // (kept for the feedback report without any key in it, and with the web address shortened so the reason itself fits)
         lastMapError = scrubKeys(msg).replace(Regex("https?://([^/\\s']+)[^\\s']*"), "$1/…").take(200)
+        AppLog.note("map", "map error: $lastMapError")
         val m = msg.lowercase()
         // TomTom's map wouldn't load with this key, though the key may still plan routes (zedje85: TomTom's map for routes was
         // set, and the refusal was taken for a Mapbox token problem, so no map showed at all). Mapbox's map shows instead for
@@ -2068,6 +2071,37 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     // ---- feedback ----
     /** Everything useful for a bug report, with your own words first: the app and unit, the main settings, the areas and the last crash. */
     fun feedbackReport(note: String): String = scrubKeys(feedbackReport0(note))
+
+    /**
+     * The Diagnostics page's shareable file: a short honest header (build,
+     * surface, performance profile and the FPS badge's own number, which
+     * counts interface draws a second, not map frames), the last crash
+     * if there is one, and the captured log ring. Everything passes the
+     * same redaction as the log itself, so no key, coordinate or full
+     * address can ride along.
+     */
+    fun diagnosticReport(): String {
+        val crash = try { java.io.File(ctx.filesDir, "lastcrash.txt").takeIf { it.exists() }?.readText()?.take(2500) } catch (e: Exception) { null }
+        val body = buildString {
+            appendLine("Horizon Nav diagnostics")
+            appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.FLAVOR})")
+            appendLine("Unit: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+            appendLine("Surface: " + if (isCar) "car screen (Android Auto)" else "phone")
+            appendLine("Performance profile: general ${prefs.perfProfile()}, driver's display ${prefs.perfProfilePanel()}")
+            appendLine("Show FPS: " + if (prefs.showFps()) "on" else "off")
+            appendLine("FPS (interface draws per second, not map frames): car screen ${com.headunit.launcher.ui.FpsDraws.carFps}, driver's display ${com.headunit.launcher.ui.FpsDraws.clusterFps}")
+            if (perfLine.isNotBlank()) appendLine("Performance meter: $perfLine")
+            appendLine("Driver's display style now: " + prefs.clusterEffectiveStyle(map.lightNow == "night" || map.lightNow == "dusk") + " · light: ${map.lightNow}")
+            appendLine("Guiding: " + if (route != null && !previewing) "yes" else "no")
+            if (lastMapError.isNotBlank()) appendLine("Last map error: $lastMapError")
+            appendLine("Log capture: " + if (prefs.diagLog()) "on" else "off")
+            if (crash != null) { appendLine(); appendLine("Last crash:"); appendLine(crash) }
+            val log = AppLog.text(ctx)
+            appendLine(); appendLine("Captured log:")
+            append(if (log.isBlank()) "(empty: turn Capture logs on, use the app, then share again)\n" else log)
+        }
+        return scrubKeys(AppLog.redact(body))
+    }
 
     /**
      * Takes any key or token out of text that's going to be shared (a feedback report goes on a public GitHub page): the TomTom
