@@ -949,6 +949,21 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
     }
 
+    /** The card's colour as on the main screen: Settings › Map look › Turn card colour, or the
+     *  road signs' colours for the country and the road (GitHub #602). The road pill wears the
+     *  same colour in classic, so card and pill read as one theme. */
+    private fun turnCardColour(e: NavEngine?): Int = try {
+        when (prefs.turnCardColour()) {
+            "black" -> 0xFF0A0A0A.toInt()
+            "blue" -> 0xFF2F6BF6.toInt()
+            "grey" -> 0xFF373A40.toInt()
+            "navy" -> 0xFF142864.toInt()
+            "purple" -> 0xFF462870.toInt()
+            else -> (if (e != null && prefs.turnCardColour() == "signs")
+                com.headunit.launcher.SignColours.card(e.detectedCountry, e.onMotorway == true)?.first?.toInt() else null) ?: 0xFF127A6C.toInt()
+        }
+    } catch (x: Exception) { 0xFF127A6C.toInt() }
+
     private fun follow() {
         val m = map ?: return
         tickDelayMs = 250L
@@ -1148,12 +1163,18 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         // the current-road pill fixed under the locator arrow, mirrored from
         // the main screen: its MapBinding already anchors roadView to the
-        // locator pixel on every camera/car move (placeLocator), blue pill,
-        // name and town - this display simply never fed it a name. Split
-        // card only: with the one card the turn's road stays in the card.
-        // No road known, switch off or one card: empty name hides the pill.
+        // locator pixel on every camera/car move (placeLocator), name and
+        // town - this display simply never fed it a name. Split card only:
+        // with the one card the turn's road stays in the card. No road
+        // known, switch off or one card: empty name hides the pill. The
+        // fill follows the active style as the card does - the Immersive
+        // accent, classic's turn-card colour - never the main screen's
+        // fixed blue (Arrow HUD guiding has no map pill: its street sits
+        // under the big arrow, already in the accent).
         try {
             val pillStyle = if (hudOn) "hud" else "classic"
+            m.setRoadPillColour(if (hudOn) android.graphics.Color.parseColor(prefs.clusterHudColour())
+                else turnCardColour(e))
             m.setRoadNameScale(prefs.clusterRoadPillSize(pillStyle) / 100f)
             m.setRoadName(if (prefs.clusterCardSplit() && prefs.clusterRoadPillOn(pillStyle))
                 e?.roadPill.orEmpty() else "")
@@ -1931,19 +1952,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 tb.scaleY = tripH / (100f * tripContent)
             }
         }
-        // the card's colour as on the main screen: Settings › Map look › Turn card colour, or the road signs' colours for the country
-        // and the road (GitHub #602)
-        val cardCol = try {
-            when (prefs.turnCardColour()) {
-                "black" -> 0xFF0A0A0A.toInt()
-                "blue" -> 0xFF2F6BF6.toInt()
-                "grey" -> 0xFF373A40.toInt()
-                "navy" -> 0xFF142864.toInt()
-                "purple" -> 0xFF462870.toInt()
-                else -> (if (e != null && prefs.turnCardColour() == "signs")
-                    com.headunit.launcher.SignColours.card(e.detectedCountry, e.onMotorway == true)?.first?.toInt() else null) ?: 0xFF127A6C.toInt()
-            }
-        } catch (x: Exception) { 0xFF127A6C.toInt() }
+        val cardCol = turnCardColour(e)
         // the glass fills: the turn row in the card's colour deepening downwards, the trip row on dark
         // glass. Glass panels on (the main screen's setting) is lighter; off keeps the card translucent
         // but stronger. Even at the lighter setting the fills stay dark and saturated enough that white

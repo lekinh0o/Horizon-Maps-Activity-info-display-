@@ -6529,7 +6529,19 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         }
     }
     private var roadName = ""
+    /** The road pill's fill on the driver's display: the active style's colour, as the card
+     *  wears it. Null keeps the main screen's blue - only the cluster ever sets this, so the
+     *  head unit's pill is untouched. */
+    private var roadPillColour: Int? = null
     private var roadOffTilt = -99.0
+
+    /** Recolours the road pill straight away when the style or its colour changes. */
+    fun setRoadPillColour(colour: Int?) {
+        if (colour == roadPillColour) return
+        roadPillColour = colour
+        try { if (roadName.isNotBlank()) roadView.setImageBitmap(roadBitmap(roadName)) } catch (e: Exception) { }
+        placeLocator()
+    }
 
     /** How far below the locator the road pill sits: further down when the view is flat (ring is round), closer when tilted. */
     private fun roadOffset(): Float {
@@ -6539,7 +6551,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         return ((r * (0.2 + 0.22 * c) + 2f) * 2.0).toFloat()
     }
 
-    /** The road you're on, in a Google-style pill: deep blue, fully rounded, bold white text, a soft shadow. Drawn at 2x (shown at half). */
+    /** The road you're on, in a Google-style pill: fully rounded, bold white text, a soft shadow.
+     *  Deep blue on the main screen; on the driver's display it wears the active style's colour,
+     *  shaded by luminance as the card is, so white writing reads on the pale colours too.
+     *  Drawn at 2x (shown at half). */
     private fun roadBitmap(name: String): Bitmap {
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 40f; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD); color = 0xFFFFFFFF.toInt(); letterSpacing = 0.02f }
         // (a second line, after a line break, is the town or district, smaller: after the name it cut long names short, desko1973 #574)
@@ -6557,8 +6572,21 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val c = Canvas(bmp)
         val rect = android.graphics.RectF(8f, 6f, 8f + w, 6f + hgt)
         c.drawRoundRect(android.graphics.RectF(rect).apply { offset(0f, 4f) }, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000; maskFilter = android.graphics.BlurMaskFilter(6f, android.graphics.BlurMaskFilter.Blur.NORMAL) })
+        val accent = roadPillColour
+        val (pillTop, pillFoot) = if (accent == null) 0xFF3B8BD0.toInt() to 0xFF2A72B5.toInt() else {
+            val lum = (0.299f * android.graphics.Color.red(accent) +
+                0.587f * android.graphics.Color.green(accent) +
+                0.114f * android.graphics.Color.blue(accent)) / 255f
+            val f = if (lum > 0.75f) 0.5f else if (lum > 0.55f) 0.68f else 0.88f
+            fun shadeInt(c: Int, k: Float): Int {
+                fun ch(v: Int) = (v * k).toInt().coerceIn(0, 255)
+                return android.graphics.Color.rgb(ch(android.graphics.Color.red(c)),
+                    ch(android.graphics.Color.green(c)), ch(android.graphics.Color.blue(c)))
+            }
+            shadeInt(accent, f) to shadeInt(accent, f * 0.78f)
+        }
         c.drawRoundRect(rect, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.LinearGradient(0f, rect.top, 0f, rect.bottom, 0xFF3B8BD0.toInt(), 0xFF2A72B5.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            shader = android.graphics.LinearGradient(0f, rect.top, 0f, rect.bottom, pillTop, pillFoot, android.graphics.Shader.TileMode.CLAMP)
         })
         c.drawRoundRect(android.graphics.RectF(rect).apply { inset(1.5f, 1.5f) }, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f; color = 0x40FFFFFF })
         if (shownSub.isEmpty()) c.drawText(shown, rect.left + 32f, rect.centerY() - (tp.descent() + tp.ascent()) / 2, tp)
