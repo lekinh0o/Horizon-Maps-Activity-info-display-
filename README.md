@@ -1,171 +1,264 @@
-# Horizon Nav
+# Horizon Nav — fork com painel do motorista personalizável
 
-> Fork of [Horizon Maps](https://github.com/benbishop028-arch/Horizon-Maps) by benbishop028-arch, GPL-3.0.
+> Fork de [Horizon Maps](https://github.com/benbishop028-arch/Horizon-Maps), de
+> benbishop028-arch, sob a licença GPL-3.0. Este fork adiciona uma tela do
+> motorista (o painel atrás do volante, ex.: Active Info Display) totalmente
+> personalizável, com menus em português no celular e na multimídia.
 
-Free sat nav for Android car head units, that also runs on Android Auto. No ads, no account and no tracking. Made by one person in their spare time, and a lot of it comes from your feedback here and on Reddit.
+Navegação gratuita para Android Auto e central multimídia Android. Sem anúncios,
+sem conta e sem rastreamento. Você usa as suas próprias chaves gratuitas de mapa
+e rota — nada passa por servidor do autor do fork.
 
-⬇️ **[Download the latest version](https://github.com/lekinh0o/Horizon-Maps-Activity-info-display-/releases/tag/app)**: install the APK, and the app updates itself from then on.
+⬇️ **[Baixar a versão mais recente](https://github.com/lekinh0o/Horizon-Maps-Activity-info-display-/releases/tag/app)**
+— instale o APK e o app se atualiza a partir daí. Builds de teste também ficam
+na aba **Actions** deste repositório, no artefato `HorizonNav-public-apk` de
+cada execução verde (é preciso estar logado no GitHub para baixar).
 
-⚙️ **[Every setting explained](SETTINGS.md)**: what each option in Settings does.
-
-🔌 **[Using Horizon from other apps](INTEGRATION.md)**: for launcher and app developers: starting navigation and showing the next turn.
-
-📘 **[Follow Horizon on Facebook](https://www.facebook.com/share/1A3uRerwsQ/)**: news, updates and questions.
-
-💙 **[Support development](https://www.paypal.me/BBishop462)**: totally optional. The app stays free.
-
----
-
-## Features
-
-### 🗺️ The map
-- Smooth 3D map with buildings, landmarks and trees, and optional 3D hills
-- Your locator: a 3D car (saloon, hatchback, estate, SUV, pickup, van or sports) in any colour, an arrow, or your own picture
-- 2D / 3D view, remembered between drives
-- Day, night, auto and headlight-linked themes, plus satellite view
-- Your zoom and North Up are remembered, and you can set your own default zoom
-- Traffic overview when you're stopped (can be switched off)
-- Junction close-ups at exits and slip roads
-
-### 🧭 Navigation
-- Routes with live traffic. With both keys added, new routes are asked of TomTom and Mapbox, and the quicker one is offered first
-- Offline maps and offline routing for every country, several areas at once. Big countries can be downloaded a region at a time (a German state, an English county...), and the app suggests the area you're in
-- Lane guidance on the turn card, plus a lane sign over the road at junctions
-- Speed limits, speed cameras, average-speed zones and stop signs, with spoken warnings
-- Flock and other number-plate (ALPR) cameras shown on the map (can be switched off)
-- Faster-route suggestions while you drive
-- Avoid tolls, motorways or ferries, or tolls only in chosen countries
-- Lorry (HGV) routes: enter your lorry's height, width, length and weight, and routes avoid low bridges, weight limits and lorry bans, with a lorry check on each route, warnings for limits ahead, and lorry parks along the way
-- Electric car planning: battery level, charge at arrival and charging stops, live charger availability, and Charging in place of the petrol button on the map page
-- Live fuel prices in the UK, France, Austria and Germany, plus E85
-- One-tap stops along the route: fuel, charging, coffee, food, services and toilets
-- Report police, crashes, hazards, broken-down cars, mobile cameras, roadworks and closed roads, on the head unit, phone or Android Auto, and share them with other Horizon drivers (you choose)
-- Voice guidance with or without road names, km/h or mph, 12 or 24-hour clock
-- Move the speed limit and speedometer to the bottom, middle or top of the screen
-
-### 📱 Phone and car
-- Full Android Auto support, with the same map page as the app, and search and reports from the car screen
-- The map on your driver's display (the screen behind the steering wheel), on cars whose Android Auto offers it
-- The next turn in the notification, for car launchers and smartwatches that show navigation notifications
-- Send a destination from your phone to the head unit
-- Remembers where you parked (on the phone), with prices and opening hours for car parks at your destination
-- Resumes your trip if the head unit restarts mid-journey
+⚙️ **[Todas as configurações explicadas](SETTINGS.md)** ·
+🔌 **[Usar o Horizon a partir de outros apps](INTEGRATION.md)** ·
+📝 **[O que mudou em cada versão](CHANGELOG.md)**
 
 ---
 
-## Installing
+## As três telas
 
-### On a head unit or phone
-1. Download the APK from the [download page](https://github.com/lekinh0o/Horizon-Maps-Activity-info-display-/releases/tag/app) and open it.
-2. Allow installing from unknown sources if it asks.
-3. Open Horizon Nav and follow the setup: location permission, units, and your keys (see below).
-4. For no-signal driving, download your area in **Settings › Offline maps**. "Near you" at the top of Choose an area suggests your region, which is a much smaller download than the whole country.
+O app desenha em até três superfícies ao mesmo tempo, cada uma com o seu papel:
 
-### On Android Auto
-Android Auto only lists apps from outside the Play Store once you allow it:
+| Tela | Para quê |
+|---|---|
+| **Celular** | Buscar destino, traçar rota e fazer todos os ajustes finos, com preview ao vivo do painel. |
+| **Multimídia do carro** | Mapa grande no Android Auto, busca e ajustes essenciais com alvos grandes. |
+| **Painel do motorista** | Mapa ou HUD atrás do volante, **se o seu carro oferecer essa superfície** ao Android Auto. Quem decide se ela existe é o carro, não o app. |
 
-1. Open Android Auto's settings on your phone (Settings › Connected devices › Android Auto, or the Android Auto app).
-2. Scroll to the bottom and tap **Version** about 10 times until developer settings are on.
-3. Open the ⋮ menu › **Developer settings**, and tick **Unknown sources**.
-4. Back in Android Auto's settings, open **Customise launcher** and make sure **Horizon Nav** is ticked.
+Os ajustes do painel existem **nos dois menus** — celular e multimídia — e
+mexem no mesmo valor: mudou num, vale no outro.
 
-**Still not showing?** On some phones Android Auto ignores apps installed straight from the APK. Install it with one of these instead:
+## Instalação
 
-- **[KingInstaller](https://github.com/fcaronte/KingInstaller/releases)**: open the Horizon Nav APK with it. This has worked for most people who couldn't get it to show.
-- **AAEnabler**: open the APK with it. If you use AAEnabler, update through it too. Updating from inside the app removes Horizon Nav from Android Auto, so the app saves new versions to your Downloads folder for AAEnabler to install instead.
+1. Baixe o APK (link acima ou artefato do Actions) e abra o arquivo.
+2. Permita instalar de fontes desconhecidas, se o Android pedir.
+3. Abra o Horizon Nav e siga a configuração inicial: permissão de localização,
+   unidades e as suas chaves (abaixo).
+4. Para dirigir sem sinal, baixe sua região nos mapas offline das configurações.
+   "Perto de você" sugere a sua região, um download bem menor que o país inteiro.
 
-Phones running **GrapheneOS, LineageOS** or other versions of Android without Google's own apps may not be able to show it on Android Auto at all. It still works on the phone itself.
+Atualizações instalam **por cima** da versão anterior, preservando
+configurações, chaves e registros. Não desinstale para atualizar.
 
-### On iPhone (unofficial)
-There's no official iPhone version, but **[peterdsp](https://github.com/peterdsp)** has made an independent iPhone and CarPlay app based on Horizon Nav: **[horizon-ios](https://github.com/peterdsp/horizon-ios)**. It's a separate project, not made or supported here, so please send questions and bug reports about it to that project.
+### Fazer aparecer no Android Auto
 
----
+O Android Auto só lista apps de fora da Play Store depois que você permite:
 
-## 🔑 Your free keys: TomTom and Mapbox
+1. Abra as configurações do Android Auto no celular (Configurações › Aparelhos
+   conectados › Android Auto, ou o app Android Auto).
+2. Role até o fim e toque em **Versão** umas 10 vezes, até ligar o modo
+   desenvolvedor.
+3. No menu ⋮ › **Configurações do desenvolvedor**, marque **Fontes
+   desconhecidas** (Unknown sources).
+4. De volta às configurações do Android Auto, abra **Personalizar inicializador**
+   (Customise launcher) e confirme que o **Horizon Nav** está marcado.
 
-The app has no keys built in, so nothing goes through a server of mine. You add your own once, in **Settings › Keys & accounts**.
+**Ainda não aparece?** Em alguns celulares o Android Auto ignora app instalado
+direto do APK. Instale com o
+[KingInstaller](https://github.com/fcaronte/KingInstaller/releases) (abra o APK
+do Horizon com ele) — resolveu para a maioria. Com o AAEnabler também funciona,
+mas aí atualize sempre por ele: atualizar de dentro do app tira o Horizon do
+Android Auto, então o app salva as versões novas na pasta Downloads para o
+AAEnabler instalar.
 
-**Mapbox** (needed for the map)
-1. Sign up at [account.mapbox.com](https://account.mapbox.com).
-2. Open **Tokens** and tap the **copy button** next to your **Default public token** (it starts `pk.`).
-3. Paste it into the Mapbox box. Don't type it in by hand: one wrong character and Mapbox refuses it (error 401).
+Celulares com GrapheneOS, LineageOS ou Android sem os apps do Google podem não
+mostrar o app no Android Auto. No celular ele continua funcionando.
 
-**TomTom** (recommended: the best address search, traffic, and a second opinion on routes)
-1. Sign up at [developer.tomtom.com](https://developer.tomtom.com). On a phone, switching the browser to desktop view helps.
-2. Open your dashboard and copy your API key (the default one is fine, with Routing and Search ticked).
-3. Paste it into the TomTom box.
+### Painel do motorista
 
-**Good to know**
-- **Put both in.** Search is best with both, and new routes are compared between them.
-- **Cost:** both have free allowances that one person's driving won't use up. Mapbox may ask for card details when you sign up, but you're only charged if you go over the free allowance.
-- **One key on several devices** (phone and head unit) is fine.
-- **Lorry drivers:** add the TomTom key. It's the only online service that checks every measurement (length, axle weight and hazardous goods as well as height and weight).
+Se o carro oferece a superfície de cluster ao Android Auto, o mapa aparece no
+painel sozinho ao conectar. Se aparecer só o ícone do app, o carro provavelmente
+não oferece essa tela a apps de navegação. Em alguns VW, a multimídia precisa
+estar desbloqueada para o mapa chegar ao painel — isso é do carro, não do app.
 
----
+## Suas chaves gratuitas: Mapbox e TomTom
 
-## 🔒 Privacy: what leaves the car
+O app não traz chave embutida: você cadastra as suas uma vez, nas configurações
+de chaves e contas.
 
-No account, no ads and no tracking. The only Horizon Nav server is the one for reports from other drivers, which you can switch off. The app talks directly to these services, and only for the feature you're using:
+**Mapbox** (necessária para o mapa)
 
-| Service | What it gets | What for |
-|---|---|---|
-| Mapbox | Your position and destination | The map, routes, search, traffic, speed limits |
-| TomTom (with your key) | Your position and destination | Routes, search, traffic, speed limits |
-| OpenStreetMap services (Overpass, Nominatim, Photon) | The area around you | Speed cameras, number-plate cameras, speed limits, lorry height and weight limits, traffic lights, search, and the "Near you" area suggestion |
-| Open-Meteo, RainViewer | Your rough position | Weather and the rain radar (only when switched on) |
-| Fuel price services (UK, France, Austria, Germany) | The area you're searching | Fuel prices |
-| GitHub | Nothing about you | Checking for and downloading updates |
-| ntfy.sh | The place you send, under your pairing code | "Send to car" from your phone (only if you pair a phone) |
-| Horizon report server (Cloudflare) | The map area you're looking at; your reports and Still there / Gone taps with a random ID, if you share | Reports from other drivers (can be switched off) |
+1. Crie conta em [account.mapbox.com](https://account.mapbox.com).
+2. Em **Tokens**, copie o **Default public token** (começa com `pk.`) pelo botão
+   de copiar.
+3. Cole no campo Mapbox do app. Não digite à mão: um caractere errado e o
+   Mapbox recusa (erro 401).
 
-**Stays on the device:** saved places, recent destinations, the trip log and your settings. Your own reports too, unless you choose to share them with other drivers.
+**TomTom** (recomendada: melhor busca de endereço, trânsito e segunda opinião
+de rota)
 
-**Works with no signal** (once you've downloaded an area): the map, routes, search for downloaded places and UK postcodes, speed limits, speed cameras and traffic lights.
+1. Crie conta em [developer.tomtom.com](https://developer.tomtom.com).
+2. No painel, copie sua API key (a padrão serve, com Routing e Search marcados).
+3. Cole no campo TomTom do app.
 
-**Where the offline data comes from:** maps, places, addresses, speed limits and cameras from OpenStreetMap (© OpenStreetMap contributors, ODbL). UK postcodes in the offline packs for Great Britain from Ordnance Survey's Code-Point Open, under the Open Government Licence: Contains Ordnance Survey data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026. Contains National Statistics data © Crown copyright and database right 2026. US ZIP codes in the US packs from the U.S. Census Bureau's ZIP Code Tabulation Areas (Gazetteer files, public domain).
+As duas têm cota gratuita que o uso de uma pessoa não estoura. A mesma chave
+pode ficar no celular e na multimídia. **Nunca compartilhe suas chaves** — nem
+em print, nem em issue, nem em backup enviado para outra pessoa.
 
-**Needs signal:** live traffic, online search, weather, fuel prices and updates.
+## Usando no dia a dia
 
----
+- **Buscar e navegar:** busque o destino no celular ou na multimídia, confira a
+  rota e toque em iniciar. Com as duas chaves, rotas novas são pedidas ao TomTom
+  e ao Mapbox e a mais rápida vem primeiro.
+- **Link do Google Maps:** compartilhe ou cole um link do Maps (inclusive o
+  curto `maps.app.goo.gl`) no Horizon — ele abre como destino e **pede sua
+  confirmação antes de navegar**. Colar o link na busca também funciona.
+- **Sem rota:** o painel mostra a tela de espera que você escolher (frase,
+  vídeo/GIF ou veículo 3D — ver abaixo).
+- **Alertas:** radares, limite de velocidade, faixas de direção e chegada
+  aparecem no mapa, na multimídia e no painel, cada um com seu liga/desliga.
 
-## 🛠️ Troubleshooting
+## Personalizar o painel do motorista
 
-- **The APK download stops at 100% and never finishes:** this is the browser, not the app. Try another browser, or once it's installed, update from inside the app (Settings › About & backup).
-- **Blank or black map:** check both keys are in Settings › Keys & accounts.
-- **Mapbox "401":** the token isn't being accepted. Copy it again with the copy button. The app tells you what Mapbox says is wrong with it.
-- **"No signal" all the time, even though there is signal:** check the head unit's **date and time**. When they're wrong, every secure connection fails and looks like no signal.
-- **Laggy on a slower head unit:** in Settings, set Map detail to Lite or Lightest and lower the frame rate.
-- **Phone getting hot or the battery draining on Android Auto:** set the frame rate to Auto (60 uses a lot of battery). The app also draws fewer frames by itself when the phone gets warm.
-- **Driver's display shows only the app icon:** your car's Android Auto may not offer that screen to navigation apps. If it does but causes trouble, turn it off in Android Auto's Settings › Map on the driver's display.
-- **An area says it "hasn't been built yet":** that region's pack isn't ready. Pick the whole country for now, or try again later.
-- **Spoken directions missing:** check your device's text-to-speech voice is installed. If you hear the beeps but not the voice, try Settings › Sound › Voice channel › Media.
-- **Lorry: "No route found":** no route could be found that your lorry fits. Check the measurements in Settings › Routes › Vehicle. Lorry routes are only as good as the limits on the map, so always follow the road signs.
+No celular, o menu **Painel** mostra um preview ao vivo no topo e os ajustes em
+abas (Mapa, Seta, Cartão e trajeto, Alertas), com o ajuste fino atrás de
+**Avançado**. Na multimídia, a página **Painel** traz o essencial. A busca das
+configurações acha qualquer controle pelo nome. Valores numéricos são ajustados
+com botões **−/+**, sem sliders.
 
----
+### Os três estilos
 
-## 💬 Feedback and bug reports
+São perfis **independentes**: ativar um nunca desconfigura o outro. Cada um
+guarda janela, tamanho de texto e ajustes próprios.
 
-Bug reports, ideas and screenshots are very welcome, in [GitHub Issues](https://github.com/lekinh0o/Horizon-Maps-Activity-info-display-/issues) or on Reddit.
+- **Clássico** — mapa completo no painel, com o modelo 3D do carro (inclusive
+  um GLB importado por você), detalhe 3D, prédios, árvores e postes com
+  liga/desliga próprios.
+- **Immersive HUD** — fundo quase preto, rota e seta translúcidas de bordas
+  brilhantes na cor que você escolher (Cor do HUD), cartão na mesma cor.
+- **Arrow HUD** — tela preta sem mapa: seta neon grande da próxima manobra,
+  distância e rua, e pill com tempo/distância restante. Com faixas ativas, as
+  setas de faixa ocupam o lugar da seta grande.
 
-The best way to report a problem: **Settings › About & backup › Feedback or a problem**. It sends a report with your app version and head unit details, which makes it much quicker to fix. Please include it in your issue.
+Dá para ligar **Estilo por dia e noite** e deixar um estilo de dia e outro à
+noite, com troca automática pelo tema do carro. A linha **"Editando: X · No
+painel agora: Y"** mostra qual perfil você está editando e qual está valendo no
+painel neste momento — são coisas diferentes.
 
-⚠️ **Lane guidance** is the hardest part to get right. Some roads line up with the map's painted lanes and some don't, so tell me how it looks on yours.
+### Card dividido e nome da rua na seta
 
-See [CHANGELOG.md](CHANGELOG.md) for what's changed in each version.
+Com o **Card dividido** ligado (menu Painel, nos dois menus), o cartão do painel
+vira dois blocos estilo Waze, cada um com liga/desliga, posição e tamanho
+próprios:
 
----
+- bloco de manobra (seta e distância) em cima;
+- bloco de chegada (hora e tempo restante) embaixo.
 
-## 🙌 Contributors
+O **nome da rua atual** sai de dentro do card e vira um pill ancorado logo
+abaixo da seta do carro no mapa, igual ao da multimídia, seguindo a seta o
+tempo todo. Ele tem liga/desliga (**Nome da rua na seta**) e tamanho próprios,
+por estilo. A cor do pill acompanha o estilo ativo: no Immersive segue a Cor do
+HUD, no Clássico segue a cor do card; na multimídia ele continua azul. No Arrow
+HUD, a rua continua embaixo da seta grande.
 
-A big thank you to the people who have sent code, not just reports:
+### Posição, tamanho e cor de cada peça
 
-- **[yurividal](https://github.com/yurividal)**: Android Auto settings that apply straight away, the new speedometer positions and compact style, the split-screen trip bar, and wider Button and Card sizes ([#128](https://github.com/benbishop028-arch/Horizon-Maps/pull/128)); then the search and settings cards, voice search, the routes box and the app's look on the car screen ([#144](https://github.com/benbishop028-arch/Horizon-Maps/pull/144))
-- **[Smile9799](https://github.com/Smile9799)**: fixes that got the app's automatic tests compiling and passing again
+Cartão, mini mapa, linha do trajeto, placa de limite, alertas e elementos do
+Arrow têm **posição por setas de 4 px** e **largura × altura em pixels**,
+escalando a peça inteira (fundo e texto juntos). O **contêiner da tela
+(overlay)** é um retângulo ajustável que define a área útil do painel — tudo
+fica dentro dele — para alinhar com o display físico do seu carro.
 
-Thanks for all the testing! 🙏
+O **deslocamento X/Y do carro/seta no mapa** (em px, passos de 4) existe em
+três lugares, sempre o mesmo valor: celular **Veículo › Avançado › No mapa**,
+celular **Painel › Avançado › Mapa › No mapa** e página **Painel** da
+multimídia.
 
----
+### Tela de espera: frase, vídeo/GIF ou veículo
 
-## 📄 Licence
+Sem rota, escolha a face de espera no menu **Veículo**:
 
-Horizon Nav is free software under the **[GNU General Public License v3.0](LICENSE)**. You can use, study, change and share it, and anything you build from it and share must also be released under the GPL with its source code.
+- **Frase** — "Inicie sua viagem" em neon.
+- **Vídeo ou GIF** — importe um MP4, WebM ou GIF seu (até 50 MB) no celular,
+  **separado para dia e noite** se quiser; um só importado vale para os dois
+  turnos. Toca em loop mudo, proporcional, sem deformar.
+- **Veículo** — o modelo 3D importado, respirando.
+
+### Seu carro em 3D (GLB) e iluminação
+
+Em **Veículo** no celular, importe um modelo `.glb` (até 20 MB): o app analisa
+o arquivo e mostra o modelo em tela cheia para você confirmar antes de salvar —
+modelo que não renderiza não pode ser confirmado. Sem modelo importado, vale a
+frase de espera; nunca aparece um carro padrão no lugar do seu.
+
+A **iluminação** detecta os conjuntos ópticos do modelo (farol, DRL, setas,
+lanterna, freio etc. — 15 identificadores fixos) e cada um tem controle próprio
+nos dois menus, com grupos conjugados (pisca-alerta, faróis, freios), template
+para baixar e perfil salvo por modelo. A cor da carroceria é escolhida no app e
+pinta só a lataria.
+
+### Desempenho, FPS e Diagnóstico
+
+- **Perfil de desempenho** (Qualidade / Equilibrado / Desempenho, padrão
+  Qualidade) existe no celular e na multimídia, com perfil separado para o
+  painel se quiser. O perfil só impõe tetos — nunca apaga seus ajustes
+  manuais; voltar para Qualidade restaura o comportamento anterior.
+- **Mostrar FPS** (menu Painel, nos dois menus, padrão desligado) mostra um
+  selo com os desenhos da interface por segundo em cada tela. É uma medida
+  honesta para comparar ajustes, mas **não** conta os quadros internos do mapa;
+  parado, ele lê perto de zero — isso é o comportamento certo.
+- **Diagnóstico** (celular, grupo Desempenho; liga/desliga também na página
+  Painel da multimídia): captura de logs **desligada por padrão**. Ligada,
+  grava um arquivo local com segredos, coordenadas e endereços removidos antes
+  de gravar, que você pode compartilhar, salvar ou apagar. É o arquivo certo
+  para anexar num relato de problema.
+
+### Backup
+
+Nas configurações (Sobre e backup) dá para exportar e importar suas
+configurações. Atenção: **o backup contém suas chaves** — guarde como senha e
+não envie para ninguém.
+
+## Limites honestos desta versão
+
+- Esta main usa **Mapbox**. O upstream já migrou para MapLibre, mas a migração
+  deste fork foi **adiada de propósito** — não prometa nem espere MapLibre aqui
+  por enquanto.
+- Defeitos conhecidos herdados da base estável: com estilo por dia/noite
+  ligado, o seletor do app pode mostrar só os estilos do par dia/noite; o ✓ da
+  multimídia pode marcar o perfil editado, não o ativo (use a linha "Editando /
+  No painel agora"); o preview pode seguir o relógio em vez do chip Dia/Noite.
+- GIF de espera pode ficar gigante/esticado **sem** o contêiner (overlay)
+  ligado. Com o contêiner, fica dentro da área útil.
+- Assistente Gemini, registro de abastecimento/manutenção e menu Monitoramento
+  **não estão nesta main** — foram experimentos fora dela e só voltam um por
+  vez, se voltarem.
+- Build verde não é garantia no seu carro: cada unidade declara resolução e
+  superfícies próprias ao Android Auto. Se algo ficar torto, ajuste pelo
+  contêiner e pelos deslocamentos em px antes de concluir que quebrou.
+
+## Problemas comuns
+
+- **Mapa em branco ou preto:** confira as duas chaves nas configurações.
+- **Mapbox "401":** token recusado — copie de novo pelo botão de copiar.
+- **"Sem sinal" mesmo com sinal:** confira data e hora da multimídia; erradas,
+  toda conexão segura falha e parece falta de sinal.
+- **Celular esquentando no Android Auto:** use o perfil Equilibrado ou
+  Desempenho e confira o FPS com o selo ligado. Parado, o app já evita
+  redesenhar quando nada mudou.
+- **Painel só com o ícone:** o carro pode não oferecer a superfície de cluster;
+  veja "Painel do motorista" acima.
+- **Voz faltando:** confira a voz de texto para fala do aparelho; a voz neural
+  Piper é opcional, desligada por padrão, e baixa a voz escolhida sob demanda.
+
+## Relatar problema
+
+Abra uma [issue neste repositório](https://github.com/lekinh0o/Horizon-Maps-Activity-info-display-/issues)
+contando o carro, a multimídia, o estilo em uso e o que você viu — foto do
+painel ajuda muito. Se puder, ligue o **Diagnóstico**, reproduza o problema e
+anexe o arquivo gerado (ele já sai sem chaves, coordenadas e endereços).
+
+## Créditos e licença
+
+Base: [Horizon Maps](https://github.com/benbishop028-arch/Horizon-Maps), de
+benbishop028-arch, e seus contribuidores. Dados de mapa © OpenStreetMap
+contributors (ODbL) e serviços Mapbox/TomTom com as chaves do próprio usuário.
+
+Este fork é software livre sob a **[GNU General Public License v3.0](LICENSE)**:
+você pode usar, estudar, mudar e compartilhar; o que você construir a partir
+dele e compartilhar também precisa sair sob a GPL, com o código-fonte.
