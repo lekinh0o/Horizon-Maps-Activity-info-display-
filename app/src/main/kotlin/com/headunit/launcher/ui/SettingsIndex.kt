@@ -445,6 +445,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Split card", "Manoeuvre pill apart from the arrival pill, current road under the arrow", "Card and route", 19),
     SettingRef("Road name at the arrow", "Blue pill under the arrow, as on the main screen", "Card and route", 19),
     SettingRef("Road name size", "The name of the road you're on, under your arrow", "Card and route", 19),
+    SettingRef("Card text", "Fine size of the turn card writing; the distance never cuts its unit", "Card and route", 19),
     SettingRef("Manoeuvre block", "Arrow, distance and current road", "Card and route", 19),
     SettingRef("Arrival block", "Arrival hour and time left", "Card and route", 19),
     SettingRef("Arrival position", "Move the arrival pill with the arrows on the driver's display", "Card and route", 19),

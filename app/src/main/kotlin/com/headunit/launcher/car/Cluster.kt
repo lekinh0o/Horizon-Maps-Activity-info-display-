@@ -238,7 +238,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             camBearing = Double.NaN; orbitBearing = Double.NaN; orbitAt = 0L; orbitReturn = false
             padNow = -1.0; sidePadNow = Double.NaN; lastMeSent = null; lastCamSent = null
             // (a new card: its colour, size, arrow and words all set afresh, or it stayed hidden until the words next changed)
-            arrowScaleSet = -1f; turnColSet = 0; glassSet = null; alertBaseCol = 0; alertAlphaSet = -1; barText = ""; barSize = 0f; barAt = 0L
+            arrowScaleSet = -1f; turnColSet = 0; glassSet = null; alertBaseCol = 0; alertAlphaSet = -1; barText = ""; barSize = ""; barAt = 0L
             val root = FrameLayout(p.context)
             root.addView(m.mapView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             (m.beamView.parent as? android.view.ViewGroup)?.removeView(m.beamView)
@@ -278,13 +278,17 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 background = turnBg
                 val pd = (6 * dens).toInt(); setPadding(pd, pd, (12 * dens).toInt(), pd)
             }
-            fun label(bold: Boolean) = android.widget.TextView(ctx).apply {
+            fun label(bold: Boolean, cut: Boolean = true) = android.widget.TextView(ctx).apply {
                 setTextColor(android.graphics.Color.WHITE)
                 // a soft shadow under the writing: over a pale building showing through the glass, white
                 // letters alone could wash out; the shadow keeps the edge without darkening the card
                 setShadowLayer(3f * dens, 0f, 1f * dens, 0x66000000)
                 if (bold) typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                maxLines = 1
+                // the distance never ellipsizes: "69 ..." hid the unit when
+                // the split card left it alone in the words column; it keeps
+                // its whole text and the writing shrinks to fit instead
+                ellipsize = if (cut) android.text.TextUtils.TruncateAt.END else null
             }
             // the turn's arrow picture, the same notched arrows as the main screen's turn card (it was a plain
             // text arrow on a darker square, GitHub #602), on a darker glass square of its own, as the main
@@ -299,7 +303,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 val pd = (4 * dens).toInt(); setPadding(pd, pd, pd, pd)
             }
             val words = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding((8 * dens).toInt(), 0, 0, 0) }
-            val dist = label(true); val street = label(false).apply { alpha = 0.9f; maxLines = 2 }
+            val dist = label(true, cut = false); val street = label(false).apply { alpha = 0.9f; maxLines = 2 }
             words.addView(dist); words.addView(street)
             val box0 = (18f * 2.1f * dens).toInt()
             turnRow.addView(arrow, android.widget.LinearLayout.LayoutParams(box0, box0)); turnRow.addView(words)
@@ -528,7 +532,23 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var alertShown: com.headunit.launcher.AlertInfo? = null
     private var barDens = 1f
     private var barText = ""
-    private var barSize = 0f
+    private var barSize = ""
+    /** The distance writing's picked size in dip, before fitCardDist shrinks it. */
+    private var cardDistDip = 0f
+
+    /** The distance whole or smaller, never cut: at its picked size while it
+     *  fits its ceiling, shrunk just enough when a long distance ("1.234 km")
+     *  or a big writing would pass it, so the unit always shows. */
+    private fun fitCardDist() {
+        val d = cardDist ?: return
+        if (cardDistDip <= 0f || d.maxWidth <= 0) return
+        val wantPx = cardDistDip * barDens
+        d.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, wantPx)
+        val w = d.paint.measureText(d.text?.toString().orEmpty())
+        if (w > d.maxWidth)
+            d.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                (wantPx * d.maxWidth / w).coerceAtLeast(wantPx * 0.4f))
+    }
     private var barAt = 0L
     /** The part of the display the car shows (null: all of it), and the card's place set in the car's settings (0 top to 100 bottom). */
     private var visible: Rect? = null
@@ -669,8 +689,14 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             val maxW = ((area.width() - 2 * gap) * 100 * pcContent / pcW.coerceIn(10, 200))
                 .toInt().coerceAtLeast((60 * barDens * pcContent).toInt())
             cardTrip?.maxWidth = maxW
-            cardStreet?.maxWidth = (maxW - (cardArrow?.width ?: 0) - (24 * barDens * pcContent).toInt())
+            val wordsMaxW = (maxW - (cardArrow?.width ?: 0) - (24 * barDens * pcContent).toInt())
                 .coerceAtLeast((60 * barDens * pcContent).toInt())
+            cardStreet?.maxWidth = wordsMaxW
+            // the distance gets the same ceiling as the road: without one
+            // its column was whatever the road left, and alone in the split
+            // card it ellipsized its unit away
+            cardDist?.maxWidth = wordsMaxW
+            fitCardDist()
             val anchor = anchorOf(PreferenceKeys.CLUSTER_CARD_ANCHOR, "ct")
             // Pixels now, not percent: fold the legacy nudges into CLUSTER_CARD_PX/PY the first time the
             // card is measured, using this display's real geometry so the card does not jump. Sideways
@@ -1905,8 +1931,13 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val (cardW, cardH) = if (hudShowing()) prefs.clusterHudCardWH() else prefs.clusterCardWH()
         val (tripW, tripH) = if (hudShowing()) prefs.clusterHudCardTripWH() else prefs.clusterCardTripWH()
         val size = when (prefs.clusterText(effStyle())) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
-        val sizeKey = size * 10000000f + cardW * 100000f + cardH * 1000f + tripW * 10f + tripH +
-            (if (split) 0.5f else 0f)
+        // the fine card writing percent of the style showing, on top of the
+        // coarse Text size; 100 until moved in the menus, so no jump
+        val cardTextK = prefs.clusterCardTextPct(effStyle()) / 100f
+        // a string key: the old float sum rounded the small terms away
+        // (trip height, and now the card text percent) at its magnitude,
+        // so moving those steppers alone never re-ran this sizing
+        val sizeKey = "$size|$cardW|$cardH|$tripW|$tripH|$cardTextK|$split"
         if (sizeKey != barSize) {
             barSize = sizeKey
             val dip = android.util.TypedValue.COMPLEX_UNIT_DIP
@@ -1917,8 +1948,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // and stays undistorted - stretched whole, 195x65 was wide,
             // squashed writing in a big box, hard to read
             val content = kotlin.math.sqrt(cardW.coerceIn(10, 200) * cardH.coerceIn(10, 200) / 10000f)
-            cardDist?.setTextSize(dip, size * 1.1f * content)
-            cardStreet?.setTextSize(dip, size * 0.8f * content); cardTrip?.setTextSize(dip, size * 0.85f * content)
+            cardDistDip = size * 1.1f * content * cardTextK
+            cardDist?.setTextSize(dip, cardDistDip); fitCardDist()
+            cardStreet?.setTextSize(dip, size * 0.8f * content * cardTextK)
+            cardTrip?.setTextSize(dip, size * 0.85f * content * cardTextK)
             cardDist?.textScaleX = 1f; cardStreet?.textScaleX = 1f; cardTrip?.textScaleX = 1f
             (cardTurn as? android.widget.LinearLayout)?.setPadding(
                 (6 * barDens * content).toInt(), (6 * barDens * content).toInt(),
@@ -1941,7 +1974,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // their geometric mean, as the card and the alert pill are
             val tripContent = kotlin.math.sqrt(tripW.coerceIn(10, 200) * tripH.coerceIn(10, 200) / 10000f)
             tripBlockView?.let { tb ->
-                tb.setTextSize(dip, size * 0.85f * tripContent)
+                tb.setTextSize(dip, size * 0.85f * tripContent * cardTextK)
                 tb.textScaleX = 1f
                 tb.setPadding((16 * barDens * tripContent).toInt(), (7 * barDens * tripContent).toInt(),
                     (16 * barDens * tripContent).toInt(), (7 * barDens * tripContent).toInt())
@@ -2016,7 +2049,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val parts = turnText.split("|")
         if (turnText.isNotEmpty()) {
             try { cardArrow?.setImageResource(com.headunit.launcher.NavService.arrowRes(parts.getOrNull(0).orEmpty(), e?.mirrored != true, e?.roundaboutClockwise == true)) } catch (x: Exception) { }
-            cardDist?.text = parts.getOrNull(1).orEmpty()
+            cardDist?.text = parts.getOrNull(1).orEmpty(); fitCardDist()
             // split: no road in the card - the current road rides in the
             // blue pill fixed under the locator arrow, as the main screen
             // draws it; one card: the next turn's road, as it has always been

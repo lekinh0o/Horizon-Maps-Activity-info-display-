@@ -3138,6 +3138,11 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
             else DriverWH(prefs, "Card width", "Card height",
                 PreferenceKeys.CLUSTER_CARD_W, PreferenceKeys.CLUSTER_CARD_H,
                 prefs.clusterCardWH())
+            SStepper(L.t("Card text"),
+                prefs.clusterCardTextPct(editing).toFloat(), 70f..150f, "%",
+                sub = L.t("Fine size of the turn card writing; the distance never cuts its unit"),
+                step = 5f, reset = 100f) {
+                prefs.put(prefs.clusterCardTextKey(editing), it) }
             if (editClassic) SStepper(L.t("Card transparency"),
                 prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, if (prefs.b(PreferenceKeys.GLASS, false)) 35 else 20).coerceIn(0, 70).toFloat(),
                 0f..70f, "%", sub = L.t("How see-through its background is; the writing stays solid"),
@@ -4494,6 +4499,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 (100 - prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, 20).coerceIn(0, 70)) / 100f
                 else if (prefs.b(PreferenceKeys.GLASS, false)) 0.65f else 0.8f
             val textK = prefs.clusterTextScale(effStyle)
+            // the fine card writing percent of the style in the preview,
+            // as the display multiplies it; 100 until moved, no jump
+            val cardTextK = prefs.clusterCardTextPct(if (hud) "hud" else "classic") / 100f
             val hudAccent = if (hud)
                 Color(android.graphics.Color.parseColor(prefs.clusterHudColour())) else null
             // the HUD card wears the alert pill's model filled with the chosen colour, shaded
@@ -4550,7 +4558,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                     Column(Modifier.padding(start = (8 * k * cardContent).dp)) {
                         Text(if (guiding && turn != null) Geo.fmtDist(turn.dist, imp) else "300 m",
                             color = Color.White, fontWeight = FontWeight.Bold,
-                            fontSize = (17 * k * textK * cardContent).sp, maxLines = 1)
+                            fontSize = (17 * k * textK * cardContent * cardTextK).sp, maxLines = 1,
+                            overflow = TextOverflow.Clip)
                         // split: no road in the card, it rides in the blue
                         // pill under the arrow (drawn below in the preview)
                         val cardRoad = if (splitCard) ""
@@ -4562,7 +4571,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         else L.t("Example turn")
                         if (cardRoad.isNotBlank()) Text(cardRoad,
                             color = Color.White.copy(alpha = 0.9f),
-                            fontSize = (13 * k * textK * cardContent).sp, maxLines = 1,
+                            fontSize = (13 * k * textK * cardContent * cardTextK).sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -4575,13 +4584,15 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 } else if (prefs.b(PreferenceKeys.CLUSTER_ARRIVAL_ADDR, true))
                     "12 min · 8,4 km · 16:32\n🏁 " + L.t("Example address")
                     else "12 min · 8,4 km · 16:32", color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = (13 * k * textK * cardContent).sp, maxLines = 3,
+                    fontSize = (13 * k * textK * cardContent * cardTextK).sp, maxLines = 3,
                     modifier = Modifier.padding(horizontal = (12 * k * cardContent).dp,
                         vertical = (4 * k * cardContent).dp))
             }
-            // split card's current-road pill in the preview: blue, centred
-            // under where the locator sits, as the display anchors it to
-            // the arrow; size follows its stepper
+            // split card's current-road pill in the preview: centred under
+            // where the locator sits, as the display anchors it to the
+            // arrow, wearing the style's colour as the panel pill does
+            // since the colour fix (HUD accent shaded, Classic card colour);
+            // size follows its stepper
             if (splitCard && prefs.clusterRoadPillOn(splitStyle)) Box(
                 Modifier.align(Alignment.BottomCenter)
                     .padding(bottom = (64 * k).dp),
@@ -4594,7 +4605,11 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                     fontSize = (14 * k * roadPct).sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF2F7FC4))
+                        .background(hudFill ?: when (prefs.turnCardColour()) {
+                            "black" -> Color(0xFF0A0A0A); "blue" -> Color(0xFF2F6BF6)
+                            "grey" -> Color(0xFF373A40); "navy" -> Color(0xFF142864)
+                            "purple" -> Color(0xFF462870); else -> Color(0xFF127A6C)
+                        })
                         .padding(horizontal = (16 * k * roadPct).dp,
                             vertical = (6 * k * roadPct).dp))
             }
@@ -4632,7 +4647,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         if (arrivalAddr.isBlank()) base else "$base\n🏁 $arrivalAddr"
                     } else "16:32 " + L.t("Arrival") + " · 12 min",
                         color = Color.White, fontWeight = FontWeight.Bold,
-                        fontSize = (13 * k * textK * tripContent).sp, maxLines = 3)
+                        fontSize = (13 * k * textK * tripContent * cardTextK).sp, maxLines = 3)
                 }
             }
             // the route timeline and mini map: the real views, with the real route in

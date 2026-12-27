@@ -521,6 +521,8 @@ internal object I18nDriverDisplay {
         "Horizon Nav diagnostics",
         "FPS here counts interface draws each second, not map frames",
         "Share or save the log from the phone",
+        "Card text",
+        "Fine size of the turn card writing; the distance never cuts its unit",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -1039,6 +1041,8 @@ internal object I18nDriverDisplay {
         "Diagnóstico do Horizon Nav",
         "O FPS aqui conta desenhos da interface por segundo, não quadros do mapa",
         "Partilhe ou guarde o registo pelo telemóvel",
+        "Texto do cartão",
+        "Tamanho fino da escrita do cartão de manobra; a distância nunca corta a unidade",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1555,6 +1559,8 @@ internal object I18nDriverDisplay {
         "Diagnóstico do Horizon Nav",
         "O FPS aqui conta desenhos da interface por segundo, não quadros do mapa",
         "Compartilhe ou salve o log pelo celular",
+        "Texto do cartão",
+        "Tamanho fino do texto do cartão de manobra; a distância nunca corta a unidade",
     ),
     )
 

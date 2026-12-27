@@ -402,6 +402,17 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                         (roadPct + 10).coerceIn(70, 200)) }) }
                             }
                         }
+                        // the fine card writing percent, same preference and
+                        // 5% step as the phone's Turn card group
+                        if (cluster && editStyle != "arrow") {
+                            val cardTextPct = prefs.clusterCardTextPct(editStyle)
+                            item { SetStepper("st-clucardtext", L.t("Card text"),
+                                "$cardTextPct %",
+                                minus = { prefs.put(prefs.clusterCardTextKey(editStyle),
+                                    (cardTextPct - 5).coerceIn(70, 150)) },
+                                plus = { prefs.put(prefs.clusterCardTextKey(editStyle),
+                                    (cardTextPct + 5).coerceIn(70, 150)) }) }
+                        }
                         // car/arrow displacement, same preferences and 4 px step
                         // as the phone (Vehicle and Panel > On the map)
                         if (cluster && editStyle != "arrow") {

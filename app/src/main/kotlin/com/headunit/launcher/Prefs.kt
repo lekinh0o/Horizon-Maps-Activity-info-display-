@@ -752,6 +752,10 @@ internal object PreferenceKeys {
     const val CLUSTER_HUD_ROAD_PILL_ON = "clusterhudroadpillon"
     const val CLUSTER_ROAD_PILL_SIZE = "clusterroadpillsize"
     const val CLUSTER_HUD_ROAD_PILL_SIZE = "clusterhudroadpillsize"
+    /** Fine turn-card writing size per map style (Classic/Immersive), percent
+     *  on top of the coarse Text size; 100 until moved, so nothing jumps. */
+    const val CLUSTER_CARD_TEXT_PCT = "clustercardtextpct"
+    const val CLUSTER_HUD_CARD_TEXT_PCT = "clusterhudcardtextpct"
     const val CLUSTER_CARD_TRIP_PX = "clustercardtrippx"
     const val CLUSTER_CARD_TRIP_PY = "clustercardtrippy"
     const val CLUSTER_HUD_CARD_TRIP_PX = "clusterhudcardtrippx"
@@ -1473,6 +1477,10 @@ class Prefs(ctx: Context) {
         if (style == "hud") PreferenceKeys.CLUSTER_HUD_ROAD_PILL_SIZE else PreferenceKeys.CLUSTER_ROAD_PILL_SIZE
     fun clusterRoadPillOn(style: String): Boolean = b(clusterRoadPillKey(style), true)
     fun clusterRoadPillSize(style: String): Int = i(clusterRoadPillSizeKey(style), 100).coerceIn(70, 200)
+    fun clusterCardTextKey(style: String): String =
+        if (style == "hud") PreferenceKeys.CLUSTER_HUD_CARD_TEXT_PCT else PreferenceKeys.CLUSTER_CARD_TEXT_PCT
+    /** [style]'s fine card writing size, 70-150% in 5% steps, 100 to start. */
+    fun clusterCardTextPct(style: String): Int = i(clusterCardTextKey(style), 100).coerceIn(70, 150)
     fun clusterCardTripOn(style: String): Boolean = b(clusterCardTripKey(style), true)
     fun clusterCardTripWH(): Pair<Int, Int> =
         clusterCompWH(PreferenceKeys.CLUSTER_CARD_TRIP_W, PreferenceKeys.CLUSTER_CARD_TRIP_H, 100, 10, 200)
