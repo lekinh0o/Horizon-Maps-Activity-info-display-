@@ -3047,7 +3047,7 @@ class ClusterArrowHudView(ctx: android.content.Context) : android.view.View(ctx)
  * progress) redrawn as a modern capsule, since the cluster has no Compose and the old drawing was a thin
  * line floating on the map. A dark glass capsule (the card's glass, so the two read as one family) carries
  * a thick rounded track: traffic colours blended into each other as the main screen's bar blends them, the
- * part already driven dimmed to slate, a little side-profile car gliding along it, event discs on stems above the
+ * part already driven in the same palette two tones darker, a little side-profile car gliding along it, event discs on stems above the
  * track (dimmed once passed), and the destination flag in its disc at the end, as the main screen has it.
  * No figures of its own: time and distance already sit in the turn card, and repeating them here would
  * only crowd a small window.
@@ -3134,7 +3134,8 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
                 val v = sum / wsum
                 val done = (b + 1f) / bins <= fracShown
                 paint.color = when {
-                    done -> 0xFF646E7E.toInt()
+                    // driven: same palette as the way ahead, two tones darker
+                    done -> blend(if (accent != 0) accent else 0xFF2F6BF6.toInt(), 0xFF000000.toInt(), 0.58f)
                     v <= 1f -> blend(if (accent != 0) accent else 0xFF2F6BF6.toInt(), 0xFFFFB020.toInt(), v)
                     else -> blend(0xFFFFB020.toInt(), 0xFFFF4D4D.toInt(), (v - 1f).coerceAtMost(1f))
                 }
@@ -3268,7 +3269,7 @@ class ClusterTimelineView(ctx: android.content.Context) : android.view.View(ctx)
  * The route mini map on the driver's display: the whole route in a small glass panel in a corner, north up
  * as an overview should be (it never turns with the car, so the shape of the journey stays put). The route
  * is fitted into the panel with a margin, longitude squeezed by the latitude so the shape is true; the part
- * already driven is dimmed to slate, the rest is blue with traffic amber/red where it slows, you are a white
+ * already driven wears the same palette two tones darker, the rest is blue with traffic amber/red where it slows, you are a white
  * arrow with a blue heart pointing the way you face, the start a quiet white dot and the destination the red
  * flag in its disc, as on the route timeline. Same glass family as the turn card and the capsule, so the
  * three read as one set. Points arrive already sampled (ClusterSurface.updateMini); this only draws.
@@ -3289,6 +3290,12 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
     /** The Immersive HUD accent (0: classic blue): the route, the arrow's heart and halo, the edge. */
     var accent: Int = 0
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    /** [c] darkened by [factor], channel by channel: the driven stretch's two tones down. */
+    private fun darken(c: Int, factor: Float): Int {
+        fun ch(shift: Int) = (((c shr shift) and 0xFF) * factor).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
@@ -3331,12 +3338,12 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
         for (i in 1 until pts.size) path.lineTo(x(pts[i]), y(pts[i]))
         paint.strokeWidth = 6.5f * dens; paint.color = 0x59FFFFFF
         canvas.drawPath(path, paint)
-        // stretch by stretch: driven slate, then blue, amber or red with the traffic
+        // stretch by stretch: driven in the same palette two tones darker, then blue, amber or red with the traffic
         paint.strokeWidth = 4f * dens
         for (i in 0 until pts.size - 1) {
             val driven = (cumFrac.getOrElse(i + 1) { 1f }) <= frac
             paint.color = when {
-                driven -> 0xFF64748B.toInt()
+                driven -> darken(if (accent != 0) accent else 0xFF3B82F6.toInt(), 0.42f)
                 (sev.getOrElse(i) { 0 }) >= 2 -> 0xFFEF4444.toInt()
                 (sev.getOrElse(i) { 0 }) == 1 -> 0xFFF59E0B.toInt()
                 else -> if (accent != 0) accent else 0xFF3B82F6.toInt()

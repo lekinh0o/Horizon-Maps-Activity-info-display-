@@ -3559,14 +3559,15 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconOpacity(0.75).iconEmissiveStrength(1.0)
             .iconSize(zoomed(1.0, 15 to 0.28, 18 to 0.5, 20 to 0.7))
             .minZoom(15.0).visibility(vis(chevOn)))
-        // the part of the route you have already driven turns grey, drawn over the blue
-        addL(st, ln("dl-done-casing", "dl-done").lineColor(hudColour ?: if (im) "#B4B9CE" else "#C3C8D8")
+        // the part of the route you have already driven, drawn over the line ahead: the same
+        // palette as the route colour, two tones darker (casing one tone, core the next), so
+        // a street already passed never reads as the way still to go, whatever colour was picked
+        addL(st, ln("dl-done-casing", "dl-done").lineColor(doneColour(im, dayLook, 0.62f))
             .lineWidth(routeW(if (hudColour != null) 1.8f else if (im) 1.5f else 1.25f))
-            .lineOpacity(if (hudColour != null) 0.18 else 0.9).lineCap(LineCap.BUTT), labelBelow)
-        // (in Immersive HUD the driven stretch keeps the accent, well dimmed, instead of turning grey)
-        addL(st, ln("dl-done-line", "dl-done").lineColor(hudColour ?: if (im) "#7E849F" else "#8C92AC")
+            .lineOpacity(if (hudColour != null) 0.55 else 0.9).lineCap(LineCap.BUTT), labelBelow)
+        addL(st, ln("dl-done-line", "dl-done").lineColor(doneColour(im, dayLook, 0.42f))
             .lineWidth(routeW(if (hudColour != null) 1.25f else if (im) 1.0f else 0.85f))
-            .lineOpacity(if (hudColour != null) 0.22 else 1.0).lineCap(LineCap.BUTT), labelBelow)
+            .lineOpacity(if (hudColour != null) 0.85 else 1.0).lineCap(LineCap.BUTT), labelBelow)
         // lane ribbons: the lane you need is a solid teal ribbon that fades away into the distance, the others are quiet road-coloured strips
         val night = nightStyle
         val onCol = if (night) "#2FC9B8" else "#1FB5A8"
@@ -4499,6 +4500,18 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         return Expression.fromRaw("[\"interpolate\",[\"linear\"],[\"to-number\",[\"get\",\"sev\"],0],0,$base,1,${rgba(if (im) "#F9AB00" else "#FFB020")},2,${rgba(if (im) "#D93025" else "#FF4D4D")}]")
     }
 
+    /** The driven stretch's colour: the route's own base colour (the HUD accent, the picked
+     *  route colour, or the usual blue, exactly as [sevColor] picks it) darkened by [factor],
+     *  channel by channel, so it stays in the same palette two tones down. */
+    private fun doneColour(im: Boolean, day: Boolean, factor: Float): String {
+        val hex = hudColour ?: customRouteCol() ?: if (richRoute) (if (day) "#2F6BF6" else "#2E8BFF")
+            else if (day) (if (ownLookMap() && hzFamily()) "#1E6FE0" else "#2A7BE4") else if (im) "#2FC4F5" else "#4CC9FF"
+        val c = try { android.graphics.Color.parseColor(hex) } catch (e: Exception) { android.graphics.Color.parseColor("#2A7BE4") }
+        fun ch(v: Int) = (v * factor).toInt().coerceIn(0, 255)
+        return String.format(java.util.Locale.US, "#%02X%02X%02X",
+            ch(android.graphics.Color.red(c)), ch(android.graphics.Color.green(c)), ch(android.graphics.Color.blue(c)))
+    }
+
     /** Settings › On the map › Blend traffic colours (#334). */
     /**
      * Settings › Screen › App theme › Horizon, on the map: the route in a deeper blue with a dark edge at night (white by day), a big
@@ -4557,14 +4570,14 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 }
                 if (st.styleLayerExists("dl-turn-head")) addImg(st, "dl-turn-head-img", turnHeadBitmap(day))
                 (layer("dl-done-casing") as? LineLayer)?.let {
-                    it.lineColor(want ?: if (im) "#B4B9CE" else "#C3C8D8")
+                    it.lineColor(doneColour(im, day, 0.62f))
                     it.lineWidth(routeW(if (want != null) 1.8f else if (im) 1.5f else 1.25f))
-                    it.lineOpacity(if (want != null) 0.18 else 0.9)
+                    it.lineOpacity(if (want != null) 0.55 else 0.9)
                 }
                 (layer("dl-done-line") as? LineLayer)?.let {
-                    it.lineColor(want ?: if (im) "#7E849F" else "#8C92AC")
+                    it.lineColor(doneColour(im, day, 0.42f))
                     it.lineWidth(routeW(if (want != null) 1.25f else if (im) 1.0f else 0.85f))
-                    it.lineOpacity(if (want != null) 0.22 else 1.0)
+                    it.lineOpacity(if (want != null) 0.85 else 1.0)
                 }
                 (layer("dl-me-glow-l") as? CircleLayer)?.circleColor(want ?: "#4C9BE6")
                 // the ring round the arrow wears the accent too: the flat halo circle here, the
@@ -6664,6 +6677,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 val im = theme == "immersive"; val day = !nightStyle
                 for (id in listOf("dl-route-line", "dl-route-glow", "dl-route-xray")) if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "line-color", sevColor(im, day))
                 if (st.styleLayerExists("dl-route-casing")) st.setStyleLayerProperty("dl-route-casing", "line-color", Value.valueOf(routeCasing(im, day)))
+                // the driven stretch follows the picked colour too, two tones darker
+                (layer("dl-done-casing") as? LineLayer)?.lineColor(doneColour(im, day, 0.62f))
+                (layer("dl-done-line") as? LineLayer)?.lineColor(doneColour(im, day, 0.42f))
             } catch (e: Throwable) { }
         }
     }
