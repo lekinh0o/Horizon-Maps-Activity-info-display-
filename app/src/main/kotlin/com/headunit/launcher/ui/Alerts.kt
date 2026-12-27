@@ -2,10 +2,6 @@ package com.headunit.launcher.ui
 
 import com.headunit.launcher.L
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,9 +41,6 @@ import androidx.compose.material.icons.rounded.LocalPolice
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -271,12 +264,18 @@ fun AlertSign(a: AlertInfo, size: Dp) {
     }
 }
 
-/** Large alert banner with a road-sign badge and a countdown bar. */
+/**
+ * Large alert banner with a road-sign badge and the engine's own bar: [AlertInfo.progressFrac]
+ * is the share still to go (time left, or distance left in the modes that count down to the
+ * target), so the phone and the car screen read the same bar the driver's display does instead
+ * of running a private timer that knew nothing of the target. The text carries the live
+ * distance the same way ([alertDisplayText]); [badge] is the "+N" of ready alerts waiting
+ * behind this one, 0 for none.
+ */
 @Composable
-fun AlertBanner(a: AlertInfo, modifier: Modifier = Modifier, compact: Boolean = false, car: Boolean = false, onVote: ((String, Boolean) -> Unit)? = null) {
+fun AlertBanner(a: AlertInfo, modifier: Modifier = Modifier, compact: Boolean = false, car: Boolean = false,
+                imperial: Boolean = false, badge: Int = 0, onVote: ((String, Boolean) -> Unit)? = null) {
     val col = alertColor(a.kind)
-    val prog = remember(a) { Animatable(1f) }
-    LaunchedEffect(a) { prog.animateTo(0f, tween(a.ms.toInt().coerceAtLeast(500), easing = LinearEasing)) }
     val shape = RoundedCornerShape(if (compact) 18.dp else 24.dp)
     Column(
         modifier.widthIn(max = if (compact) 330.dp else 420.dp).width(IntrinsicSize.Max).shadow(if (compact) 8.dp else 14.dp, shape).clip(shape)
@@ -286,8 +285,14 @@ fun AlertBanner(a: AlertInfo, modifier: Modifier = Modifier, compact: Boolean = 
             top = if (compact) 6.dp else 10.dp, bottom = if (compact) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
             AlertSign(a, if (compact) 36.dp else 54.dp)
             Column(Modifier.padding(start = if (compact) 8.dp else 12.dp)) {
-                Text(alertLabel(a.kind), color = col, fontSize = if (compact) 9.sp else 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1)
-                Text(a.text, color = Color.White, fontSize = if (compact) 14.sp else 18.sp, fontWeight = FontWeight.SemiBold,
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(alertLabel(a.kind), color = col, fontSize = if (compact) 9.sp else 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1)
+                    if (badge > 0) Box(Modifier.clip(RoundedCornerShape(50)).background(col.copy(alpha = 0.22f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)) {
+                        Text("+$badge", color = col, fontSize = if (compact) 9.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+                Text(alertDisplayText(a, imperial), color = Color.White, fontSize = if (compact) 14.sp else 18.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis, lineHeight = if (compact) 17.sp else 22.sp)
                 if (a.sub.isNotBlank()) Text(a.sub, color = Color(0xFF9FB0C2), fontSize = if (compact) 11.sp else 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -295,8 +300,34 @@ fun AlertBanner(a: AlertInfo, modifier: Modifier = Modifier, compact: Boolean = 
         // another driver's report: big Still there / Gone buttons, easy to hit on a head unit (64 dp; 56 on Android Auto)
         if (a.voteId.isNotBlank() && onVote != null) VoteButtons(a.voteId, car, onVote)
         Box(Modifier.fillMaxWidth().height(if (compact) 3.dp else 4.dp).background(Color.White.copy(alpha = 0.08f))) {
-            Box(Modifier.fillMaxWidth(prog.value).fillMaxHeight().background(col))
+            Box(Modifier.fillMaxWidth(a.progressFrac.coerceIn(0f, 1f)).fillMaxHeight().background(col))
         }
+    }
+}
+
+/**
+ * The visible alerts as one stack: one banner in queue mode, up to three in a pile, in the
+ * engine's order (nearest target first). A pile wears the compact banner, so three of them
+ * take about the room of two full ones; a single alert keeps the full banner it has always
+ * had. Only the first banner carries the "+N" badge and, on another driver's report, the
+ * vote buttons: the rest are read-only, so a pile never offers two votes at once. [up] is
+ * the phone, where the stack grows up from the trip card and the first alert stays nearest
+ * it; the car screen grows down beside the turn card, first on top. [maxShown] is the
+ * caller's space budget: banners past it join [hidden] in the badge instead of covering
+ * the manoeuvre or the controls.
+ */
+@Composable
+fun AlertStack(alerts: List<AlertInfo>, hidden: Int, modifier: Modifier = Modifier, car: Boolean = false,
+               imperial: Boolean = false, up: Boolean = false, maxShown: Int = 3,
+               onVote: ((String, Boolean) -> Unit)? = null) {
+    if (alerts.isEmpty()) return
+    val shown = alerts.take(maxShown.coerceIn(1, 3))
+    val badge = hidden + (alerts.size - shown.size)
+    val compact = shown.size > 1
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val order = if (up) shown.indices.reversed() else shown.indices
+        for (i in order) AlertBanner(shown[i], compact = compact, car = car, imperial = imperial,
+            badge = if (i == 0) badge else 0, onVote = if (i == 0) onVote else null)
     }
 }
 

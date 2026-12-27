@@ -517,6 +517,70 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 L.t("Queue shows one at a time; pile stacks up to three, as the space allows")) {
                                 prefs.put(PreferenceKeys.ALERT_STACK, it) } }
                         }
+                        // the panel alert's own look, the same preferences, steps and
+                        // defaults as the phone (Panel > Advanced > Alerts, and the
+                        // colour in Panel): colour by kind or the one picked colour,
+                        // position 4 px a tap, width and height in px at the same
+                        // 380x56 base and 4 px step - Classic its own pair, Immersive
+                        // and Arrow the shared HUD pair, by the profile being edited
+                        // above, so one style's size never unsets another's. Gated by
+                        // Show alerts, as on the phone: with it off they would be dead
+                        if (cluster && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
+                            val byKind = prefs.b(
+                                PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true)
+                            item { SetSwitch("st-clualertkind",
+                                L.t("Alert colour by kind"),
+                                L.t("Red for cameras and limits, teal for zones, blue for plans and rain, amber for the rest"),
+                                byKind) {
+                                prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, it) } }
+                            if (!byKind) item { SetChoice("st-clualertcol",
+                                L.t("Alert colour"), listOf(
+                                    "#FF9E00" to L.t("Orange"), "#FFC400" to L.t("Amber"),
+                                    "#FF4D5E" to L.t("Red"), "#FF6FB5" to L.t("Pink"),
+                                    "#A56BFF" to L.t("Purple"), "#4C8DFF" to L.t("Blue"),
+                                    "#22D3EE" to L.t("Cyan"), "#1FC7A6" to L.t("Teal"),
+                                    "#3DDC84" to L.t("Green"), "#F2F2F6" to L.t("White")),
+                                prefs.clusterAlertColour()) {
+                                prefs.put(PreferenceKeys.CLUSTER_ALERT_COLOUR, it) } }
+                            val alertPx = prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0)
+                            val alertPy = prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0)
+                            item { SetArrows("st-clualertpos", L.t("Alert position"),
+                                alertPx, alertPy,
+                                move = { dx, dy ->
+                                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PX,
+                                        (alertPx + dx).coerceIn(-2000, 2000))
+                                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PY,
+                                        (alertPy + dy).coerceIn(-2000, 2000))
+                                },
+                                reset = {
+                                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PX, 0)
+                                    prefs.put(PreferenceKeys.CLUSTER_ALERT_PY, 0)
+                                }) }
+                            val alertWKey = if (editStyle == "classic")
+                                PreferenceKeys.CLUSTER_ALERT_W
+                                else PreferenceKeys.CLUSTER_HUD_ALERT_W
+                            val alertHKey = if (editStyle == "classic")
+                                PreferenceKeys.CLUSTER_ALERT_H
+                                else PreferenceKeys.CLUSTER_HUD_ALERT_H
+                            val (alertW, alertH) = if (editStyle == "classic")
+                                prefs.clusterAlertWH() else prefs.clusterHudAlertWH()
+                            item { SetStepper("st-clualertw", L.t("Alert width"),
+                                "${Math.round(380f * alertW / 100f)} px",
+                                minus = { prefs.put(alertWKey,
+                                    Math.round((380f * alertW / 100f - 4f) * 100f / 380f)
+                                        .coerceIn(10, 200)) },
+                                plus = { prefs.put(alertWKey,
+                                    Math.round((380f * alertW / 100f + 4f) * 100f / 380f)
+                                        .coerceIn(10, 200)) }) }
+                            item { SetStepper("st-clualerth", L.t("Alert height"),
+                                "${Math.round(56f * alertH / 100f)} px",
+                                minus = { prefs.put(alertHKey,
+                                    Math.round((56f * alertH / 100f - 4f) * 100f / 56f)
+                                        .coerceIn(10, 200)) },
+                                plus = { prefs.put(alertHKey,
+                                    Math.round((56f * alertH / 100f + 4f) * 100f / 56f)
+                                        .coerceIn(10, 200)) }) }
+                        }
                     }
                     // ---- Vehicle: the waiting-face selector and the conjugated lighting groups,
                     // with Automatic in plain sight in every group. Importing, colour, the

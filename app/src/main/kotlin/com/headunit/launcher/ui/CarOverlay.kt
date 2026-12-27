@@ -538,15 +538,16 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         val showTurn = guiding && hasTurn && !arriving
         // hazards ahead (an incident, a speed camera) go along the bottom of the turn card when it's showing, instead of a
         // separate pill: the left side is then just the turn card and the trip card
-        val alert = engine.alert
         val inc = engine.incidentAhead; val cam = engine.cameraDist
         // roadworks on the turn card show once, as the line on the card: the pop-up for them is left out while the card is
         // there (desko1973, #309). Accidents and closures still get their pop-up.
         val worksOnCard = showTurn && inc != null && inc.label == "Roadworks"
-        val incShown = inc != null && ((alert?.kind != "incident" && alert?.kind != "jam") || worksOnCard)
+        // (anywhere in the visible pile, not only first: a camera second in the stack is
+        // already on screen, so the turn card's own line for it would say it twice)
+        val incShown = inc != null && (engine.alerts.none { it.kind == "incident" || it.kind == "jam" } || worksOnCard)
         // (while the average speed card shows under the turn card, it takes the speed camera line's place, so the column
         // doesn't grow too tall on a short car screen: magnazan, #177)
-        val camShown = cam != null && alert?.kind != "camera" && engine.avgInfo == null
+        val camShown = cam != null && engine.alerts.none { it.kind == "camera" } && engine.avgInfo == null
         // one slim line while the turn is far off (about 2 km), the full card as it comes up (a little either side, so it can't flicker)
         val slimHold = remember { booleanArrayOf(false) }
         val slimNow by remember { derivedStateOf {
@@ -740,14 +741,31 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             // width, set in from the edge, ran a little past, so the two overlapped)
             else Modifier.align(Alignment.TopCenter).padding(top = top,
                 start = if (showTurn && turnW > 0) left + with(dens) { turnW.toDp() } + 10.dp else if (guiding) maxWidth * 0.42f + left else left, end = maxOf(rightTop, maxWidth * 0.30f))
-        // (only that roadworks pop-up: another one, "Road closed ahead", still shows)
-        val worksPopup = worksOnCard && alert?.kind == "incident" && alert?.text?.startsWith(L.t("Roadworks")) == true
-        AnimatedVisibility(alert != null && !altsOpen && !worksPopup, modifier = alertMod, enter = fadeIn(), exit = fadeOut()) { alert?.let { a ->
+        // (only that roadworks pop-up: another one, "Road closed ahead", still shows; in a
+        // pile it is left out of the stack and the rest still show, first on top, growing
+        // down beside the turn card as far as the free height holds - a banner past the
+        // budget joins the "+N" badge instead of reaching over the trip card or the controls)
+        val shownAlerts = if (worksOnCard) engine.alerts.filterNot {
+            it.kind == "incident" && it.text.startsWith(L.t("Roadworks")) } else engine.alerts
+        val alertAvail = (maxHeight - top - bottom - (if (portrait) below else 0.dp) - 96.dp)
+            .coerceAtLeast(96.dp)
+        val alertVoteExtra = if (shownAlerts.firstOrNull()?.voteId?.isNotBlank() == true) 68.dp else 0.dp
+        val alertMaxShown = when {
+            shownAlerts.size <= 1 -> 1
+            alertAvail >= 64.dp * 3 + 16.dp + alertVoteExtra -> 3
+            alertAvail >= 64.dp * 2 + 8.dp + alertVoteExtra -> 2
+            else -> 1
+        }
+        AnimatedVisibility(shownAlerts.isNotEmpty() && !altsOpen, modifier = alertMod, enter = fadeIn(), exit = fadeOut()) {
             // (the speed limit pop-up follows Speed-limit sign size, like the sign itself: it was small on an 8-inch screen, José Antonio Arriaga)
-            val ls = if (a.kind == "limit") engine.prefs.i(PreferenceKeys.CAR_LIMIT_SIZE, 100).coerceIn(80, 170) / 100f else 1f
+            val ls = if (shownAlerts.firstOrNull()?.kind == "limit") engine.prefs.i(PreferenceKeys.CAR_LIMIT_SIZE, 100).coerceIn(80, 170) / 100f else 1f
             val vote = { id: String, still: Boolean -> engine.voteShared(id, still) }
-            if (ls == 1f) AlertBanner(a, car = true, onVote = vote) else CompositionLocalProvider(LocalDensity provides Density(dens.density * ls, dens.fontScale)) { AlertBanner(a, car = true, onVote = vote) }
-        } }
+            if (ls == 1f) AlertStack(shownAlerts, engine.alertHiddenCount, car = true,
+                imperial = engine.imperial, maxShown = alertMaxShown, onVote = vote)
+            else CompositionLocalProvider(LocalDensity provides Density(dens.density * ls, dens.fontScale)) {
+                AlertStack(shownAlerts, engine.alertHiddenCount, car = true,
+                    imperial = engine.imperial, maxShown = alertMaxShown, onVote = vote) }
+        }
 
         // the first report made on Android Auto: may it be shared with other drivers? (asked once, over the map)
         if (engine.askShare && !searching && !settingsOpen) ShareReportsCard(engine, car = true,

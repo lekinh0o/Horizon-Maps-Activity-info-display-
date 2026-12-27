@@ -264,13 +264,17 @@ private fun SheetHeading(text: String) {
 
 /**
  * The alert popup (a camera, a limit, rain...) above the trip card, on the side away from the speed-limit sign. While it shows, its
- * height counts as covered screen, so the locator rises above it, and drops back when it goes.
+ * height counts as covered screen, so the locator rises above it, and drops back when it goes. In pile mode the banners stack
+ * upwards from the trip card (the first, nearest its target, stays nearest the card), as many as the free height holds: a banner
+ * past the budget joins the "+N" badge instead of reaching over the turn card, and the caller's flip to the other side still
+ * guards the manoeuvre when even the budget would touch it.
  */
 @Composable
 private fun AlertPopup(engine: NavEngine, modifier: Modifier, narrow: Boolean, tripH: androidx.compose.ui.unit.Dp, screenH: androidx.compose.ui.unit.Dp, onGone: () -> Unit = {}) {
-    val currentAlert = engine.alert
-    val lastAlert = remember { mutableStateOf(currentAlert) }
-    if (currentAlert != null) lastAlert.value = currentAlert
+    val currentAlerts = engine.alerts
+    val currentAlert = currentAlerts.firstOrNull()
+    val lastAlerts = remember { mutableStateOf(currentAlerts) }
+    if (currentAlerts.isNotEmpty()) lastAlerts.value = currentAlerts
     var alertPx by remember { mutableStateOf(0) }
     val dens = LocalDensity.current
     LaunchedEffect(narrow, tripH, alertPx, screenH, currentAlert?.kind, currentAlert?.text) {
@@ -281,13 +285,27 @@ private fun AlertPopup(engine: NavEngine, modifier: Modifier, narrow: Boolean, t
     }
     // (gone from the screen, say for the route choice: nothing is covered any more)
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { engine.popupCover = 0.0 } }
+    // the height the stack may take above the trip card: what is left of the screen once the
+    // trip card and a turn card's worth at the top are kept clear (a compact banner is about
+    // 64 dp, the vote buttons about 76 more on the first); at least one banner always shows
+    val avail = (screenH - tripH - 150.dp).coerceAtLeast(96.dp)
+    val voteExtra = if (currentAlert?.voteId?.isNotBlank() == true) 76.dp else 0.dp
+    val maxShown = when {
+        currentAlerts.size <= 1 -> 1
+        avail >= 64.dp * 3 + 16.dp + voteExtra -> 3
+        avail >= 64.dp * 2 + 8.dp + voteExtra -> 2
+        else -> 1
+    }
     Box(modifier, contentAlignment = Alignment.Center) {
         AnimatedVisibility(
             visible = currentAlert != null,
             enter = fadeIn(tween(160)) + androidx.compose.animation.slideInVertically(tween(180)) { it / 3 },
             exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(180)) { it / 3 },
         ) {
-            lastAlert.value?.let { a -> AlertBanner(a, modifier = Modifier.onSizeChanged { alertPx = it.height }, onVote = { id, still -> engine.voteShared(id, still) }) }
+            AlertStack(lastAlerts.value, engine.alertHiddenCount,
+                modifier = Modifier.onSizeChanged { alertPx = it.height },
+                imperial = engine.imperial, up = true, maxShown = maxShown,
+                onVote = { id, still -> engine.voteShared(id, still) })
         }
     }
 }
@@ -1497,9 +1515,9 @@ private fun TripArea(engine: NavEngine, shareEta: () -> Unit, narrow: Boolean = 
         // trip card under it (it reached well past it, bijindas #425)
         val radarDens = androidx.compose.ui.platform.LocalDensity.current
         if (radarOn) HazardRadar(engine, if (!narrow && eta != null && tripCardWPx > 0) Modifier.width(with(radarDens) { tripCardWPx.toDp() }) else Modifier)
-        else if ((inc != null && engine.alert?.kind != "incident" && engine.alert?.kind != "jam") || (cam != null && engine.alert?.kind != "camera")) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (inc != null && engine.alert?.kind != "incident" && engine.alert?.kind != "jam") HazardBadge("incident", L.t(inc.label), Geo.fmtDist(inc.dist, engine.imperial))
-            if (cam != null && engine.alert?.kind != "camera") HazardBadge("camera", L.t(if (engine.cameraRed) "Red-light camera" else "Speed camera"), Geo.fmtDist(cam.toDouble(), engine.imperial))
+        else if ((inc != null && engine.alerts.none { it.kind == "incident" || it.kind == "jam" }) || (cam != null && engine.alerts.none { it.kind == "camera" })) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (inc != null && engine.alerts.none { it.kind == "incident" || it.kind == "jam" }) HazardBadge("incident", L.t(inc.label), Geo.fmtDist(inc.dist, engine.imperial))
+            if (cam != null && engine.alerts.none { it.kind == "camera" }) HazardBadge("camera", L.t(if (engine.cameraRed) "Red-light camera" else "Speed camera"), Geo.fmtDist(cam.toDouble(), engine.imperial))
         }
         eta?.let { e ->
             val dc = delayTint(e.delayMin, c.surface)
