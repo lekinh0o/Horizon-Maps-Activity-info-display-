@@ -2010,7 +2010,7 @@ private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
         titleW.startsWith("Card") -> 440 to 132
         titleW.startsWith("Timeline") -> 808 to 44
         titleW.startsWith("Mini map") -> 132 to 132
-        titleW.startsWith("Alert") -> 380 to 56
+        titleW.startsWith("Alert") -> 380 to 92
         else -> 56 to 56
     }
     DriverPxStepper(titleW, wh.first, baseW,
@@ -4959,7 +4959,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
             }
             // as many as the window's free height holds, as on the display: the
             // rest join the badge instead of covering what is under them
-            val bannerBaseH = alertTextSp * 4.8f
+            val bannerBaseH = alertTextSp * 5.1f
             val bannerVisH = bannerBaseH * alWH.second.coerceIn(10, 200) / 100f
             val maxFit = ((winH - (if (arrowHud) 8f else 84f)) / (bannerVisH + 8f))
                 .toInt().coerceIn(1, if (arrowHud) 2 else 3)
@@ -4993,27 +4993,27 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                     val accent = if (byKind) alertColor(a.kind) else picked
                     val edgeCol = if (!byKind && hud)
                         Color(android.graphics.Color.parseColor(prefs.clusterHudColour())) else accent
-                    val shape = RoundedCornerShape((18 * k * alertContent).dp)
-                    Box(Modifier
-                        .width((minOf(500f, (winW - 16).toFloat()) * k * alertContent).dp)
+                    val shape = RoundedCornerShape((24 * k * alertContent).dp)
+                    Box(Modifier.align(Alignment.CenterHorizontally)
+                        .widthIn(max = (minOf(460f, (winW - 16).toFloat()) * k * alertContent).dp)
                         .height((bannerBaseH * k * alertContent).dp)
                         .clip(shape)
                         .background(Color(0xFF121922).copy(alpha = alertAlpha))
                         .border((2.5f * k * alertContent).dp, edgeCol, shape)) {
-                        Column(Modifier.fillMaxSize()) {
-                            Row(Modifier.weight(1f).fillMaxWidth()
-                                .padding(start = (10 * k * alertContent).dp,
-                                    end = (14 * k * alertContent).dp,
+                        Column(Modifier.fillMaxHeight()) {
+                            Row(Modifier.weight(1f)
+                                .padding(start = (12 * k * alertContent).dp,
+                                    end = (18 * k * alertContent).dp,
                                     top = (8 * k * alertContent).dp,
                                     bottom = (4 * k * alertContent).dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                AlertSign(a, ((bannerBaseH - 20f) * k * alertContent).dp)
-                                Column(Modifier.weight(1f)
+                                AlertSign(a, ((bannerBaseH - 34f) * k * alertContent).dp)
+                                Column(Modifier
                                     .padding(start = (12 * k * alertContent).dp,
                                         end = if (index == 0 && badge > 0)
                                             (54 * k * alertContent).dp else 0.dp)) {
                                     Text(alertLabel(a.kind), color = accent,
-                                        fontSize = (alertTextSp * 0.61f * k * alertContent).sp,
+                                        fontSize = (alertTextSp * 1.22f * 0.61f * k * alertContent).sp,
                                         fontWeight = FontWeight.Bold, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis)
                                     // a live distance on the end is never cut: the
@@ -5024,20 +5024,20 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                                     if (cut > 0 && shownText.substring(cut).any { it.isDigit() })
                                         Row {
                                             Text(shownText.substring(0, cut), color = Color.White,
-                                                fontSize = (alertTextSp * k * alertContent).sp,
+                                                fontSize = (alertTextSp * 1.22f * k * alertContent).sp,
                                                 fontWeight = FontWeight.Bold, maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f, fill = false))
                                             Text(shownText.substring(cut), color = Color.White,
-                                                fontSize = (alertTextSp * k * alertContent).sp,
+                                                fontSize = (alertTextSp * 1.22f * k * alertContent).sp,
                                                 fontWeight = FontWeight.Bold, maxLines = 1)
                                         }
                                     else Text(shownText, color = Color.White,
-                                        fontSize = (alertTextSp * k * alertContent).sp,
+                                        fontSize = (alertTextSp * 1.22f * k * alertContent).sp,
                                         fontWeight = FontWeight.Bold, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis)
                                     if (a.sub.isNotBlank()) Text(a.sub, color = Color(0xFF9FB0C2),
-                                        fontSize = (alertTextSp * 0.72f * k * alertContent).sp,
+                                        fontSize = (alertTextSp * 1.22f * 0.72f * k * alertContent).sp,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -5059,7 +5059,7 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                                     vertical = (2 * k * alertContent).dp)) {
                                 Text("+$badge",
                                     color = if (lum > 0.6f) Color(0xFF111111) else Color.White,
-                                    fontSize = (alertTextSp * 0.72f * k * alertContent).sp,
+                                    fontSize = (alertTextSp * 1.22f * 0.72f * k * alertContent).sp,
                                     fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }

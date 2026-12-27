@@ -521,7 +521,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         // defaults as the phone (Panel > Advanced > Alerts, and the
                         // colour in Panel): colour by kind or the one picked colour,
                         // position 4 px a tap, width and height in px at the same
-                        // 380x56 base and 4 px step - Classic its own pair, Immersive
+                        // 380x92 base and 4 px step - Classic its own pair, Immersive
                         // and Arrow the shared HUD pair, by the profile being edited
                         // above, so one style's size never unsets another's. Gated by
                         // Show alerts, as on the phone: with it off they would be dead
@@ -573,12 +573,12 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     Math.round((380f * alertW / 100f + 4f) * 100f / 380f)
                                         .coerceIn(10, 200)) }) }
                             item { SetStepper("st-clualerth", L.t("Alert height"),
-                                "${Math.round(56f * alertH / 100f)} px",
+                                "${Math.round(92f * alertH / 100f)} px",
                                 minus = { prefs.put(alertHKey,
-                                    Math.round((56f * alertH / 100f - 4f) * 100f / 56f)
+                                    Math.round((92f * alertH / 100f - 4f) * 100f / 92f)
                                         .coerceIn(10, 200)) },
                                 plus = { prefs.put(alertHKey,
-                                    Math.round((56f * alertH / 100f + 4f) * 100f / 56f)
+                                    Math.round((92f * alertH / 100f + 4f) * 100f / 92f)
                                         .coerceIn(10, 200)) }) }
                         }
                     }

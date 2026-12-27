@@ -902,8 +902,9 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try {
             val gap = (8 * barDens).toInt()
             val first = alertViews[0]
-            val visW = ((if (first.width > 0) first.width
-                else (first.layoutParams as FrameLayout.LayoutParams).width) * first.scaleX).toInt()
+            fun visWOf(v: ClusterAlertBannerView) = ((if (v.width > 0) v.width
+                else (v.layoutParams as FrameLayout.LayoutParams).width) * v.scaleX).toInt()
+            val visW = alertViews.maxOf { visWOf(it) }
             val visH = ((if (first.height > 0) first.height
                 else (first.layoutParams as FrameLayout.LayoutParams).height) * first.scaleY).toInt()
             if (visW <= 0 || visH <= 0) return
@@ -915,7 +916,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             for ((i, v) in alertViews.withIndex()) {
                 if (i < fit) {
                     val lp = v.layoutParams as FrameLayout.LayoutParams
-                    lp.leftMargin = left; lp.topMargin = top + i * (visH + gap)
+                    // each banner wraps its own words and centres on the card, as
+                    // the app banner does, instead of every one wearing the widest
+                    lp.leftMargin = alertOrigin(visWOf(v), visH).first
+                    lp.topMargin = top + i * (visH + gap)
                     v.layoutParams = lp
                     v.visibility = android.view.View.VISIBLE
                     // the ones the space held back count in the badge with the waiting ones
@@ -1827,13 +1831,18 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     /** The alert banners at their width/height percents: each percent stretches the
      *  whole banner on its axis (scaleX/scaleY, pivots at its top-left) - fill, edge,
      *  sign, padding and writing together, as one piece, exactly as the old pill was
-     *  stretched, so the place and size picked for the pill are the banner's. The base
-     *  banner is about 500x86 in the 1010x376 window at the normal text size, wider
-     *  and taller than the pill it replaces because it carries the sign, the label and
-     *  the bar; the writing follows the text size picked for the style, as the pill's
-     *  did. At the extremes the layout is capped to the visible area, so no percent
-     *  can push it off the glass or crash the draw. Returns the size on the glass. */
-    private fun sizeAlertViews(): Pair<Int, Int> {
+     *  stretched, so the place and size picked for the pill are the banner's. The
+     *  proportions are the app banner's, scaled for this glass: at the normal text
+     *  size the banner is about 92 tall in the 1010x376 window, the sign about 58
+     *  of it and the main writing 22 (the label 13), where the first banner wore a
+     *  fixed 500 width, a 66 sign and 18 writing - a long empty box with a big
+     *  plate and small words, as Alex's DHU pictures showed. The width now wraps
+     *  each alert's own words (capped at 460), as the app banner's does, so a short
+     *  warning is a short banner. At the extremes the layout is capped to the
+     *  visible area, so no percent can push it off the glass or crash the draw.
+     *  Returns the widest banner and the height, on the glass. */
+    private fun sizeAlertViews(desired: List<com.headunit.launcher.AlertInfo>, badge: Int,
+                               imperial: Boolean): Pair<Int, Int> {
         val (alW, alH) = if (hudShowing() || effArrow()) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()
         val area = effectiveVisible()
         // the writing scales uniformly by the geometric mean of the two percents and
@@ -1841,14 +1850,23 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // do: the banner on the glass keeps exactly its width/height percents, but
         // the letters grow with it instead of being stretched sideways
         val content = kotlin.math.sqrt(alW.coerceIn(10, 200) * alH.coerceIn(10, 200) / 10000f)
-        val textSp = when (prefs.clusterText(effStyle())) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
-        val layoutW = minOf(500f * barDens * content,
-            (area.width() - 16 * barDens) * 100f * content / alW.coerceIn(10, 200))
-            .coerceAtLeast(120f * barDens)
-        val layoutH = minOf(textSp * 4.8f * barDens * content,
+        val textBase = when (prefs.clusterText(effStyle())) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+        val mainSp = textBase * 1.22f * content
+        val unit = barDens * content
+        val layoutH = minOf(textBase * 5.1f * unit,
             (area.height() - 16 * barDens) * 100f * content / alH.coerceIn(10, 200))
             .coerceAtLeast(36f * barDens)
-        for (v in alertViews) {
+        val maxLayoutW = minOf(460f * unit,
+            (area.width() - 16 * barDens) * 100f * content / alW.coerceIn(10, 200))
+            .coerceAtLeast(120f * barDens)
+        var widest = 0f
+        for ((i, v) in alertViews.withIndex()) {
+            val a = desired.getOrNull(i)
+            val layoutW = if (a == null) maxLayoutW else v.desiredWidth(
+                alertLabel(a.kind), alertDisplayText(a, imperial), a.sub,
+                if (i == 0) badge else 0, mainSp, unit, layoutH)
+                .coerceIn(120f * barDens, maxLayoutW)
+            widest = maxOf(widest, layoutW)
             val lp = v.layoutParams as FrameLayout.LayoutParams
             if (lp.width != layoutW.toInt() || lp.height != layoutH.toInt()) {
                 lp.width = layoutW.toInt(); lp.height = layoutH.toInt(); v.layoutParams = lp
@@ -1856,10 +1874,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             v.pivotX = 0f; v.pivotY = 0f
             v.scaleX = alW / (100f * content)
             v.scaleY = alH / (100f * content)
-            v.textSp = textSp * content
-            v.unit = barDens * content
+            v.textSp = mainSp
+            v.unit = unit
         }
-        return (layoutW * alW / (100f * content)).toInt() to
+        return (widest * alW / (100f * content)).toInt() to
             (layoutH * alH / (100f * content)).toInt()
     }
 
@@ -1882,10 +1900,17 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             alertPlaceKey = ""
             return
         }
-        val (visW, visH) = sizeAlertViews()
-        val (left, top) = alertOrigin(visW, visH)
-        val fit = alertFitCount(left, top, visW, visH, desired.size)
-        val badge = alertHiddenShown + desired.size - fit
+        // the badge takes room in the first banner's width, and how many fit
+        // decides the badge: settle the two against each other, twice at most
+        var badge = alertHiddenShown
+        var visW = 0; var visH = 0; var fit = desired.size
+        repeat(2) {
+            val sized = sizeAlertViews(desired, badge, e?.imperial == true)
+            visW = sized.first; visH = sized.second
+            val (left, top) = alertOrigin(visW, visH)
+            fit = alertFitCount(left, top, visW, visH, desired.size)
+            badge = alertHiddenShown + desired.size - fit
+        }
         // the dark fill at the card transparency slider's alpha (its old 85% until the
         // slider is first moved); only the fill fades, the writing, edge and bar stay
         // solid, as the pill's writing did
@@ -1904,8 +1929,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         // placed again when what shows, the nudges or the size changed, not every tick:
         // the bar and the distance redraw inside the banner without a layout
-        val key = desired.joinToString(",") { System.identityHashCode(it).toString() } +
-            "|$fit|$badge|" +
+        val key = desired.joinToString(",") {
+                System.identityHashCode(it).toString() + ":" +
+                    alertDisplayText(it, e?.imperial == true).length } +
+            "|$fit|$badge|$visW|$visH|" +
             prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0) + "|" +
             prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0) + "|" +
             alertViews[0].scaleX + "|" + alertViews[0].scaleY
@@ -3498,6 +3525,36 @@ class ClusterAlertBannerView(ctx: android.content.Context) : android.view.View(c
     private var shownKey = ""
     private val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
+    /** The layout width this banner's own words need at [mainSp]/[unit] in a
+     *  banner [layoutH] tall: the app banner's padding and sign, the widest of
+     *  label, text and sub-line, and the badge's room when it wears one. The
+     *  caller caps it; past the cap the words ellipsize as they always did. */
+    fun desiredWidth(label: String, text: String, sub: String, badge: Int,
+                     mainSp: Float, unit: Float, layoutH: Float): Float {
+        val u = unit.coerceAtLeast(0.1f)
+        val sign = (layoutH - 34f * u).coerceAtLeast(10f * u)
+        val textPx = mainSp * resources.displayMetrics.scaledDensity
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.typeface = android.graphics.Typeface.create(
+            android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        paint.textSize = textPx * 0.61f
+        val labelW = paint.measureText(label) + label.length * textPx * 0.61f * 0.08f
+        paint.textSize = textPx
+        val mainW = paint.measureText(text)
+        paint.typeface = android.graphics.Typeface.DEFAULT
+        paint.textSize = textPx * 0.72f
+        val subW = if (sub.isBlank()) 0f else paint.measureText(sub)
+        var badgeW = 0f
+        if (badge > 0) {
+            paint.typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            paint.textSize = textPx * 0.72f
+            badgeW = paint.measureText("+$badge") + 24f * u
+        }
+        return 12f * u + sign + 12f * u +
+            maxOf(labelW, mainW, subW) + 18f * u + badgeW
+    }
+
     /** What to show; redraws only when something visible really changed (the bar is
      *  rounded to two-hundredths, the distance text changes as it counts down). */
     fun show(kind: String, label: String, text: String, sub: String, frac: Float,
@@ -3522,7 +3579,7 @@ class ClusterAlertBannerView(ctx: android.content.Context) : android.view.View(c
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val u = unit.coerceAtLeast(0.1f)
-        val radius = minOf(18f * u, h / 2f)
+        val radius = minOf(24f * u, h / 2f)
         val edge = (2.5f * u).coerceAtLeast(1f)
         val barH = (4f * u).coerceAtLeast(1f)
         // the dark fill, see-through at the card transparency, clipped to the rounded
@@ -3548,8 +3605,8 @@ class ClusterAlertBannerView(ctx: android.content.Context) : android.view.View(c
         canvas.drawPath(shape, paint)
 
         // the sign on the left, as tall as the banner allows
-        val sign = (h - barH - 16f * u).coerceAtLeast(10f * u)
-        val signX = 10f * u
+        val sign = (h - barH - 30f * u).coerceAtLeast(10f * u)
+        val signX = 12f * u
         val signY = (h - barH - sign) / 2f
         drawSign(canvas, signX, signY, sign)
 
@@ -3580,7 +3637,7 @@ class ClusterAlertBannerView(ctx: android.content.Context) : android.view.View(c
         // the label over the text (and the small line under it, when there is one),
         // centred in the room above the bar
         val textX = signX + sign + 12f * u
-        val availW = (w - textX - 14f * u - badgeW).coerceAtLeast(20f * u)
+        val availW = (w - textX - 18f * u - badgeW).coerceAtLeast(20f * u)
         paint.style = android.graphics.Paint.Style.FILL
         paint.textAlign = android.graphics.Paint.Align.LEFT
         paint.typeface = android.graphics.Typeface.create(
