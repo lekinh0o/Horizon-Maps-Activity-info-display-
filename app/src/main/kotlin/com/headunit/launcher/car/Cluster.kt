@@ -17,6 +17,7 @@ import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.NavigationTemplate
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -34,6 +35,9 @@ import com.headunit.launcher.Prefs
 import com.headunit.launcher.ImportedVehicle
 import com.headunit.launcher.WaitingMedia
 import com.headunit.launcher.ui.WaitingMediaView
+import com.headunit.launcher.ui.alertColor
+import com.headunit.launcher.ui.alertDisplayText
+import com.headunit.launcher.ui.alertLabel
 import com.headunit.launcher.ui.PoloFilamentView
 import com.headunit.launcher.ui.lighting.LightId
 import kotlin.math.roundToInt
@@ -238,7 +242,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             camBearing = Double.NaN; orbitBearing = Double.NaN; orbitAt = 0L; orbitReturn = false
             padNow = -1.0; sidePadNow = Double.NaN; lastMeSent = null; lastCamSent = null
             // (a new card: its colour, size, arrow and words all set afresh, or it stayed hidden until the words next changed)
-            arrowScaleSet = -1f; turnColSet = 0; glassSet = null; alertBaseCol = 0; alertAlphaSet = -1; barText = ""; barSize = ""; barAt = 0L
+            arrowScaleSet = -1f; turnColSet = 0; glassSet = null; alertShown = emptyList(); alertPlaceKey = ""; barText = ""; barSize = ""; barAt = 0L
             val root = FrameLayout(p.context)
             root.addView(m.mapView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             (m.beamView.parent as? android.view.ViewGroup)?.removeView(m.beamView)
@@ -378,22 +382,18 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             }
             root.addView(vehErr, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (8 * dens).toInt() })
             vehicleErrorView = vehErr
-            // alert pop-ups (speed, cameras, hazards) as a pill under the turn card, when switched on in the car's
-            // settings: the main screen's own alert, read from its engine as it shows there
-            val alert = android.widget.TextView(ctx).apply {
-                setTextColor(android.graphics.Color.WHITE)
-                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
-                setShadowLayer(3f * dens, 0f, 1f * dens, 0x66000000)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 18f * dens; setColor(0xD9B3261E.toInt())
-                    setStroke((1f * dens).toInt().coerceAtLeast(1), 0x38FFFFFF)
-                }
-                val ph = (14 * dens).toInt(); val pv = (7 * dens).toInt(); setPadding(ph, pv, ph, pv)
-                visibility = android.view.View.GONE
+            // alert pop-ups (speed, cameras, hazards) as banners under the turn card, when
+            // switched on in the car's settings: the main screen's own alerts, read from its
+            // engine as they show there, wearing the app banner's look (sign, coloured label,
+            // white text, the bar underneath counting down). Three of them stand ready: one
+            // in queue mode, up to three stacked in pile mode, as the free space allows
+            val banners = List(3) {
+                ClusterAlertBannerView(ctx).apply { visibility = android.view.View.GONE }
             }
-            root.addView(alert, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.START))
-            alertView = alert
+            for (b in banners) root.addView(b, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP or android.view.Gravity.START))
+            alertViews = banners
             // the speed limit sign, bottom left of the visible area (clear of the card centre top,
             // the mini map top right and the timeline centre bottom as they come), in all three
             // styles; added last so it sits over the map and the Arrow HUD's black alike
@@ -457,10 +457,6 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var cardBgView: android.graphics.drawable.GradientDrawable? = null
     private var turnBgView: android.graphics.drawable.GradientDrawable? = null
     private var glassSet: Boolean? = null
-    /** The alert pill's colour before its alpha, and the alpha last put on it (it follows the card's
-     *  transparency slider, so it is recoloured live when that moves). */
-    private var alertBaseCol = 0
-    private var alertAlphaSet = -1
     private var cardAlphaSet = -2
 
     /** A background alpha (0-255) from a transparency slider's percent (0 solid to 70, the fill's
@@ -496,7 +492,8 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var miniRoute: com.headunit.launcher.Route? = null
     private var miniFrac = -1f
     private var miniHead = -999.0
-    private var alertView: android.widget.TextView? = null
+    /** The alert banners standing ready (one showing in queue mode, up to three in a pile). */
+    private var alertViews: List<ClusterAlertBannerView> = emptyList()
     /** The alert nudges last placed, so a move in the menus while an alert is showing
      *  puts it again without waiting for the next alert (or laying out every tick). */
     private var alertPlacedPx = Int.MAX_VALUE
@@ -529,7 +526,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var mediaView: WaitingMediaView? = null
     private var mediaViewId: String? = null
     private var mediaFailedId: String? = null
-    private var alertShown: com.headunit.launcher.AlertInfo? = null
+    /** The alerts the engine is showing now, in display order (empty: none, or switched off). */
+    private var alertShown: List<com.headunit.launcher.AlertInfo> = emptyList()
+    /** Ready alerts waiting behind the ones showing, for the "+N" badge. */
+    private var alertHiddenShown = 0
+    /** What the banners were last placed for, so a tick that changes nothing lays out nothing. */
+    private var alertPlaceKey = ""
     private var barDens = 1f
     private var barText = ""
     private var barSize = ""
@@ -845,38 +847,81 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
     }
 
-    /** The alert pill centred under the turn card (or at the top, with no card showing),
-     *  nudged from there in pixels by the menus' arrow buttons and clamped whole inside
-     *  the visible area, as the card, the mini map and the limit sign are. */
+    /** Where the first alert banner sits: centred under the turn card (or at the top, with
+     *  no card showing, as in Arrow HUD), nudged from there in pixels by the menus' arrow
+     *  buttons and clamped whole inside the visible area, as the card, the mini map and
+     *  the limit sign are. The pile stacks downwards from this same place. */
+    private fun alertOrigin(visW: Int, visH: Int): Pair<Int, Int> {
+        val area = effectiveVisible()
+        val gap = (8 * barDens).toInt()
+        val card = cardView?.takeIf { it.visibility == android.view.View.VISIBLE }
+        val px = prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0).coerceIn(-2000, 2000)
+        val py = prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0).coerceIn(-2000, 2000)
+        val cx = if (card != null) lp0(card) + (card.width * card.scaleX).toInt() / 2
+            else (area.left + area.right) / 2
+        val left = (cx - visW / 2 + px).coerceIn(area.left.coerceAtLeast(0),
+            (area.right - gap - visW).coerceAtLeast(area.left.coerceAtLeast(0)))
+        val cardBottom = if (card != null)
+            (card.layoutParams as FrameLayout.LayoutParams).topMargin +
+                (card.height * card.scaleY).toInt() else 0
+        val baseY = if (card != null) cardBottom + gap
+            else area.top.coerceAtLeast(0) + gap
+        val top = (baseY + py).coerceIn(area.top.coerceAtLeast(0),
+            (area.bottom - gap - visH).coerceAtLeast(area.top.coerceAtLeast(0)))
+        return left to top
+    }
+
+    /** How many of [desired] banners fit from [top] downwards in the space really free:
+     *  inside the visible area and clear of the arrival pill and the route timeline where
+     *  they stand in the way, so a pile of three becomes two or one rather than covering
+     *  them. The first always shows, at the place picked, even if it alone fills the space. */
+    private fun alertFitCount(left: Int, top: Int, visW: Int, visH: Int, desiredIn: Int): Int {
+        // Arrow HUD has the big arrow to keep clear, so its pile stops at two
+        val desired = minOf(desiredIn, if (effArrow()) 2 else 3)
+        if (desired <= 1) return desired
+        val area = effectiveVisible()
+        val gap = (8 * barDens).toInt()
+        var freeBottom = area.bottom - gap
+        for (blocker in listOf(tripBlockView, timelineView)) {
+            val b = blocker ?: continue
+            if (b.visibility != android.view.View.VISIBLE) continue
+            val blp = b.layoutParams as? FrameLayout.LayoutParams ?: continue
+            val bw = (b.width * b.scaleX).toInt()
+            val bt = blp.topMargin
+            if (bt > top && blp.leftMargin < left + visW && left < blp.leftMargin + bw)
+                freeBottom = minOf(freeBottom, bt - gap)
+        }
+        var count = 1
+        while (count < desired && top + (count + 1) * visH + count * gap <= freeBottom) count++
+        return count
+    }
+
+    /** The alert banners at their place, stacked downwards from it in a pile. */
     private fun placeAlert() {
-        val a = alertView ?: return
-        if (a.visibility != android.view.View.VISIBLE) return
+        if (alertShown.isEmpty() || alertViews.isEmpty()) return
         try {
-            val area = effectiveVisible()
             val gap = (8 * barDens).toInt()
-            val card = cardView?.takeIf { it.visibility == android.view.View.VISIBLE }
-            val lp = a.layoutParams as FrameLayout.LayoutParams
-            val px = prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0).coerceIn(-2000, 2000)
-            val py = prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0).coerceIn(-2000, 2000)
-            alertPlacedPx = px; alertPlacedPy = py
-            alertPlacedW = (a.scaleX * 100).toInt(); alertPlacedH = (a.scaleY * 100).toInt()
-            val cx = if (card != null) lp0(card) + (card.width * card.scaleX).toInt() / 2
-                else (area.left + area.right) / 2
-            // the pill is stretched whole on both axes by its width/height percents
-            // (scaleX/scaleY in sizeAlert, pivots at its top-left), so centring and
-            // clamping use the size on the glass, not the layout one
-            val alertW = (a.width * a.scaleX).toInt()
-            lp.leftMargin = (cx - alertW / 2 + px).coerceIn(area.left.coerceAtLeast(0),
-                (area.right - gap - alertW).coerceAtLeast(area.left.coerceAtLeast(0)))
-            val cardBottom = if (card != null)
-                (card.layoutParams as FrameLayout.LayoutParams).topMargin +
-                    (card.height * card.scaleY).toInt() else 0
-            val baseY = if (card != null) cardBottom + gap
-                else area.top.coerceAtLeast(0) + gap
-            val alertH = (a.height * a.scaleY).toInt()
-            lp.topMargin = (baseY + py).coerceIn(area.top.coerceAtLeast(0),
-                (area.bottom - gap - alertH).coerceAtLeast(area.top.coerceAtLeast(0)))
-            a.layoutParams = lp
+            val first = alertViews[0]
+            val visW = ((if (first.width > 0) first.width
+                else (first.layoutParams as FrameLayout.LayoutParams).width) * first.scaleX).toInt()
+            val visH = ((if (first.height > 0) first.height
+                else (first.layoutParams as FrameLayout.LayoutParams).height) * first.scaleY).toInt()
+            if (visW <= 0 || visH <= 0) return
+            alertPlacedPx = prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0).coerceIn(-2000, 2000)
+            alertPlacedPy = prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0).coerceIn(-2000, 2000)
+            alertPlacedW = (first.scaleX * 100).toInt(); alertPlacedH = (first.scaleY * 100).toInt()
+            val (left, top) = alertOrigin(visW, visH)
+            val fit = alertFitCount(left, top, visW, visH, alertShown.size)
+            for ((i, v) in alertViews.withIndex()) {
+                if (i < fit) {
+                    val lp = v.layoutParams as FrameLayout.LayoutParams
+                    lp.leftMargin = left; lp.topMargin = top + i * (visH + gap)
+                    v.layoutParams = lp
+                    v.visibility = android.view.View.VISIBLE
+                    // the ones the space held back count in the badge with the waiting ones
+                    if (i == 0) v.setBadge(alertHiddenShown + alertShown.size - fit)
+                } else v.visibility = android.view.View.GONE
+            }
         } catch (e: Exception) { }
     }
     private fun lp0(v: android.view.View) = (v.layoutParams as FrameLayout.LayoutParams).leftMargin
@@ -1480,7 +1525,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 android.util.Log.w("CarNav", "imported vehicle failed on the panel", t)
                 return
             }
-            // in place of the waiting message, under the alert pill and limit sign
+            // in place of the waiting message, under the alert banners and limit sign
             val at = arrowHudView?.let { root.indexOfChild(it) + 1 } ?: root.childCount
             root.addView(v, at.coerceIn(0, root.childCount),
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
@@ -1779,75 +1824,102 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }, "cluster-pois").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 
-    /** The main screen's alert pop-up, mirrored on the driver's display when switched on (the car's settings). The
-     *  engine clears it itself when its time is up, so this only follows what it shows. */
-    /** The alert pill at its width/height percents: each percent stretches the
-     *  whole pill on its axis (scaleX/scaleY, pivots at its top-left) - fill,
-     *  edge, padding and writing together, as one piece. Width used to stretch
-     *  only the letters (textScaleX) and the side padding, so the pill itself
-     *  barely moved; now the layout stays at the base size, wrap-content as
-     *  always (a short alert is a narrower pill at any percent), and the layout
-     *  cap is the visible room divided by the sideways stretch, so on the glass
-     *  it never passes the area. At 100x100 this is exactly the old pill. */
-    private fun sizeAlert(a: android.widget.TextView) {
+    /** The alert banners at their width/height percents: each percent stretches the
+     *  whole banner on its axis (scaleX/scaleY, pivots at its top-left) - fill, edge,
+     *  sign, padding and writing together, as one piece, exactly as the old pill was
+     *  stretched, so the place and size picked for the pill are the banner's. The base
+     *  banner is about 500x86 in the 1010x376 window at the normal text size, wider
+     *  and taller than the pill it replaces because it carries the sign, the label and
+     *  the bar; the writing follows the text size picked for the style, as the pill's
+     *  did. At the extremes the layout is capped to the visible area, so no percent
+     *  can push it off the glass or crash the draw. Returns the size on the glass. */
+    private fun sizeAlertViews(): Pair<Int, Int> {
         val (alW, alH) = if (hudShowing() || effArrow()) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()
         val area = effectiveVisible()
-        // the writing scales uniformly by the geometric mean of the two
-        // percents and the view stretch takes up the rest of each axis:
-        // the pill on the glass keeps exactly its width/height percents,
-        // but the letters grow with the pill instead of being stretched
-        // sideways and squashed flat (195x65 read as wide, thin writing)
+        // the writing scales uniformly by the geometric mean of the two percents and
+        // the view stretch takes up the rest of each axis, as the card and the pill
+        // do: the banner on the glass keeps exactly its width/height percents, but
+        // the letters grow with it instead of being stretched sideways
         val content = kotlin.math.sqrt(alW.coerceIn(10, 200) * alH.coerceIn(10, 200) / 10000f)
-        a.maxWidth = ((area.width() - (16 * barDens).toInt()) * 100 * content / alW.coerceIn(10, 200))
-            .toInt().coerceAtLeast((60 * barDens).toInt())
-        a.textSize = when (prefs.clusterText(effStyle())) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * content
-        a.textScaleX = 1f
-        val ph = (14 * barDens * content).toInt(); val pv = (7 * barDens * content).toInt()
-        if (a.paddingLeft != ph || a.paddingTop != pv) a.setPadding(ph, pv, ph, pv)
-        a.pivotX = 0f; a.pivotY = 0f
-        a.scaleX = alW / (100f * content)
-        a.scaleY = alH / (100f * content)
+        val textSp = when (prefs.clusterText(effStyle())) { -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
+        val layoutW = minOf(500f * barDens * content,
+            (area.width() - 16 * barDens) * 100f * content / alW.coerceIn(10, 200))
+            .coerceAtLeast(120f * barDens)
+        val layoutH = minOf(textSp * 4.8f * barDens * content,
+            (area.height() - 16 * barDens) * 100f * content / alH.coerceIn(10, 200))
+            .coerceAtLeast(36f * barDens)
+        for (v in alertViews) {
+            val lp = v.layoutParams as FrameLayout.LayoutParams
+            if (lp.width != layoutW.toInt() || lp.height != layoutH.toInt()) {
+                lp.width = layoutW.toInt(); lp.height = layoutH.toInt(); v.layoutParams = lp
+            }
+            v.pivotX = 0f; v.pivotY = 0f
+            v.scaleX = alW / (100f * content)
+            v.scaleY = alH / (100f * content)
+            v.textSp = textSp * content
+            v.unit = barDens * content
+        }
+        return (layoutW * alW / (100f * content)).toInt() to
+            (layoutH * alH / (100f * content)).toInt()
     }
 
+    /** The main screen's alert pop-ups, mirrored on the driver's display when switched
+     *  on (the car's settings), in every style: the app banner's look, the live distance
+     *  in the text where the engine knows one, the bar underneath following the engine's
+     *  own progress (time left, or distance left in the modes that count down to the
+     *  point), a pile of up to three where the space allows and a "+N" badge for the
+     *  rest. No vote buttons: nothing on this display can be tapped. The engine clears
+     *  each alert itself, so this only follows what it shows. */
     private fun updateAlert(e: NavEngine?) {
-        val a = alertView ?: return
-        val now = if (prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) e?.alert else null
-        if (now === alertShown) {
-            // the text size, the card's transparency, the colour picked and the 20 px
-            // nudges still apply to an alert already showing
-            if (now != null) {
-                sizeAlert(a)
-                val col = alertColour(now.kind)
-                if (col != alertBaseCol) { alertBaseCol = col; alertAlphaSet = -1 }
-                applyAlertAlpha()
-                if (prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0).coerceIn(-2000, 2000) != alertPlacedPx ||
-                    prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0).coerceIn(-2000, 2000) != alertPlacedPy ||
-                    (a.scaleX * 100).toInt() != alertPlacedW || (a.scaleY * 100).toInt() != alertPlacedH)
-                    main.post { placeAlert() }
-            }
+        if (alertViews.isEmpty()) return
+        val on = prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)
+        val desired = if (on) e?.alerts.orEmpty().take(3) else emptyList()
+        alertShown = desired
+        alertHiddenShown = if (on) e?.alertHiddenCount ?: 0 else 0
+        if (desired.isEmpty()) {
+            for (v in alertViews) if (v.visibility != android.view.View.GONE)
+                v.visibility = android.view.View.GONE
+            alertPlaceKey = ""
             return
         }
-        alertShown = now
-        if (now == null) { a.visibility = android.view.View.GONE; return }
-        a.text = now.text
-        sizeAlert(a)
-        alertBaseCol = alertColour(now.kind)
-        alertAlphaSet = -1
-        applyAlertAlpha()
-        a.visibility = android.view.View.VISIBLE
-        main.post { placeAlert() }
+        val (visW, visH) = sizeAlertViews()
+        val (left, top) = alertOrigin(visW, visH)
+        val fit = alertFitCount(left, top, visW, visH, desired.size)
+        val badge = alertHiddenShown + desired.size - fit
+        // the dark fill at the card transparency slider's alpha (its old 85% until the
+        // slider is first moved); only the fill fades, the writing, edge and bar stay
+        // solid, as the pill's writing did
+        val alpha = glassAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA).let { if (it >= 0) it else 0xD9 }
+        for ((i, v) in alertViews.withIndex()) {
+            if (i < fit) {
+                val a = desired[i]
+                val accent = alertAccent(a.kind)
+                v.show(a.kind, alertLabel(a.kind), alertDisplayText(a, e?.imperial == true),
+                    a.sub, a.progressFrac, accent, alertBorder(accent), alpha,
+                    if (i == 0) badge else 0)
+                if (v.visibility != android.view.View.VISIBLE)
+                    v.visibility = android.view.View.VISIBLE
+            } else if (v.visibility != android.view.View.GONE)
+                v.visibility = android.view.View.GONE
+        }
+        // placed again when what shows, the nudges or the size changed, not every tick:
+        // the bar and the distance redraw inside the banner without a layout
+        val key = desired.joinToString(",") { System.identityHashCode(it).toString() } +
+            "|$fit|$badge|" +
+            prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0) + "|" +
+            prefs.i(PreferenceKeys.CLUSTER_ALERT_PY, 0) + "|" +
+            alertViews[0].scaleX + "|" + alertViews[0].scaleY
+        if (key != alertPlaceKey) { alertPlaceKey = key; main.post { placeAlert() } }
     }
 
-    /** The alert pill's colour for [kind]: by kind as it has always been, or the one
-     *  colour picked in the menus for every alert - shaded down by luminance when it
-     *  is light, as the HUD card's fill is, so the white writing never washes out. */
-    private fun alertColour(kind: String): Int =
-        if (prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true)) when (kind) {
-            "camera", "limit", "avg", "wrongway" -> 0xFFB3261E.toInt()
-            "zone" -> 0xFF127A6C.toInt()
-            "plan", "rain" -> 0xFF2F6BF6.toInt()
-            else -> 0xFFE8890C.toInt()
-        } else {
+    /** An alert's colour on this display: by kind the app banner's own colour for the
+     *  kind (red for cameras and limits, yellow for a bend, green for a zone, blue for
+     *  plans and rain, amber for the rest), or the one colour picked in the menus for
+     *  every alert - shaded down by luminance when it is light, as the HUD card's fill
+     *  is, so the white writing never washes out. It colours the label and the bar. */
+    private fun alertAccent(kind: String): Int =
+        if (prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true)) alertColor(kind).toArgb()
+        else {
             val c = android.graphics.Color.parseColor(prefs.clusterAlertColour())
             val lum = (0.299f * android.graphics.Color.red(c) +
                 0.587f * android.graphics.Color.green(c) +
@@ -1855,16 +1927,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             shade(c, if (lum > 0.75f) 0.5f else if (lum > 0.55f) 0.68f else 0.88f)
         }
 
-    /** The alert pill's fill at the card transparency slider's alpha (its old 85% until the slider
-     *  is first moved); only the fill fades, the writing stays solid. */
-    private fun applyAlertAlpha() {
-        val a = alertView ?: return
-        if (alertBaseCol == 0) return
-        val alpha = glassAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA).let { if (it >= 0) it else 0xD9 }
-        if (alpha == alertAlphaSet) return
-        alertAlphaSet = alpha
-        (a.background as? android.graphics.drawable.GradientDrawable)?.setColor(withAlpha(alertBaseCol, alpha))
-    }
+    /** The banner's edge: the accent, except in Immersive HUD with colour by kind off,
+     *  where the edge follows the HUD colour as the card's edge does, so the banner
+     *  reads as the HUD's sibling while its label and bar keep the colour picked. */
+    private fun alertBorder(accent: Int): Int =
+        if (!prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true) && hudShowing())
+            android.graphics.Color.parseColor(prefs.clusterHudColour()) else accent
 
     /** The destination's address for the last stretch and the arrival itself, or "".
      *  What the engine has is the destination as the search gave it: its name (for an
@@ -2021,7 +2089,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 val top = shade(accent, f); val foot = shade(accent, f * 0.78f)
                 turnBgView?.colors = intArrayOf(withAlpha(top, turnA), withAlpha(foot, turnA))
                 cardBgView?.colors = intArrayOf(withAlpha(top, cardA), withAlpha(foot, cardA))
-                // the alert pill's own radius and light edge
+                // the alert banner's own radius and light edge
                 cardBgView?.cornerRadius = (if (split) 24f else 18f) * barDens
                 // Immersive split pills wear the HUD accent as their edge
                 cardBgView?.setStroke((1f * barDens).toInt().coerceAtLeast(1),
@@ -2041,7 +2109,6 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 cardDist?.setTextColor(android.graphics.Color.WHITE)
             }
         }
-        applyAlertAlpha()
         val t = turnText + "\n" + tripText + "\n" + tripBlockText + "\n" + roadNow +
             "\n" + split + turnOn + tripOn
         if (t == barText) return
@@ -2173,7 +2240,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         try { owner.stop() } catch (e: Throwable) { }
         dropVehicle(); vehicleRoot = null; vehicleErrorView = null
         vehicleBytes = null; vehicleBytesId = null; vehicleFailedId = null
-        map = null; presentation = null; display = null; cardView = null; tripBlockView = null; tripBlockBgView = null; splitSet = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertView = null; outlineView = null; alertShown = null; alertPlacedPx = Int.MAX_VALUE; alertPlacedPy = Int.MAX_VALUE; alertPlacedW = -1; alertPlacedH = -1; limitSignView = null; limitSignNum = -1; limitSignOver = false; limitSignPlacedPx = Int.MAX_VALUE; limitSignPlacedPy = Int.MAX_VALUE
+        map = null; presentation = null; display = null; cardView = null; tripBlockView = null; tripBlockBgView = null; splitSet = null; arrowHudView = null; arrowModeSet = false; cardBgView = null; turnBgView = null; timelineView = null; miniView = null; miniRoute = null; alertViews = emptyList(); outlineView = null; alertShown = emptyList(); alertPlaceKey = ""; alertPlacedPx = Int.MAX_VALUE; alertPlacedPy = Int.MAX_VALUE; alertPlacedW = -1; alertPlacedH = -1; limitSignView = null; limitSignNum = -1; limitSignOver = false; limitSignPlacedPx = Int.MAX_VALUE; limitSignPlacedPy = Int.MAX_VALUE
     }
 }
 
@@ -3402,6 +3469,402 @@ class ClusterMiniMapView(ctx: android.content.Context) : android.view.View(ctx) 
     }
 }
 
+
+/**
+ * One alert banner on the driver's display, wearing the app banner's look: the road
+ * sign on the left, the kind's label in its colour, the text in white under it and
+ * the bar along the bottom in the kind's colour, as much of it left as the engine
+ * says (time, or distance to the point). A "+N" badge in the top corner counts the
+ * alerts waiting behind it. Drawn whole on a canvas, as the limit sign is, because
+ * this display has no Compose of its own; the sign shapes follow ui/Alerts.kt
+ * (AlertSign) so the two surfaces read as the same warning. The text is one line,
+ * ellipsized, except a live distance on its end, which is never cut: the words
+ * before it give way instead, unit and all, as the card's distance does.
+ */
+class ClusterAlertBannerView(ctx: android.content.Context) : android.view.View(ctx) {
+    /** The writing's size in sp, content-scaled by the width/height percents. */
+    var textSp = 18f
+    /** One density unit, content-scaled the same way, for padding and the sign. */
+    var unit = 1f
+    private var kind = ""
+    private var label = ""
+    private var text = ""
+    private var sub = ""
+    private var frac = 1f
+    private var accent = 0xFFB3261E.toInt()
+    private var border = 0xFFB3261E.toInt()
+    private var bgAlpha = 0xD9
+    private var badge = 0
+    private var shownKey = ""
+    private val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    /** What to show; redraws only when something visible really changed (the bar is
+     *  rounded to two-hundredths, the distance text changes as it counts down). */
+    fun show(kind: String, label: String, text: String, sub: String, frac: Float,
+             accent: Int, border: Int, bgAlpha: Int, badge: Int) {
+        val key = "$kind|$label|$text|$sub|${(frac.coerceIn(0f, 1f) * 200).toInt()}|" +
+            "$accent|$border|$bgAlpha|$badge|$textSp|$unit"
+        if (key == shownKey) return
+        shownKey = key
+        this.kind = kind; this.label = label; this.text = text; this.sub = sub
+        this.frac = frac.coerceIn(0f, 1f); this.accent = accent; this.border = border
+        this.bgAlpha = bgAlpha; this.badge = badge
+        invalidate()
+    }
+
+    fun setBadge(n: Int) {
+        if (badge == n) return
+        badge = n; shownKey = ""; invalidate()
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val u = unit.coerceAtLeast(0.1f)
+        val radius = minOf(18f * u, h / 2f)
+        val edge = (2.5f * u).coerceAtLeast(1f)
+        val barH = (4f * u).coerceAtLeast(1f)
+        // the dark fill, see-through at the card transparency, clipped to the rounded
+        // shape so the bar along the bottom follows the corners
+        val shape = android.graphics.Path().apply {
+            addRoundRect(edge / 2f, edge / 2f, w - edge / 2f, h - edge / 2f,
+                radius, radius, android.graphics.Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(shape)
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = android.graphics.Color.argb(bgAlpha, 0x12, 0x19, 0x22)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        // the bar: the share still to go, in the kind's colour, over its faint track
+        paint.color = 0x1FFFFFFF
+        canvas.drawRect(0f, h - barH, w, h, paint)
+        paint.color = accent
+        canvas.drawRect(0f, h - barH, w * frac, h, paint)
+        canvas.restore()
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = edge
+        paint.color = border
+        canvas.drawPath(shape, paint)
+
+        // the sign on the left, as tall as the banner allows
+        val sign = (h - barH - 16f * u).coerceAtLeast(10f * u)
+        val signX = 10f * u
+        val signY = (h - barH - sign) / 2f
+        drawSign(canvas, signX, signY, sign)
+
+        // the badge, top right, its room kept out of the writing's way
+        val textPx = textSp * resources.displayMetrics.scaledDensity
+        var badgeW = 0f
+        if (badge > 0) {
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            paint.textAlign = android.graphics.Paint.Align.CENTER
+            paint.textSize = textPx * 0.72f
+            val t = "+$badge"
+            badgeW = paint.measureText(t) + 16f * u
+            val bh = textPx * 1.05f
+            val bx = w - badgeW - 8f * u; val by = 8f * u
+            paint.color = accent
+            canvas.drawRoundRect(bx, by, bx + badgeW, by + bh, bh / 2f, bh / 2f, paint)
+            val lum = (0.299f * android.graphics.Color.red(accent) +
+                0.587f * android.graphics.Color.green(accent) +
+                0.114f * android.graphics.Color.blue(accent)) / 255f
+            paint.color = if (lum > 0.6f) 0xFF111111.toInt() else android.graphics.Color.WHITE
+            val fm = paint.fontMetrics
+            canvas.drawText(t, bx + badgeW / 2f, by + bh / 2f - (fm.ascent + fm.descent) / 2f, paint)
+            badgeW += 8f * u
+        }
+
+        // the label over the text (and the small line under it, when there is one),
+        // centred in the room above the bar
+        val textX = signX + sign + 12f * u
+        val availW = (w - textX - 14f * u - badgeW).coerceAtLeast(20f * u)
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.textAlign = android.graphics.Paint.Align.LEFT
+        paint.typeface = android.graphics.Typeface.create(
+            android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        paint.setShadowLayer(3f * u, 0f, 1f * u, 0x66000000)
+        val labelPx = textPx * 0.61f
+        val mainPx = if (sub.isBlank()) textPx else textPx * 0.94f
+        val subPx = textPx * 0.72f
+        val blockH = labelPx * 1.25f + mainPx * 1.25f +
+            if (sub.isBlank()) 0f else subPx * 1.3f
+        var y = (h - barH - blockH) / 2f
+        paint.color = accent
+        paint.textSize = labelPx
+        paint.letterSpacing = 0.08f
+        y += labelPx
+        canvas.drawText(ellipsize(label, availW), textX, y, paint)
+        paint.letterSpacing = 0f
+        paint.color = android.graphics.Color.WHITE
+        paint.textSize = mainPx
+        y += mainPx * 1.25f
+        canvas.drawText(ellipsizeKeepingDistance(text, availW), textX, y, paint)
+        if (sub.isNotBlank()) {
+            paint.typeface = android.graphics.Typeface.DEFAULT
+            paint.color = 0xFF9FB0C2.toInt()
+            paint.textSize = subPx
+            y += subPx * 1.3f
+            canvas.drawText(ellipsize(sub, availW), textX, y, paint)
+        }
+        paint.clearShadowLayer()
+    }
+
+    private fun ellipsize(t: String, availW: Float): String =
+        android.text.TextUtils.ellipsize(t, paint, availW,
+            android.text.TextUtils.TruncateAt.END).toString()
+
+    /** [t] fitted to [availW] with a live distance on its end ("... · 320 m") kept
+     *  whole: the words before it ellipsize, the distance and its unit never do. */
+    private fun ellipsizeKeepingDistance(t: String, availW: Float): String {
+        if (paint.measureText(t) <= availW) return t
+        val cut = t.lastIndexOf(" · ")
+        if (cut <= 0) return ellipsize(t, availW)
+        val tail = t.substring(cut)
+        if (tail.none { it.isDigit() }) return ellipsize(t, availW)
+        val headW = availW - paint.measureText(tail)
+        if (headW <= 0f) return tail.trim()
+        return ellipsize(t.substring(0, cut), headW) + tail
+    }
+
+    /** The road sign for [kind] in the box at ([x], [y]) of side [s], following the
+     *  app banner's signs: a limit roundel, a bend chevron, warning triangles, a
+     *  camera plate, and a coloured disc for the rest. */
+    private fun drawSign(canvas: android.graphics.Canvas, x: Float, y: Float, s: Float) {
+        val cx = x + s / 2f; val cy = y + s / 2f
+        paint.clearShadowLayer()
+        fun triangle(fill: Int, edgeCol: Int) {
+            val p = android.graphics.Path().apply {
+                moveTo(cx, y + s * 0.08f); lineTo(x + s * 0.95f, y + s * 0.90f)
+                lineTo(x + s * 0.05f, y + s * 0.90f); close()
+            }
+            paint.style = android.graphics.Paint.Style.FILL; paint.color = fill
+            canvas.drawPath(p, paint)
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = s * 0.09f
+            paint.strokeJoin = android.graphics.Paint.Join.ROUND
+            paint.color = edgeCol; canvas.drawPath(p, paint)
+        }
+        fun disc() {
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = (0x2E shl 24) or (accent and 0x00FFFFFF)
+            canvas.drawCircle(cx, cy, s / 2f, paint)
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = (2f * unit).coerceAtLeast(1f)
+            paint.color = accent; canvas.drawCircle(cx, cy, s / 2f - paint.strokeWidth / 2f, paint)
+            paint.style = android.graphics.Paint.Style.FILL; paint.color = accent
+        }
+        fun glyph(t: String, f: Float, col: Int = accent, dy: Float = 0f) {
+            paint.style = android.graphics.Paint.Style.FILL; paint.color = col
+            paint.typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            paint.textAlign = android.graphics.Paint.Align.CENTER
+            paint.textSize = s * f
+            val fm = paint.fontMetrics
+            canvas.drawText(t, cx, cy + dy - (fm.ascent + fm.descent) / 2f, paint)
+        }
+        when (kind) {
+            "limit" -> {
+                val n = Regex("\\d+").find(text)?.value ?: ""
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = android.graphics.Color.WHITE
+                canvas.drawCircle(cx, cy, s / 2f, paint)
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = s * 0.18f; paint.color = 0xFFD91B1B.toInt()
+                canvas.drawCircle(cx, cy, s / 2f - paint.strokeWidth / 2f, paint)
+                glyph(n, if (n.length >= 3) 0.30f else 0.40f, 0xFF111111.toInt())
+            }
+            "bend", "bend-l" -> {
+                triangle(0xFFFACC15.toInt(), 0xFFFACC15.toInt())
+                val right = kind == "bend"
+                val p = android.graphics.Path().apply {
+                    if (right) {
+                        moveTo(x + s * 0.38f, y + s * 0.42f); lineTo(x + s * 0.62f, y + s * 0.62f)
+                        lineTo(x + s * 0.38f, y + s * 0.82f)
+                    } else {
+                        moveTo(x + s * 0.62f, y + s * 0.42f); lineTo(x + s * 0.38f, y + s * 0.62f)
+                        lineTo(x + s * 0.62f, y + s * 0.82f)
+                    }
+                }
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = s * 0.11f
+                paint.strokeJoin = android.graphics.Paint.Join.MITER
+                paint.color = android.graphics.Color.BLACK; canvas.drawPath(p, paint)
+            }
+            "camera" -> {
+                // the camera plate: white, rounded, a lens looking out of it
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = android.graphics.Color.WHITE
+                canvas.drawRoundRect(x + s * 0.04f, y + s * 0.04f, x + s * 0.96f, y + s * 0.96f,
+                    s * 0.18f, s * 0.18f, paint)
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = s * 0.09f; paint.color = android.graphics.Color.BLACK
+                canvas.drawCircle(cx, cy, s * 0.24f, paint)
+                paint.style = android.graphics.Paint.Style.FILL
+                canvas.drawCircle(cx, cy, s * 0.10f, paint)
+                canvas.drawCircle(x + s * 0.78f, y + s * 0.22f, s * 0.055f, paint)
+            }
+            "wrongway" -> {
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = 0xFFD91B1B.toInt(); canvas.drawCircle(cx, cy, s / 2f, paint)
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = s * 0.05f; paint.color = android.graphics.Color.WHITE
+                canvas.drawCircle(cx, cy, s / 2f - paint.strokeWidth / 2f, paint)
+                paint.style = android.graphics.Paint.Style.FILL
+                canvas.drawRect(cx - s * 0.31f, cy - s * 0.08f, cx + s * 0.31f, cy + s * 0.08f, paint)
+            }
+            "stop" -> {
+                fun oct(r: Float) = android.graphics.Path().apply {
+                    for (i in 0 until 8) {
+                        val a = Math.toRadians(22.5 + 45.0 * i)
+                        val px = cx + r * Math.cos(a).toFloat()
+                        val py = cy + r * Math.sin(a).toFloat()
+                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                    close()
+                }
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = android.graphics.Color.WHITE; canvas.drawPath(oct(s / 2f), paint)
+                paint.color = 0xFFC8102E.toInt(); canvas.drawPath(oct(s * 0.43f), paint)
+                glyph("STOP", 0.26f, android.graphics.Color.WHITE)
+            }
+            "avg" -> {
+                triangle(android.graphics.Color.WHITE, 0xFFD91B1B.toInt())
+                // a speedometer: the arc and its needle
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = s * 0.06f; paint.color = android.graphics.Color.BLACK
+                paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                canvas.drawArc(cx - s * 0.20f, cy - s * 0.02f, cx + s * 0.20f, cy + s * 0.38f,
+                    180f, 180f, false, paint)
+                canvas.drawLine(cx, cy + s * 0.18f, cx + s * 0.13f, cy + s * 0.02f, paint)
+                paint.style = android.graphics.Paint.Style.FILL
+                canvas.drawCircle(cx, cy + s * 0.18f, s * 0.045f, paint)
+            }
+            "jam" -> {
+                triangle(android.graphics.Color.WHITE, 0xFFD91B1B.toInt())
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = android.graphics.Color.BLACK
+                for (row in 0..2) {
+                    val bw = s * (0.30f - row * 0.05f)
+                    val by = y + s * (0.50f + row * 0.14f)
+                    canvas.drawRoundRect(cx - bw / 2f, by, cx + bw / 2f, by + s * 0.07f,
+                        s * 0.035f, s * 0.035f, paint)
+                }
+            }
+            "rail", "ford", "school", "bump", "incident", "report" -> {
+                triangle(android.graphics.Color.WHITE, 0xFFD91B1B.toInt())
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = s * 0.055f; paint.color = android.graphics.Color.BLACK
+                paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                when (kind) {
+                    "rail" -> {
+                        canvas.drawLine(x + s * 0.30f, y + s * 0.76f, x + s * 0.70f, y + s * 0.76f, paint)
+                        canvas.drawLine(x + s * 0.34f, y + s * 0.76f, x + s * 0.34f, y + s * 0.52f, paint)
+                        canvas.drawLine(x + s * 0.66f, y + s * 0.76f, x + s * 0.66f, y + s * 0.52f, paint)
+                        canvas.drawLine(x + s * 0.30f, y + s * 0.56f, x + s * 0.70f, y + s * 0.56f, paint)
+                    }
+                    "ford" -> for (row in 0..1) {
+                        val wy = y + s * (0.62f + row * 0.13f)
+                        val p = android.graphics.Path().apply {
+                            moveTo(x + s * 0.26f, wy)
+                            var wx = x + s * 0.26f
+                            while (wx < x + s * 0.72f) {
+                                quadTo(wx + s * 0.06f, wy - s * 0.07f, wx + s * 0.12f, wy)
+                                wx += s * 0.12f
+                            }
+                        }
+                        canvas.drawPath(p, paint)
+                    }
+                    "school" -> {
+                        paint.style = android.graphics.Paint.Style.FILL
+                        canvas.drawCircle(x + s * 0.40f, y + s * 0.45f, s * 0.055f, paint)
+                        canvas.drawCircle(x + s * 0.60f, y + s * 0.55f, s * 0.045f, paint)
+                        paint.style = android.graphics.Paint.Style.STROKE
+                        canvas.drawLine(x + s * 0.40f, y + s * 0.53f, x + s * 0.40f, y + s * 0.80f, paint)
+                        canvas.drawLine(x + s * 0.60f, y + s * 0.62f, x + s * 0.60f, y + s * 0.80f, paint)
+                        canvas.drawLine(x + s * 0.40f, y + s * 0.64f, x + s * 0.60f, y + s * 0.67f, paint)
+                    }
+                    "bump" -> {
+                        val p = android.graphics.Path().apply {
+                            moveTo(x + s * 0.24f, y + s * 0.80f)
+                            quadTo(cx, y + s * 0.44f, x + s * 0.76f, y + s * 0.80f); close()
+                        }
+                        paint.style = android.graphics.Paint.Style.FILL; canvas.drawPath(p, paint)
+                    }
+                    else -> glyph("!", 0.42f, android.graphics.Color.BLACK, s * 0.10f)
+                }
+            }
+            "zone" -> {
+                disc()
+                // a leaf: two arcs meeting at the tip, with its stem
+                val p = android.graphics.Path().apply {
+                    moveTo(cx - s * 0.16f, cy + s * 0.18f)
+                    quadTo(cx - s * 0.18f, cy - s * 0.14f, cx + s * 0.18f, cy - s * 0.20f)
+                    quadTo(cx + s * 0.16f, cy + s * 0.14f, cx - s * 0.16f, cy + s * 0.18f)
+                    close()
+                }
+                paint.style = android.graphics.Paint.Style.FILL; paint.color = accent
+                canvas.drawPath(p, paint)
+            }
+            "rain" -> {
+                disc()
+                if (text.lowercase().startsWith("snow")) {
+                    paint.style = android.graphics.Paint.Style.STROKE
+                    paint.strokeWidth = s * 0.06f; paint.color = accent
+                    paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                    for (deg in listOf(0.0, 60.0, 120.0)) {
+                        val a = Math.toRadians(deg)
+                        val dx = (s * 0.20f * Math.cos(a)).toFloat()
+                        val dy = (s * 0.20f * Math.sin(a)).toFloat()
+                        canvas.drawLine(cx - dx, cy - dy, cx + dx, cy + dy, paint)
+                    }
+                } else {
+                    val p = android.graphics.Path().apply {
+                        moveTo(cx, cy - s * 0.24f)
+                        quadTo(cx + s * 0.20f, cy + s * 0.02f, cx + s * 0.16f, cy + s * 0.12f)
+                        quadTo(cx + s * 0.10f, cy + s * 0.24f, cx, cy + s * 0.24f)
+                        quadTo(cx - s * 0.10f, cy + s * 0.24f, cx - s * 0.16f, cy + s * 0.12f)
+                        quadTo(cx - s * 0.20f, cy + s * 0.02f, cx, cy - s * 0.24f)
+                        close()
+                    }
+                    paint.style = android.graphics.Paint.Style.FILL; paint.color = accent
+                    canvas.drawPath(p, paint)
+                }
+            }
+            "break" -> {
+                disc()
+                // a cup, its handle and the steam over it
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = s * 0.06f; paint.color = accent
+                paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                canvas.drawArc(cx + s * 0.10f, cy - s * 0.02f, cx + s * 0.26f, cy + s * 0.16f,
+                    -70f, 140f, false, paint)
+                paint.style = android.graphics.Paint.Style.FILL
+                val p = android.graphics.Path().apply {
+                    moveTo(cx - s * 0.20f, cy - s * 0.04f); lineTo(cx + s * 0.16f, cy - s * 0.04f)
+                    lineTo(cx + s * 0.12f, cy + s * 0.22f); lineTo(cx - s * 0.16f, cy + s * 0.22f)
+                    close()
+                }
+                canvas.drawPath(p, paint)
+                paint.style = android.graphics.Paint.Style.STROKE
+                canvas.drawLine(cx - s * 0.08f, cy - s * 0.12f, cx - s * 0.08f, cy - s * 0.22f, paint)
+                canvas.drawLine(cx + s * 0.04f, cy - s * 0.12f, cx + s * 0.04f, cy - s * 0.22f, paint)
+            }
+            "plan" -> {
+                disc()
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = s * 0.06f; paint.color = accent
+                paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                canvas.drawCircle(cx, cy, s * 0.22f, paint)
+                canvas.drawLine(cx, cy, cx, cy - s * 0.14f, paint)
+                canvas.drawLine(cx, cy, cx + s * 0.10f, cy + s * 0.06f, paint)
+            }
+            else -> { disc(); glyph("!", 0.44f) }
+        }
+    }
+}
 
 /** The round speed limit sign: white face, red ring, black number, as on the road. Over the
  *  limit a red glow pulses around it; an estimated limit is dimmed. Drawn, not a picture, so

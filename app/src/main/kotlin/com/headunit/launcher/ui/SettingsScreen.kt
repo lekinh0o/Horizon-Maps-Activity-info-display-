@@ -85,6 +85,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.headunit.launcher.BuildConfig
+import com.headunit.launcher.AlertInfo
 import com.headunit.launcher.FuelFinder
 import com.headunit.launcher.Geo
 import com.headunit.launcher.L
@@ -1965,6 +1966,7 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Destination address on arrival", "Text size" -> "cardroute"
     "Show alerts", "Alert position", "Alert colour by kind", "Alert colour",
     "Alert width", "Alert height",
+    "How alerts go away", "Alert time", "Show from", "Several alerts",
     "Speed limit sign", "Speed limit sign position",
     "Speed limit sign width", "Speed limit sign height" -> "alerts"
     else -> null
@@ -2017,6 +2019,47 @@ private fun DriverWH(prefs: Prefs, titleW: String, titleH: String,
     DriverPxStepper(titleH, wh.second, baseH,
         sub = L.t("Scales it up and down; it still wraps its content")) {
         prefs.put(hKey, it) }
+}
+
+/** The alert time stepper: Automatic (each kind's own time, as it has always
+ *  been) until − or + is touched, which starts from 8 s and steps a second at a
+ *  time between 3 and 60; the Automatic button puts it back. Only shown while
+ *  alerts go away by time, so it is never a dead control. */
+@Composable
+private fun AlertTimeStepper(prefs: Prefs) {
+    val c = LocalVw.current
+    val cur = prefs.i(PreferenceKeys.ALERT_TIME_SEC, 0)
+    val shown = if (cur <= 0) L.t("Automatic") else "$cur s"
+    fun step(d: Int) {
+        val next = if (cur <= 0) 8 + d else (cur.coerceIn(3, 60) + d).coerceIn(3, 60)
+        prefs.put(PreferenceKeys.ALERT_TIME_SEC, next)
+    }
+    SItemStacked(L.t("Alert time"),
+        L.t("Automatic is each kind's own time; − and + start from 8 s")) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(c.tile)
+                .clickable { step(-1) }, contentAlignment = Alignment.Center) {
+                Text("−", color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Box(Modifier.width(110.dp), contentAlignment = Alignment.Center) {
+                Text(shown, color = c.text, fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(c.tile)
+                .clickable { step(1) }, contentAlignment = Alignment.Center) {
+                Text("+", color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (cur > 0) Box(Modifier.height(48.dp).clip(RoundedCornerShape(14.dp))
+                .background(c.tile)
+                .clickable { prefs.put(PreferenceKeys.ALERT_TIME_SEC, 0) }
+                .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Text(L.t("Automatic"), color = c.text, fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
+    }
 }
 
 /**
@@ -2652,7 +2695,8 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 "Driver's display profile", "Visual style", "HUD colour", "Text size",
                 "Custom dimensions", "Map width", "Map height",
                 "Display container (overlay)", "Container position",
-                "Container width", "Container height", "Container colour", "Show alerts")
+                "Container width", "Container height", "Container colour", "Show alerts",
+                "How alerts go away", "Alert time", "Show from", "Several alerts")
             if (!essential) {
                 advancedOpen = true; openAdv = driverTabFor(h)
             }
@@ -2801,6 +2845,33 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
         }
     }
     if (!cluster) return
+    // how alerts behave, the same preferences the car screen's Panel page sets:
+    // one engine, so they hold on the panel, the phone and the car screen alike,
+    // and they are not gated by Show alerts above, which is only this display's
+    // own switch. The stepper that does not apply to the way picked is not shown
+    SGroup(L.t("Panel alerts")) {
+        val dismiss = prefs.s(PreferenceKeys.ALERT_DISMISS, "time")
+            .takeIf { it in setOf("time", "pass", "dist") } ?: "time"
+        SChoice(L.t("How alerts go away"),
+            listOf("time" to L.t("By time"), "pass" to L.t("When you pass it"),
+                "dist" to L.t("By distance")),
+            dismiss,
+            L.t("On the panel, the phone and the car screen; alerts with no place ahead always go by time")) {
+            prefs.put(PreferenceKeys.ALERT_DISMISS, it) }
+        if (dismiss == "time") AlertTimeStepper(prefs)
+        if (dismiss == "dist") SStepper(L.t("Show from"),
+            ((prefs.i(PreferenceKeys.ALERT_DIST_M, 500).coerceIn(100, 1500) + 25) / 50 * 50)
+                .coerceIn(100, 1500).toFloat(),
+            100f..1500f, " m",
+            sub = L.t("The alert appears inside this distance and goes as you reach it"),
+            step = 50f, reset = 500f) {
+            prefs.put(PreferenceKeys.ALERT_DIST_M, it.coerceIn(100, 1500)) }
+        SChoice(L.t("Several alerts"),
+            listOf("queue" to L.t("Queue"), "pile" to L.t("Pile")),
+            if (prefs.s(PreferenceKeys.ALERT_STACK, "queue") == "pile") "pile" else "queue",
+            L.t("Queue shows one at a time; pile stacks up to three, as the space allows")) {
+            prefs.put(PreferenceKeys.ALERT_STACK, it) }
+    }
     SDisclosure(L.t("Advanced"), open = advancedOpen,
         onToggle = { advancedOpen = !advancedOpen }) {
     SGroup(L.t("Panel")) {
@@ -4841,23 +4912,17 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                     minOf(kotlin.math.sqrt(it.first.coerceIn(10, 200) * it.second.coerceIn(10, 200) / 10000f),
                         it.second.coerceIn(10, 200) / 100f) }).sp, maxLines = 1)
         }
-        // the alert pill, centred under the turn card as on the display (at the top
+        // the alert banners, centred under the turn card as on the display (at the top
         // in Arrow HUD, where there is no card), nudged from there by the same 20 px
-        // arrows and held inside the preview, in every style: the real alert while
-        // one stands, else the example, so its place and size can still be adjusted
-        // parked; its colour follows the by-kind switch and the colour picked,
-        // shaded as the cluster shades it, at the card transparency the display
-        // gives it
+        // arrows and held inside the preview, in every style: the real alerts while
+        // any stand, else the example, so their place, size, colour and way of going
+        // away can be checked parked. The example wears the new banner's look with
+        // its bar part-way down, a second example under it in pile mode, and its
+        // distance follows the way picked: half the "show from" distance with the
+        // bar at half in By distance, a live-looking 320 m otherwise
         if (!vehicleOnly && prefs.b(PreferenceKeys.CLUSTER_MAP, true) && prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) {
-            val realAlert = engine.alert
-            val alertBase = if (prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true))
-                when (realAlert?.kind) {
-                    "zone" -> Color(0xFF127A6C)
-                    "plan", "rain" -> Color(0xFF2F6BF6)
-                    "camera", "limit", "avg", "wrongway", null -> Color(0xFFB3261E)
-                    else -> Color(0xFFE8890C)
-                }
-            else Color(android.graphics.Color.parseColor(prefs.clusterAlertColour())).let { a ->
+            val byKind = prefs.b(PreferenceKeys.CLUSTER_ALERT_COLOUR_BY_KIND, true)
+            val picked = Color(android.graphics.Color.parseColor(prefs.clusterAlertColour())).let { a ->
                 val lum = 0.299f * a.red + 0.587f * a.green + 0.114f * a.blue
                 val f = if (lum > 0.75f) 0.5f else if (lum > 0.55f) 0.68f else 0.88f
                 Color(a.red * f, a.green * f, a.blue * f)
@@ -4866,21 +4931,47 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 else if (prefs.has(PreferenceKeys.CLUSTER_CARD_ALPHA))
                 (100 - prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, 20).coerceIn(0, 70)) / 100f
                 else 0.85f
+            val alWH = if (hud || arrowHud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()
             val alertContent = kotlin.math.sqrt(
-                (if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).let {
-                    it.first.coerceIn(10, 200) * it.second.coerceIn(10, 200) / 10000f })
+                alWH.let { it.first.coerceIn(10, 200) * it.second.coerceIn(10, 200) / 10000f })
+            val alertTextSp = when (prefs.clusterText(effStyle)) {
+                -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f }
             val alertTopDp = if (arrowHud) 8f * k else 84f * k
-            Box(Modifier.align(Alignment.TopCenter)
+            val dismiss = prefs.s(PreferenceKeys.ALERT_DISMISS, "time")
+            val distM = ((prefs.i(PreferenceKeys.ALERT_DIST_M, 500).coerceIn(100, 1500) + 25) / 50 * 50)
+                .coerceIn(100, 1500)
+            val pile = prefs.s(PreferenceKeys.ALERT_STACK, "queue") == "pile"
+            val realAlerts = engine.alerts
+            val desired: List<AlertInfo>
+            var badge: Int
+            if (realAlerts.isNotEmpty()) {
+                desired = realAlerts.take(3)
+                badge = engine.alertHiddenCount
+            } else {
+                val camera = AlertInfo("camera", L.t("Speed camera ahead") + " · " +
+                    if (dismiss == "dist") "${distM / 2} m" else "320 m").apply {
+                    progressFrac = if (dismiss == "dist") 0.5f else 0.6f }
+                desired = if (pile) listOf(camera,
+                    AlertInfo("bend", L.t("Take it at {0}", "60 km/h") + " · 450 m").apply {
+                        progressFrac = 0.75f })
+                    else listOf(camera)
+                badge = if (pile) 0 else 2
+            }
+            // as many as the window's free height holds, as on the display: the
+            // rest join the badge instead of covering what is under them
+            val bannerBaseH = alertTextSp * 4.8f
+            val bannerVisH = bannerBaseH * alWH.second.coerceIn(10, 200) / 100f
+            val maxFit = ((winH - (if (arrowHud) 8f else 84f)) / (bannerVisH + 8f))
+                .toInt().coerceIn(1, if (arrowHud) 2 else 3)
+            val shownAlerts = desired.take(maxFit)
+            badge += desired.size - shownAlerts.size
+            Column(Modifier.align(Alignment.TopCenter)
                 .padding(top = alertTopDp.dp)
                 .onSizeChanged { alertW = it.width; alertH = it.height }
                 .graphicsLayer {
-                    // held inside by the size on the glass: the pill below is
-                    // stretched whole by its width/height percents, so the clamp
+                    // held inside by the size on the glass: the banners below are
+                    // stretched whole by their width/height percents, so the clamp
                     // room shrinks by that stretch, as on the display
-                    val alWH = if (hud || arrowHud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()
-                    // the layout measured here is content-times the base pill
-                    // (the writing grew), so the size on the glass divides
-                    // that back out before the percents stretch it
                     val visW = alertW * alWH.first / (100f * alertContent)
                     val visH = alertH * alWH.second / (100f * alertContent)
                     translationX = (prefs.i(PreferenceKeys.CLUSTER_ALERT_PX, 0) * nudgeK)
@@ -4889,26 +4980,91 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                         .coerceIn(-alertTopDp * dens,
                             maxOf(-alertTopDp * dens, boxH - alertTopDp * dens - visH))
                 }
-                .widthIn(max = (900 * k * alertContent).dp)
                 .graphicsLayer {
                     // writing uniform by the geometric mean, stretch taking
                     // up the rest of each axis, as on the display; no 2x cap:
                     // extreme percents need up to 4.47 of stretch here
-                    scaleX = ((if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).first / (100f * alertContent)).coerceIn(0.05f, 4.5f)
-                    scaleY = ((if (hud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()).second / (100f * alertContent)).coerceIn(0.05f, 4.5f)
+                    scaleX = (alWH.first / (100f * alertContent)).coerceIn(0.05f, 4.5f)
+                    scaleY = (alWH.second / (100f * alertContent)).coerceIn(0.05f, 4.5f)
                     transformOrigin = TransformOrigin(0.5f, 0f)
+                },
+                verticalArrangement = Arrangement.spacedBy((8 * k).dp)) {
+                for ((index, a) in shownAlerts.withIndex()) {
+                    val accent = if (byKind) alertColor(a.kind) else picked
+                    val edgeCol = if (!byKind && hud)
+                        Color(android.graphics.Color.parseColor(prefs.clusterHudColour())) else accent
+                    val shape = RoundedCornerShape((18 * k * alertContent).dp)
+                    Box(Modifier
+                        .width((minOf(500f, (winW - 16).toFloat()) * k * alertContent).dp)
+                        .height((bannerBaseH * k * alertContent).dp)
+                        .clip(shape)
+                        .background(Color(0xFF121922).copy(alpha = alertAlpha))
+                        .border((2.5f * k * alertContent).dp, edgeCol, shape)) {
+                        Column(Modifier.fillMaxSize()) {
+                            Row(Modifier.weight(1f).fillMaxWidth()
+                                .padding(start = (10 * k * alertContent).dp,
+                                    end = (14 * k * alertContent).dp,
+                                    top = (8 * k * alertContent).dp,
+                                    bottom = (4 * k * alertContent).dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                AlertSign(a, ((bannerBaseH - 20f) * k * alertContent).dp)
+                                Column(Modifier.weight(1f)
+                                    .padding(start = (12 * k * alertContent).dp,
+                                        end = if (index == 0 && badge > 0)
+                                            (54 * k * alertContent).dp else 0.dp)) {
+                                    Text(alertLabel(a.kind), color = accent,
+                                        fontSize = (alertTextSp * 0.61f * k * alertContent).sp,
+                                        fontWeight = FontWeight.Bold, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
+                                    // a live distance on the end is never cut: the
+                                    // words before it ellipsize, the unit stays
+                                    val shownText = if (realAlerts.isNotEmpty())
+                                        alertDisplayText(a, imp) else a.text
+                                    val cut = shownText.lastIndexOf(" · ")
+                                    if (cut > 0 && shownText.substring(cut).any { it.isDigit() })
+                                        Row {
+                                            Text(shownText.substring(0, cut), color = Color.White,
+                                                fontSize = (alertTextSp * k * alertContent).sp,
+                                                fontWeight = FontWeight.Bold, maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false))
+                                            Text(shownText.substring(cut), color = Color.White,
+                                                fontSize = (alertTextSp * k * alertContent).sp,
+                                                fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    else Text(shownText, color = Color.White,
+                                        fontSize = (alertTextSp * k * alertContent).sp,
+                                        fontWeight = FontWeight.Bold, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
+                                    if (a.sub.isNotBlank()) Text(a.sub, color = Color(0xFF9FB0C2),
+                                        fontSize = (alertTextSp * 0.72f * k * alertContent).sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            // the bar along the bottom: the share still to go
+                            Box(Modifier.fillMaxWidth()
+                                .height((4 * k * alertContent).dp)
+                                .background(Color.White.copy(alpha = 0.12f))) {
+                                Box(Modifier.fillMaxWidth(a.progressFrac.coerceIn(0f, 1f))
+                                    .fillMaxHeight().background(accent))
+                            }
+                        }
+                        if (index == 0 && badge > 0) {
+                            val lum = 0.299f * accent.red + 0.587f * accent.green +
+                                0.114f * accent.blue
+                            Box(Modifier.align(Alignment.TopEnd)
+                                .padding((8 * k * alertContent).dp)
+                                .clip(RoundedCornerShape(50)).background(accent)
+                                .padding(horizontal = (8 * k * alertContent).dp,
+                                    vertical = (2 * k * alertContent).dp)) {
+                                Text("+$badge",
+                                    color = if (lum > 0.6f) Color(0xFF111111) else Color.White,
+                                    fontSize = (alertTextSp * 0.72f * k * alertContent).sp,
+                                    fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
                 }
-                // fill and edge inside the stretch, as the card's are: outside
-                // it only the writing stretched and the pill box itself barely
-                // followed the width/height percents
-                .clip(RoundedCornerShape((18 * k).dp))
-                .background(alertBase.copy(alpha = alertAlpha))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape((18 * k).dp))
-                .padding(horizontal = (14 * k * alertContent).dp, vertical = (7 * k * alertContent).dp),
-                contentAlignment = Alignment.Center) {
-                Text(realAlert?.text ?: L.t("Speed camera ahead"), color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = (when (prefs.clusterText(effStyle)) {
-                        -1 -> 14f; 1 -> 22f; 2 -> 28f; else -> 18f } * k * alertContent).sp, maxLines = 2)
             }
         }
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {

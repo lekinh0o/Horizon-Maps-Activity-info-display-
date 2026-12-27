@@ -66,9 +66,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.headunit.launcher.AlertInfo
+import com.headunit.launcher.Geo
 import com.headunit.launcher.NavEngine
 
-private fun alertColor(kind: String): Color = when (kind) {
+/** The colour an alert kind wears on every surface (the app banner, the driver's display
+ *  banner and its preview), so the three can never drift apart. */
+internal fun alertColor(kind: String): Color = when (kind) {
     "camera", "limit", "avg", "wrongway" -> Bad
     "plan" -> NavBlue
     "rain" -> NavBlue
@@ -77,7 +80,8 @@ private fun alertColor(kind: String): Color = when (kind) {
     else -> Warn
 }
 
-private fun alertLabel(kind: String): String = when (kind) {
+/** The small coloured heading over an alert's text, the same on every surface. */
+internal fun alertLabel(kind: String): String = when (kind) {
     "camera" -> L.t("SPEED CAMERA")
     "limit" -> L.t("SPEED LIMIT")
     "incident" -> L.t("HAZARD AHEAD")
@@ -95,6 +99,26 @@ private fun alertLabel(kind: String): String = when (kind) {
     "plan" -> L.t("PLANNED TRIP")
     "bend", "bend-l" -> L.t("SHARP BEND")
     else -> "ALERT"
+}
+
+/** A distance already written into an alert's text ("Roadworks ahead, 800 m",
+ *  "Entering ULEZ in 1.2 km"), so the live distance is not said twice. A speed
+ *  ("Take it at 60 km/h") is not a distance and does not count. */
+private val alertDistInText = Regex("""\d+(?:[.,]\d+)?\s*(?:km|mi|m|ft|yd)(?![\w/])""")
+
+/**
+ * An alert's text with its live distance on the end ("Speed camera ahead · 320 m"),
+ * for the surfaces that show the distance counting down. The distance is only added
+ * while the engine knows one and the text does not already carry a distance of its
+ * own: an incident, a zone and an average speed check are raised with their distance
+ * written in, and saying it twice ("Roadworks ahead, 800 m · 760 m") would read as
+ * two different warnings. Those keep their raised distance in the text and their
+ * bar still counts down live. Past the point the distance reads as 0, never negative.
+ */
+internal fun alertDisplayText(a: AlertInfo, imperial: Boolean): String {
+    val d = a.distNow ?: return a.text
+    if (alertDistInText.containsMatchIn(a.text)) return a.text
+    return a.text + " · " + Geo.fmtDist(d.coerceAtLeast(0.0), imperial)
 }
 
 private fun alertIcon(a: AlertInfo): ImageVector {

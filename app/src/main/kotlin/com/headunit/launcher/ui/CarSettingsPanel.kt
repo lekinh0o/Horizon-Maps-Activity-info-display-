@@ -469,6 +469,54 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         if (cluster) item { SetSwitch("st-clualert", L.t("Show alerts"), L.t("Speed, camera and hazard warnings below the turn card"),
                             prefs.b(PreferenceKeys.CLUSTER_ALERTS, false)) { prefs.put(PreferenceKeys.CLUSTER_ALERTS, it) } }
+                        // how alerts behave, the same preferences as the phone's
+                        // Panel alerts group: one engine, so they hold on the
+                        // panel, the phone and this screen alike, and they are
+                        // not gated by Show alerts above, which is only the
+                        // panel's own switch. The stepper that does not apply
+                        // to the way picked is not shown
+                        if (cluster) {
+                            val dismiss = prefs.s(PreferenceKeys.ALERT_DISMISS, "time")
+                                .takeIf { it in setOf("time", "pass", "dist") } ?: "time"
+                            item { SetChoice("st-alertdismiss", L.t("How alerts go away"),
+                                listOf("time" to L.t("By time"),
+                                    "pass" to L.t("When you pass it"),
+                                    "dist" to L.t("By distance")),
+                                dismiss,
+                                L.t("On the panel, the phone and the car screen; alerts with no place ahead always go by time")) {
+                                prefs.put(PreferenceKeys.ALERT_DISMISS, it) } }
+                            if (dismiss == "time") {
+                                val cur = prefs.i(PreferenceKeys.ALERT_TIME_SEC, 0)
+                                item { SetStepper("st-alerttime", L.t("Alert time"),
+                                    if (cur <= 0) L.t("Automatic") else "$cur s",
+                                    minus = { prefs.put(PreferenceKeys.ALERT_TIME_SEC,
+                                        if (cur <= 0) 7 else (cur.coerceIn(3, 60) - 1).coerceIn(3, 60)) },
+                                    plus = { prefs.put(PreferenceKeys.ALERT_TIME_SEC,
+                                        if (cur <= 0) 9 else (cur.coerceIn(3, 60) + 1).coerceIn(3, 60)) }) }
+                                if (cur > 0) item {
+                                    Row(Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        SetButton("st-alerttimeauto", L.t("Automatic"), c.tile, c.text) {
+                                            prefs.put(PreferenceKeys.ALERT_TIME_SEC, 0) }
+                                    }
+                                }
+                            }
+                            if (dismiss == "dist") {
+                                val distM = ((prefs.i(PreferenceKeys.ALERT_DIST_M, 500)
+                                    .coerceIn(100, 1500) + 25) / 50 * 50).coerceIn(100, 1500)
+                                item { SetStepper("st-alertdist", L.t("Show from"), "$distM m",
+                                    minus = { prefs.put(PreferenceKeys.ALERT_DIST_M,
+                                        (distM - 50).coerceIn(100, 1500)) },
+                                    plus = { prefs.put(PreferenceKeys.ALERT_DIST_M,
+                                        (distM + 50).coerceIn(100, 1500)) }) }
+                            }
+                            item { SetChoice("st-alertstack", L.t("Several alerts"),
+                                listOf("queue" to L.t("Queue"), "pile" to L.t("Pile")),
+                                if (prefs.s(PreferenceKeys.ALERT_STACK, "queue") == "pile")
+                                    "pile" else "queue",
+                                L.t("Queue shows one at a time; pile stacks up to three, as the space allows")) {
+                                prefs.put(PreferenceKeys.ALERT_STACK, it) } }
+                        }
                     }
                     // ---- Vehicle: the waiting-face selector and the conjugated lighting groups,
                     // with Automatic in plain sight in every group. Importing, colour, the
