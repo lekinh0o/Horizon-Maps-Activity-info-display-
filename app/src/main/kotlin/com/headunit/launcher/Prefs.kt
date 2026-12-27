@@ -437,6 +437,21 @@ internal object PreferenceKeys {
     const val CLUSTER_CAR_MODEL = "clustercarmodel"
     /** Alert pop-ups (speed, cameras, hazards) also on the driver's display (off by default). */
     const val CLUSTER_ALERTS = "clusteralerts"
+    /** How an alert pop-up goes away, on every surface (one engine): "time" (the default, each
+     *  kind's own time or the chosen one below), "pass" (a target alert stays until you pass
+     *  its point) or "dist" (it only shows inside the chosen distance). Read by the engine;
+     *  the controls land with the new banner. */
+    const val ALERT_DISMISS = "alertdismiss"
+    /** The chosen alert time in seconds for every kind, 3..60; 0 = automatic, each kind's own
+     *  time as it has always been (the default). Only read while ALERT_DISMISS is "time", and
+     *  as the fallback for an alert with no target in the other modes. */
+    const val ALERT_TIME_SEC = "alerttimesec"
+    /** "Show from" distance in metres for ALERT_DISMISS "dist", 100..1500 in 50 m steps
+     *  (500 to start with): the alert appears inside it and the bar runs from it to 0. */
+    const val ALERT_DIST_M = "alertdistm"
+    /** Several alerts at once: "queue" (the default, one showing and the rest waiting) or
+     *  "pile" (up to three showing, nearest target first). */
+    const val ALERT_STACK = "alertstack"
     /** Where the alert pill sits: 20 px nudges from where it has always sat, centred under
      *  the turn card (or at the top with no card showing), 0,0 to start with so nothing
      *  jumps, clamped inside the visible area. Shared by all three visual styles, as the

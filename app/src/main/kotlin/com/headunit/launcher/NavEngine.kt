@@ -274,9 +274,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var brakeFlash by mutableStateOf(false)
     /** True for a few seconds after the speed limit changes, so the sign can pulse. */
     var limitPulse by mutableStateOf(false)
-    /** The alert banner currently on screen (camera, speed limit, incident, rain, break). */
+    /** The alert banner currently on screen (camera, speed limit, incident, rain, break): the first of [alerts]. */
     var alert by mutableStateOf<AlertInfo?>(null)
-    private var alertToken = 0
+    /** Every alert banner on screen, in display order: one in queue mode, up to three in a pile. */
+    var alerts by mutableStateOf<List<AlertInfo>>(emptyList())
+    /** Ready alerts waiting behind the ones showing (the "+N" badge); one still outside its
+     *  "show from" distance is pending and does not count. */
+    var alertHiddenCount by mutableIntStateOf(0)
 
     // ---- route extras: average speed checks, services, bumps, schools, zones, the route bar ----
     /** The average speed check you are in (or about to enter), or null. */
@@ -1105,54 +1109,167 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** Puts an alert on screen as a prominent banner. */
     /**
-     * Shows a pop-up, one at a time. Only speed cameras, sharp bends and traffic jams pop up unless Settings › Alerts › Other
+     * Shows a pop-up. Only speed cameras, sharp bends and traffic jams pop up unless Settings › Alerts › Other
      * warnings as pop-ups is on (the rest are still said or chimed as set): with everything popping up there was too much to take
      * in (by email). One that comes while another is showing waits its turn, and is dropped if it has waited too long to still be
      * true. A camera takes over from the one showing (that one comes back after it: a bend's only if you're not through it yet).
+     * That is the default (queue, by time, automatic time); [AlertPolicy] holds the rules for the other ways an
+     * alert can share the screen and go away (a pile of up to three, a chosen time, until you pass its point,
+     * or only inside a chosen distance), read from the preferences on every tick. An alert with a place on the
+     * route passes it as [targetAt] (and [passAt] when "passed" is further on, a bend's end); one without a
+     * place on the route can still pass how far away it was as [startDist] (a camera), and the engine keeps
+     * its live distance from there.
      */
-    fun raiseAlert(kind: String, text: String, ms: Long = 5000, force: Boolean = false, voteId: String = "", sub: String = "") {
+    fun raiseAlert(kind: String, text: String, ms: Long = 5000, force: Boolean = false, voteId: String = "", sub: String = "",
+        targetAt: Double? = null, passAt: Double? = null, startDist: Double? = null) {
         // ([force]: other drivers' reports always pop up, so their Still there / Gone buttons can be reached)
         if (!force && !popupAllowed(kind)) return
         // (on foot or on a bike the driving warnings, cameras and speed limits, aren't for you)
         if (walk != null && !isCar) return
         // (the waiting list is only touched on the main thread)
-        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { scope.launch { raiseAlert(kind, text, ms, force, voteId, sub) }; return }
-        val a = AlertInfo(kind, text, ms, voteId, sub)
-        val cur = alert
-        when {
-            cur == null || cur.kind == kind -> showAlert(a)
-            // (a camera can't wait: it takes the place of the one showing, which comes back after it)
-            kind == "camera" -> { alertQueue.removeAll { it.first.kind == cur.kind }; alertQueue.addFirst(cur to System.currentTimeMillis()); showAlert(a) }
-            else -> { alertQueue.removeAll { it.first.kind == kind }; alertQueue.addLast(a to System.currentTimeMillis()) }
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            scope.launch { raiseAlert(kind, text, ms, force, voteId, sub, targetAt, passAt, startDist) }; return
         }
+        val now = System.currentTimeMillis()
+        val start = startDist ?: targetAt?.let { it - curProgress }
+        val entry = AlertEntry(AlertInfo(kind, text, ms, voteId, sub, targetAt, passAt, start), ++alertSeq, now)
+        // a fresh warning of a kind replaces the one of that kind already here, showing or waiting,
+        // and keeps its place on screen if it had one
+        if (alertEntries.any { it.info.kind == kind && it.visibleSince != null }) entry.visibleSince = now
+        alertEntries.removeAll { it.info.kind == kind }
+        alertEntries.add(entry)
+        reevaluateAlerts(now)
+        ensureAlertTick()
     }
     private fun popupAllowed(kind: String): Boolean =
         kind == "camera" || kind.startsWith("bend") || kind == "jam" || kind == "limit" || kind == "wrongway" || prefs.b(PreferenceKeys.ALL_POPUPS, false)
-    /** Pop-ups waiting for the one on screen to go, with when they came. */
-    private val alertQueue = ArrayDeque<Pair<AlertInfo, Long>>()
-    private fun showAlert(a: AlertInfo) {
-        alert = a
-        val t = ++alertToken
-        scope.launch { delay(a.ms); if (t == alertToken) { alert = null; nextAlert() } }
+
+    /** One live pop-up and the bookkeeping the rules need; the banner itself is [info]. */
+    private class AlertEntry(val info: AlertInfo, val seq: Long, var raisedAt: Long) {
+        var visibleSince: Long? = null
+        var readySince: Long? = null
+        var lastApproachAt: Long = raisedAt
+        /** Metres to the pass point when raised (a bend's end, else the target), or null with no target. */
+        val passStartDist: Double? = info.startDist?.let { start ->
+            val target = info.targetAt
+            if (target != null) start + ((info.passAt ?: target) - target) else start
+        }
+        var passDistNow: Double? = passStartDist
+        var bestPassDist: Double? = passStartDist
+        fun item() = AlertPolicy.Item(seq, info.kind, seq, raisedAt, visibleSince, info.ms,
+            info.distNow, passDistNow, info.startDist, passStartDist, lastApproachAt, readySince)
     }
-    /** Takes the pop-up on screen away (a bend you're through), and shows the next one waiting, if any. */
-    private fun clearAlert(prefix: String) {
-        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { scope.launch { clearAlert(prefix) }; return }
-        alertQueue.removeAll { it.first.kind.startsWith(prefix) }
-        if (alert?.kind?.startsWith(prefix) == true) { alertToken++; alert = null; nextAlert() }
+
+    /** Every live pop-up, showing, waiting and pending (only touched on the main thread). */
+    private val alertEntries = ArrayList<AlertEntry>()
+    private var alertSeq = 0L
+    private var alertTickJob: Job? = null
+    // the short gap between one pop-up going and the next waiting one in queue mode, so it's clear a
+    // new one has come: entries up to [alertGapSeq] (the ones already waiting) hold until [alertGapUntil],
+    // a pop-up raised after the gap started shows at once, as it always has
+    private var alertGapUntil = 0L
+    private var alertGapSeq = 0L
+
+    private fun alertCfg(): AlertPolicy.Cfg = AlertPolicy.cfg(
+        prefs.s(PreferenceKeys.ALERT_DISMISS, "time"), prefs.i(PreferenceKeys.ALERT_TIME_SEC, 0),
+        prefs.i(PreferenceKeys.ALERT_DIST_M, 500), prefs.s(PreferenceKeys.ALERT_STACK, "queue"))
+
+    private fun startAlertGap(now: Long) { alertGapUntil = now + 500L; alertGapSeq = alertSeq }
+
+    /** While any pop-up lives, re-check distances and expiries four times a second; stops with the last one. */
+    private fun ensureAlertTick() {
+        if (alertTickJob?.isActive == true) return
+        alertTickJob = scope.launch {
+            while (alertEntries.isNotEmpty()) { delay(250L); reevaluateAlerts() }
+            alertTickJob = null
+        }
     }
-    private fun nextAlert() {
-        scope.launch {
-            // (a short gap, so it's clear a new one has come)
-            delay(500)
-            if (alert != null) return@launch
-            val now = System.currentTimeMillis()
-            while (alertQueue.isNotEmpty()) {
-                val (a, at) = alertQueue.removeFirst()
-                // (a bend's "take it at" stays true until you're through it, which takes it off the list; the rest go stale)
-                if (a.kind.startsWith("bend") || now - at < 12_000L) { showAlert(a); return@launch }
+
+    /** Keeps one pop-up's live distance (and when it last got nearer) up to date. */
+    private fun updateAlertDist(e: AlertEntry, now: Long) {
+        val a = e.info
+        val target = a.targetAt
+        when {
+            target != null -> {
+                a.distNow = target - curProgress
+                e.passDistNow = (a.passAt ?: target) - curProgress
+            }
+            // a camera with no place on the route: the engine's own nearest-camera distance is its live one
+            a.kind == "camera" && a.startDist != null -> {
+                val cd = cameraDist?.toDouble()
+                val best = e.bestPassDist ?: Double.MAX_VALUE
+                when {
+                    // it was close and now there is no camera (or only a much further one): that one is behind us
+                    best < 80.0 && (cd == null || cd > best + 150.0) -> { a.distNow = -11.0; e.passDistNow = -11.0 }
+                    cd != null -> { a.distNow = cd; e.passDistNow = cd }
+                    // no reading right now: keep the last one; the no-approach rule takes it away if it never returns
+                }
             }
         }
+        val pd = e.passDistNow
+        if (pd != null && (e.bestPassDist == null || pd < (e.bestPassDist ?: Double.MAX_VALUE) - 2.0)) {
+            e.bestPassDist = pd
+            e.lastApproachAt = now
+        }
+    }
+
+    /**
+     * One pass of the alert rules at [now]: refresh distances, drop the finished ones, let a camera
+     * take over and fill free places from the ready ones (see [AlertPolicy]), then publish what shows.
+     */
+    private fun reevaluateAlerts(now: Long = System.currentTimeMillis()) {
+        if (alertEntries.isEmpty()) { publishAlerts(emptyList(), 0); return }
+        val cfg = alertCfg()
+        for (e in alertEntries) updateAlertDist(e, now)
+        for (e in alertEntries) {
+            if (AlertPolicy.ready(e.item(), cfg)) { if (e.readySince == null) e.readySince = now } else e.readySince = null
+        }
+        val expired = alertEntries.filter { AlertPolicy.expired(it.item(), cfg, now) }
+        if (expired.isNotEmpty()) {
+            val wasVisible = expired.any { it.visibleSince != null }
+            alertEntries.removeAll(expired.toSet())
+            if (wasVisible && !cfg.pile && alertEntries.isNotEmpty()) startAlertGap(now)
+        }
+        if (alertEntries.isEmpty()) { publishAlerts(emptyList(), 0); return }
+        val hold = if (now < alertGapUntil) alertEntries.filter { it.seq <= alertGapSeq }.map { it.seq }.toSet() else emptySet()
+        val sel = AlertPolicy.selectVisible(alertEntries.map { it.item() }, cfg, hold)
+        val visibleIds = sel.visibleIds.toSet()
+        for (e in alertEntries) {
+            when {
+                e.seq in visibleIds -> if (e.visibleSince == null) e.visibleSince = now
+                // taken over by a camera (or the pile shrank): it waits again, its waiting time from now
+                e.visibleSince != null -> { e.visibleSince = null; e.raisedAt = now; e.lastApproachAt = now; e.readySince = null }
+            }
+        }
+        for (e in alertEntries) e.info.progressFrac = AlertPolicy.progressFrac(e.item(), cfg, now)
+        publishAlerts(sel.visibleIds.mapNotNull { id -> alertEntries.firstOrNull { it.seq == id }?.info }, sel.hiddenReady)
+    }
+
+    private fun publishAlerts(shown: List<AlertInfo>, hiddenReady: Int) {
+        if (alerts != shown) alerts = shown
+        val first = shown.firstOrNull()
+        if (alert !== first) alert = first
+        if (alertHiddenCount != hiddenReady) alertHiddenCount = hiddenReady
+    }
+
+    /** Takes pop-ups of a kind away (a bend you're through), showing or waiting. */
+    private fun clearAlert(prefix: String) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { scope.launch { clearAlert(prefix) }; return }
+        val now = System.currentTimeMillis()
+        val wasVisible = alertEntries.any { it.info.kind.startsWith(prefix) && it.visibleSince != null }
+        alertEntries.removeAll { it.info.kind.startsWith(prefix) }
+        if (wasVisible && alertEntries.isNotEmpty() && !alertCfg().pile) startAlertGap(now)
+        reevaluateAlerts(now)
+    }
+
+    /** Takes the pop-up for another driver's report [id] away (voted on), showing or waiting. */
+    private fun dismissAlert(id: String) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { scope.launch { dismissAlert(id) }; return }
+        val now = System.currentTimeMillis()
+        val wasVisible = alertEntries.any { it.info.voteId == id && it.visibleSince != null }
+        alertEntries.removeAll { it.info.voteId == id }
+        if (wasVisible && alertEntries.isNotEmpty() && !alertCfg().pile) startAlertGap(now)
+        reevaluateAlerts(now)
     }
 
     /** Plays a sample alert (chime, banner and voice) so the sound can be checked. */
@@ -4037,7 +4154,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
             // stays up until you're through the bend (taken away below once you pass its end), not for a fixed 7 seconds: at lower
             // speeds it went out before the bend started (desko1973, #309). 40 s at most, in case you stop on the way
-            raiseAlert(if (b.right) "bend" else "bend-l", L.t("Take it at {0}", sp), 40_000L)
+            raiseAlert(if (b.right) "bend" else "bend-l", L.t("Take it at {0}", sp), 40_000L, targetAt = b.start, passAt = b.end)
             bendAlertEnd = b.end
             break
         }
@@ -4720,7 +4837,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (camAlerted.add(best)) {
                 if (camChime) chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
                 val ahead = L.t(if (red) "Red-light camera ahead" else "Speed camera ahead")
-                if (prefs.b(PreferenceKeys.CAM_POPUP, true)) raiseAlert("camera", ahead)
+                if (prefs.b(PreferenceKeys.CAM_POPUP, true)) raiseAlert("camera", ahead, startDist = bestD)
                 if (how == "both" || how == "voice") speak(ahead, true)
                 // first seen already close (just joined the road): the spoken warning is enough, no beep straight after it
                 if (bestD <= max(80.0, p.speed * 4.0)) camNearBeeped.add(best) }
@@ -6775,7 +6892,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun voteShared(id: String, still: Boolean) {
         if (id.isBlank()) return
         // (the pop-up goes at once; a second tap on it can't vote twice)
-        if (alert?.voteId == id) { alertToken++; alert = null; nextAlert() }
+        dismissAlert(id)
         if (!sharedVoted.add(id)) return
         toast(L.t(if (still) "Thanks: confirmed" else "Thanks: marked as gone"), 2000)
         scope.launch(Dispatchers.IO) {
@@ -7457,7 +7574,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (d < 8000 && incAlerted.add(next.first.id)) {
             val mins = next.first.delaySec / 60
             val sx = if (mins >= 2) L.t(", about {0} minutes delay", mins) else ""
-            raiseAlert(if (next.first.cat == "jam") "jam" else "incident", L.t("{0} ahead, {1}", L.t(next.third), Geo.fmtDist(d, imperial)) + sx, 7000)
+            raiseAlert(if (next.first.cat == "jam") "jam" else "incident", L.t("{0} ahead, {1}", L.t(next.third), Geo.fmtDist(d, imperial)) + sx, 7000, targetAt = next.second)
             speak(L.t("{0} ahead in {1}{2}", L.t(next.third), Geo.spoken(d, imperial), sx), true)
         }
     }
@@ -9215,7 +9332,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     avgIn = cur; avgEnterAt = now; avgEnterProg = progress; avgOverWarned = false
                     if (avgAlerted.add(cur.def.id)) {
                         chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
-                        raiseAlert("avg", L.t("Average speed check for {0}", Geo.fmtDist(cur.end - progress, imperial)), 6000)
+                        raiseAlert("avg", L.t("Average speed check for {0}", Geo.fmtDist(cur.end - progress, imperial)), 6000, targetAt = cur.end)
                         speak(L.t("Average speed check for {0}", Geo.spoken(cur.end - progress, imperial)), true)
                     }
                 }
@@ -9248,7 +9365,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 // (warned as early as a plain camera would be: at least 500 m, or about 18 seconds ahead at speed)
                 if (next != null && next.start - progress < max(500.0, sp * 18.0) && avgAlerted.add(next.def.id)) {
                     chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
-                    raiseAlert("avg", L.t("Average speed check ahead, {0} long", Geo.fmtDist(next.end - next.start, imperial)), 6000)
+                    raiseAlert("avg", L.t("Average speed check ahead, {0} long", Geo.fmtDist(next.end - next.start, imperial)), 6000, targetAt = next.start)
                     speak(L.t("Average speed check ahead"), true)
                 }
             }
@@ -9353,7 +9470,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (prefs.b(PreferenceKeys.ZONEWARN, true)) for ((name, off) in pl.zones) {
             val ahead = off - progress
             if (ahead in -50.0..1500.0 && zoneAlerted.add(name)) {
-                raiseAlert("zone", if (ahead <= 0) L.t("You are in {0}", name) else L.t("Entering {0} in {1}", name, Geo.fmtDist(ahead, imperial)), 7000)
+                raiseAlert("zone", if (ahead <= 0) L.t("You are in {0}", name) else L.t("Entering {0} in {1}", name, Geo.fmtDist(ahead, imperial)), 7000, targetAt = off)
                 speak(if (ahead <= 0) L.t("You are in {0}. A charge may apply.", name) else L.t("You are about to enter {0}. A charge may apply.", name), true)
             }
         }

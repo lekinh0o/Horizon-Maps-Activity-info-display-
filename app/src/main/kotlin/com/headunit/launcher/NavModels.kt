@@ -1,5 +1,10 @@
 package com.headunit.launcher
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 /**
  * Navigation-domain models and country-specific driving conventions. Kept separate from NavEngine's
  * location, routing and lifecycle implementation so UI and engine changes do not have to touch
@@ -50,7 +55,25 @@ class AlertInfo(val kind: String, val text: String, val ms: Long = 5000,
     /** Another driver's report: its id, for the Still there / Gone buttons on the pop-up ("" for every other pop-up). */
     val voteId: String = "",
     /** A small line under the text ("From another driver · 12 min ago"), or "". */
-    val sub: String = "")
+    val sub: String = "",
+    /** Where along the route the thing warned about is (metres), when it has a place on the route: a bend's
+     *  start, an incident, a zone's entry, an average speed check's start or end. Null when it hasn't
+     *  (a camera off the route, a limit reached, rain...), and then [startDist] may still say how far
+     *  away it was when the warning came. */
+    val targetAt: Double? = null,
+    /** Where along the route it counts as passed, when that is further on than [targetAt] (a bend's end);
+     *  null = the target itself. */
+    val passAt: Double? = null,
+    /** Metres to the target when the warning was raised, or null when that isn't known. */
+    val startDist: Double? = null) {
+    /** Metres to the target right now, kept up to date by the engine while the pop-up lives
+     *  (negative once past it), or null when there is no target or the distance isn't known.
+     *  A surface can build its live distance text ("Radar ahead · 320 m") from this. */
+    var distNow by mutableStateOf<Double?>(startDist)
+    /** The bar under the banner as the share still to go, 1 down to 0 (time left, or distance
+     *  left in the modes that count down to the target), kept up to date by the engine. */
+    var progressFrac by mutableFloatStateOf(1f)
+}
 
 /** A lorry's limit ahead that it's over: [title] "Low bridge", the [sign] text ("4.1m"), how far, and the line under it. */
 class LorryWarn(val kind: String, val title: String, val sign: String, val dist: Double, val detail: String)
