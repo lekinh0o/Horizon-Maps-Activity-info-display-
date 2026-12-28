@@ -32,6 +32,7 @@ import com.headunit.launcher.MapboxRest
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.Prefs
+import com.headunit.launcher.StillFrame
 import com.headunit.launcher.ImportedVehicle
 import com.headunit.launcher.WaitingMedia
 import com.headunit.launcher.ui.WaitingMediaView
@@ -1070,7 +1071,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         // for the big arrow, and ending the route hands back to the message
         if (effArrow()) {
             val ea = ClusterLink.engine
-            if ((ea?.fix?.speed ?: 0.0) >= 0.8 || ea?.alert != null || ea?.overLimit == true)
+            // an alert standing still no longer forces the fast tick: its
+            // bar already moves at the engine's 250 ms rhythm, and passing
+            // the point is re-evaluated there too, so nothing is lost
+            if ((ea?.fix?.speed ?: 0.0) >= 0.8 || ea?.overLimit == true)
                 tickDelayMs = 66L
             // map hidden behind Arrow HUD: its blinking animations rest too
             m.setStill(true)
@@ -1425,16 +1429,23 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             }
         }
         val lc = lastCamSent
-        if (lc == null || kotlin.math.abs(lc[0] - pos.lat) >= 2e-8 || kotlin.math.abs(lc[1] - pos.lon) >= 2e-8 ||
-            kotlin.math.abs(((lc[2] - camBearing + 540.0) % 360.0) - 180.0) >= 0.03 ||
-            kotlin.math.abs(lc[3] - pitchNow) >= 0.03 || kotlin.math.abs(lc[4] - zoomNow) >= 0.002 ||
-            kotlin.math.abs(lc[5] - padNow) >= 0.0005 || kotlin.math.abs(lc[6] - sidePadNow) >= 0.0005) {
+        // standing, the camera gets the locator's wide deadband too (about
+        // half a metre / one degree of wander is not a new picture; the
+        // last sent camera stays the reference, so drift updates once when
+        // it crosses the band). Circling still turns past the band every
+        // tick, and pitch/zoom/pads keep their old thresholds, so easing
+        // and the traffic overview draw exactly as before
+        if (lc == null || !StillFrame.cameraSkip(lc[0], lc[1], lc[2], pos.lat, pos.lon, camBearing,
+                lc[3], pitchNow, lc[4], zoomNow, lc[5], padNow, lc[6], sidePadNow, sp < 0.8)) {
             lastCamSent = doubleArrayOf(pos.lat, pos.lon, camBearing, pitchNow, zoomNow, padNow, sidePadNow)
             m.cameraSet(pos, camBearing, pitchNow, zoomNow, padNow, sidePadNow)
         }
         // fast tick while driving, circling, easing into place or showing
         // something that pulses; parked and settled, the slow tick above
-        if (sp >= 0.8 || orbiting || orbitReturn || e?.alert != null || e?.overLimit == true ||
+        // an alert standing still stays on the slow tick: its bar moves at
+        // the engine's 250 ms rhythm and passing the point is re-evaluated
+        // there, so the fast tick only bought redraws of a parked map
+        if (sp >= 0.8 || orbiting || orbitReturn || e?.overLimit == true ||
             kotlin.math.abs(target - zoomNow) >= 0.002 ||
             kotlin.math.abs(pitchTarget - pitchNow) >= 0.05 ||
             kotlin.math.abs(padTarget - padNow) >= 0.0005 ||

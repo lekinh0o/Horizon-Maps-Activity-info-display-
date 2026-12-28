@@ -5840,8 +5840,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // nothing has moved (parked, or waiting at lights): don't ask the map to draw the same picture again,
         // which lets it sit idle instead of redrawing every frame (a big saving in heat and battery)
         val lc = lastCamSet
-        if (lc != null && abs(lc[0] - glCamPos.lat) < 2e-8 && abs(lc[1] - glCamPos.lon) < 2e-8 && abs(angDiff(lc[2], camB)) < 0.03 &&
-            abs(lc[3] - camT) < 0.03 && abs(lc[4] - camZ) < 0.002 && abs(lc[5] - camPad) < 0.0005 && abs(lc[6] - camLeft) < 0.0005) return
+        // standing, the camera gets the locator's wide deadband too: wander
+        // inside about half a metre / one degree is not a new picture, and
+        // the last sent camera stays the reference, so slow drift crosses
+        // the band once and updates once instead of stepping. Moving, the
+        // old hair-thin thresholds stand, and pitch/zoom/pads ease as before
+        if (lc != null && StillFrame.cameraSkip(lc[0], lc[1], lc[2], glCamPos.lat, glCamPos.lon, camB,
+                lc[3], camT, lc[4], camZ, lc[5], camPad, lc[6], camLeft, standing)) return
         lastCamSet = doubleArrayOf(glCamPos.lat, glCamPos.lon, camB, camT, camZ, camPad, camLeft)
         map.cameraSet(glCamPos, camB, camT, camZ, camPad, camLeft)
     }

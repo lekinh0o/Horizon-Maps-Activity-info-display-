@@ -24,6 +24,32 @@ class StillFrameTest {
         assertFalse(StillFrame.skip(-19.9, -44.2, 90.0, -19.9, -44.2, 90.5, still = false))
     }
 
+    @Test fun cameraWanderSkipsOnlyStanding() {
+        // the parked video: wander inside the wide band, pitch/zoom/pads settled
+        assertTrue(StillFrame.cameraSkip(-19.9, -44.2, 90.0, -19.9 + 3e-6, -44.2, 90.5,
+            55.0, 55.0, 16.5, 16.5, 0.5, 0.5, 0.0, 0.0, still = true))
+        // moving keeps the old hair-thin camera thresholds: same wander draws
+        assertFalse(StillFrame.cameraSkip(-19.9, -44.2, 90.0, -19.9 + 3e-6, -44.2, 90.5,
+            55.0, 55.0, 16.5, 16.5, 0.5, 0.5, 0.0, 0.0, still = false))
+        assertFalse(StillFrame.cameraSkip(-19.9, -44.2, 90.0, -19.9, -44.2, 90.1,
+            55.0, 55.0, 16.5, 16.5, 0.5, 0.5, 0.0, 0.0, still = false))
+    }
+
+    @Test fun cameraEasingAndRealMovementNeverSkip() {
+        // easing pitch/zoom/pads draws even standing still
+        assertFalse(StillFrame.cameraSkip(-19.9, -44.2, 90.0, -19.9, -44.2, 90.0,
+            55.0, 55.1, 16.5, 16.5, 0.5, 0.5, 0.0, 0.0, still = true))
+        assertFalse(StillFrame.cameraSkip(-19.9, -44.2, 90.0, -19.9, -44.2, 90.0,
+            55.0, 55.0, 16.5, 16.51, 0.5, 0.5, 0.0, 0.0, still = true))
+        assertFalse(StillFrame.cameraSkip(-19.9, -44.2, 90.0, -19.9, -44.2, 90.0,
+            55.0, 55.0, 16.5, 16.5, 0.5, 0.501, 0.0, 0.0, still = true))
+        // circling past the band and real movement draw standing still
+        assertFalse(StillFrame.cameraSkip(-19.9, -44.2, 90.0, -19.9, -44.2, 91.5,
+            55.0, 55.0, 16.5, 16.5, 0.5, 0.5, 0.0, 0.0, still = true))
+        assertFalse(StillFrame.cameraSkip(-19.9, -44.2, 90.0, -19.9 + 5e-5, -44.2, 90.0,
+            55.0, 55.0, 16.5, 16.5, 0.5, 0.5, 0.0, 0.0, still = true))
+    }
+
     @Test fun headingWraps() {
         assertTrue(StillFrame.skip(-19.9, -44.2, 359.8, -19.9, -44.2, 0.1, still = true))
         assertFalse(StillFrame.skip(-19.9, -44.2, 358.0, -19.9, -44.2, 1.0, still = true))

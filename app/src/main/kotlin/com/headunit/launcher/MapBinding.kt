@@ -122,6 +122,28 @@ internal object StillFrame {
         val dh = Math.abs(((heading - oldHeading + 540.0) % 360.0) - 180.0)
         return Math.abs(oldLat - lat) < posBand && Math.abs(oldLon - lon) < posBand && dh < headBand
     }
+
+    /**
+     * The same deadband for the follow camera, which the locator band
+     * never covered: parked, GPS wander and compass jitter kept asking
+     * the map for a new picture at the tick rate (Map 30 fps standing
+     * still, in the driver's video). Standing, position and bearing use
+     * the wide band above; moving, the camera keeps its old hair-thin
+     * thresholds exactly, so driving never steps. Pitch, zoom and the
+     * pads keep their old thresholds either way, so easing into place
+     * still draws every step of the ease.
+     */
+    fun cameraSkip(oldLat: Double, oldLon: Double, oldBearing: Double,
+                   lat: Double, lon: Double, bearing: Double,
+                   oldPitch: Double, pitch: Double, oldZoom: Double, zoom: Double,
+                   oldPad: Double, pad: Double, oldSidePad: Double, sidePad: Double,
+                   still: Boolean): Boolean {
+        val posHead = if (still) skip(oldLat, oldLon, oldBearing, lat, lon, bearing, still = true)
+            else Math.abs(oldLat - lat) < 2e-8 && Math.abs(oldLon - lon) < 2e-8 &&
+                Math.abs(((bearing - oldBearing + 540.0) % 360.0) - 180.0) < 0.03
+        return posHead && Math.abs(oldPitch - pitch) < 0.03 && Math.abs(oldZoom - zoom) < 0.002 &&
+            Math.abs(oldPad - pad) < 0.0005 && Math.abs(oldSidePad - sidePad) < 0.0005
+    }
 }
 
 class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1f, ratio: Float = 0f, smoothing: Int = 1, private val lean: Boolean = false) : DefaultLifecycleObserver, ComponentCallbacks2 {
