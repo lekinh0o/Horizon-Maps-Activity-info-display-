@@ -118,6 +118,7 @@ import com.headunit.launcher.locatorStyle
 import com.headunit.launcher.mapSource
 import com.headunit.launcher.setMapboxToken
 import com.headunit.launcher.mapDetail
+import com.headunit.launcher.turnCardColourInt
 import com.headunit.launcher.setApiKey
 import com.headunit.launcher.Zones
 import com.headunit.launcher.Vehicle
@@ -1032,7 +1033,13 @@ private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
         SChoice(L.t("Turn card colour"), listOf("blue" to L.t("Blue"), "green" to L.t("Green"), "black" to L.t("Black"), "grey" to L.t("Dark grey"), "navy" to L.t("Navy"), "purple" to L.t("Purple"), "signs" to L.t("Match road signs")),
             prefs.turnCardColour(),
             if (prefs.turnCardColour() == "signs") L.t("The card takes the colour of the road signs where you're driving: motorway colour on motorways, the usual colour elsewhere")
-            else L.t("The colour behind the next turn. The writing stays white"), wrap = true) { prefs.put(PreferenceKeys.TURN_CARD_COLOUR, it) }
+            else L.t("The colour behind the next turn. The writing stays white"), wrap = true) {
+            prefs.put(PreferenceKeys.TURN_CARD_COLOUR, it); engine.refreshRoadPillColour() }
+        SChoice(L.t("Road name colour"), listOf("blue" to L.t("Default blue"), "card" to L.t("Follow the turn card")),
+            prefs.roadPillColour(),
+            if (prefs.roadPillFollowsCard()) L.t("The road name pill wears the turn card colour on the phone and car screen. The driver's display keeps its style colour")
+            else L.t("On the phone and car screen. The driver's display keeps its style colour")) {
+            prefs.put(PreferenceKeys.ROAD_PILL_COLOUR, it); engine.refreshRoadPillColour() }
         SToggle(prefs, L.t("Road signs on the turn card"), "uksigns", true)
         SToggle(prefs, L.t("Living turn card"), "livecard", true, L.t("Grows and glows as the turn gets close"))
         SToggle(prefs, L.t("Lane guidance on the turn card"), "lanestrip", true)
@@ -3176,7 +3183,7 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 SToggle(prefs, L.t("Arrival block"), prefs.clusterCardTripKey(editing), true,
                     L.t("Arrival hour and time left"))
                 SToggle(prefs, L.t("Road name at the arrow"), prefs.clusterRoadPillKey(editing), true,
-                    L.t("Blue pill under the arrow, as on the main screen"))
+                    L.t("Pill under the arrow, in the style's colour"))
                 if (prefs.clusterRoadPillOn(editing)) SStepper(L.t("Road name size"),
                     prefs.clusterRoadPillSize(editing).toFloat(), 70f..200f, "%",
                     sub = L.t("The name of the road you're on, under your arrow"),
@@ -4676,11 +4683,8 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                     fontSize = (14 * k * roadPct).sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(hudFill ?: when (prefs.turnCardColour()) {
-                            "black" -> Color(0xFF0A0A0A); "blue" -> Color(0xFF2F6BF6)
-                            "grey" -> Color(0xFF373A40); "navy" -> Color(0xFF142864)
-                            "purple" -> Color(0xFF462870); else -> Color(0xFF127A6C)
-                        })
+                        .background(hudFill ?: Color(turnCardColourInt(prefs,
+                            engine.detectedCountry, engine.onMotorway)))
                         .padding(horizontal = (16 * k * roadPct).dp,
                             vertical = (6 * k * roadPct).dp))
             }

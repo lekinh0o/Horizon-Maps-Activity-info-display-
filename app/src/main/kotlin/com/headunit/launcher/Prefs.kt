@@ -318,6 +318,8 @@ internal object PreferenceKeys {
     const val QUICKLIST = "quicklist"
     /** Turn card colour: green (usual), black, grey, navy, purple. */
     const val TURN_CARD_COLOUR = "turncardcolour"
+    /** Road-name pill colour on the phone/car screen: "blue" (the usual blue, to start with) or "card" (follow the turn card). */
+    const val ROAD_PILL_COLOUR = "roadpillcolour"
     /** Android Auto: search bar height, 70 to 100 per cent. */
     const val CAR_BAR_HEIGHT = "carbarheight"
     /** Search as you type (on), or only when you press the keyboard's search key (off). */
@@ -1117,6 +1119,10 @@ class Prefs(ctx: Context) {
     /** Settings › Turn card colour: what you picked, or with none picked blue in the Horizon theme and the road signs' colours in Classic. */
     fun turnCardColour(): String = s(PreferenceKeys.TURN_CARD_COLOUR, "signs")
 
+    /** Settings › Road name colour: "blue" until picked, so the phone/car pill does not jump; "card" follows the turn card. */
+    fun roadPillColour(): String = s(PreferenceKeys.ROAD_PILL_COLOUR, "blue").takeIf { it == "card" } ?: "blue"
+    fun roadPillFollowsCard(): Boolean = roadPillColour() == "card"
+
     /**
      * The driver's display route view: "timeline", "minimap", "both" or "none". Until it is picked in the
      * menus it is derived from the two switches it replaced, with their old defaults (timeline off, mini map
@@ -1847,3 +1853,24 @@ fun Prefs.mapWeather(code: Int?): Int? {
     }
     return if (off) 3 else c
 }
+
+/**
+ * The turn card's effective top colour, one resolver for the main screen's road-name
+ * pill (when it follows the card), the Classic driver's display pill and its preview:
+ * the picked colour, or with "Match road signs" the signs' colour for the country and
+ * road, falling back to the usual green where the signs have no colour of their own.
+ */
+internal fun turnCardColourInt(choice: String, country: String?, onMotorway: Boolean?): Int = try {
+    when (choice) {
+        "black" -> 0xFF0A0A0A.toInt()
+        "blue" -> 0xFF2F6BF6.toInt()
+        "grey" -> 0xFF373A40.toInt()
+        "navy" -> 0xFF142864.toInt()
+        "purple" -> 0xFF462870.toInt()
+        else -> (if (choice == "signs" && country != null)
+            SignColours.card(country, onMotorway == true)?.first?.toInt() else null) ?: 0xFF127A6C.toInt()
+    }
+} catch (x: Exception) { 0xFF127A6C.toInt() }
+
+internal fun turnCardColourInt(prefs: Prefs, country: String?, onMotorway: Boolean?): Int =
+    turnCardColourInt(prefs.turnCardColour(), country, onMotorway)

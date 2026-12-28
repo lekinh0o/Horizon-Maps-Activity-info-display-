@@ -537,6 +537,12 @@ internal object I18nDriverDisplay {
         "Queue",
         "Pile",
         "Queue shows one at a time; pile stacks up to three, as the space allows",
+        "Road name colour",
+        "Default blue",
+        "Follow the turn card",
+        "On the phone and car screen. The driver's display keeps its style colour",
+        "The road name pill wears the turn card colour on the phone and car screen. The driver's display keeps its style colour",
+        "Pill under the arrow, in the style's colour",
     )
 
     private val t: Map<String, List<String>> = mapOf(
@@ -1071,6 +1077,12 @@ internal object I18nDriverDisplay {
         "Fila",
         "Pilha",
         "A fila mostra um de cada vez; a pilha empilha até três, conforme o espaço",
+        "Cor do nome da rua",
+        "Azul padrão",
+        "Seguir o cartão",
+        "No telemóvel e no ecrã do carro. O ecrã do condutor mantém a cor do estilo",
+        "A pílula do nome da rua usa a cor do cartão de manobra no telemóvel e no ecrã do carro. O ecrã do condutor mantém a cor do estilo",
+        "Pílula debaixo da seta, na cor do estilo",
     ),
         "ptbr" to listOf(
         "Tela do motorista",
@@ -1603,6 +1615,12 @@ internal object I18nDriverDisplay {
         "Fila",
         "Pilha",
         "Fila mostra um por vez; pilha empilha até três, conforme o espaço",
+        "Cor do nome da rua",
+        "Azul padrão",
+        "Seguir o cartão",
+        "No celular e na multimídia. O painel do motorista mantém a cor do estilo",
+        "O pill do nome da rua usa a cor do cartão de manobra no celular e na multimídia. O painel do motorista mantém a cor do estilo",
+        "Pill embaixo da seta, na cor do estilo",
     ),
     )
 

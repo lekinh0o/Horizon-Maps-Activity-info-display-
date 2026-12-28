@@ -189,6 +189,14 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                 prefs.s(PreferenceKeys.CARTHEME, "car")) { prefs.put(PreferenceKeys.CARTHEME, it); actions.themeChanged() }
                         }
                         item { SetSwitch("st-cams", L.t("Speed cameras"), L.t("Show and warn"), prefs.b("cameras", true)) { prefs.put("cameras", it) } }
+                        item {
+                            SetChoice("st-roadpillcolour", L.t("Road name colour"),
+                                listOf("blue" to L.t("Default blue"), "card" to L.t("Follow the turn card")),
+                                prefs.roadPillColour(),
+                                if (prefs.roadPillFollowsCard()) L.t("The road name pill wears the turn card colour on the phone and car screen. The driver's display keeps its style colour")
+                                else L.t("On the phone and car screen. The driver's display keeps its style colour")) {
+                                prefs.put(PreferenceKeys.ROAD_PILL_COLOUR, it); engine.refreshRoadPillColour() }
+                        }
                     }
                     // ---- Panel: the driver's display, essential only. The big style selector
                     // at the top, whose profile is being edited, its window size read back,
@@ -389,7 +397,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         }
                         if (cluster && editStyle != "arrow" && prefs.clusterCardSplit()) {
                             item { SetSwitch("st-cluroadpill", L.t("Road name at the arrow"),
-                                L.t("Blue pill under the arrow, as on the main screen"),
+                                L.t("Pill under the arrow, in the style's colour"),
                                 prefs.clusterRoadPillOn(editStyle)) {
                                 prefs.put(prefs.clusterRoadPillKey(editStyle), it) } }
                             if (prefs.clusterRoadPillOn(editStyle)) {

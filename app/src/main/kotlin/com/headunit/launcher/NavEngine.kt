@@ -5945,7 +5945,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (cls.endsWith("_link")) return
         val mw = cls.startsWith("motorway")
         if (mw == mwRunValue) mwRun++ else { mwRunValue = mw; mwRun = 1 }
-        if ((mwRun >= 3 || onMotorway == null) && onMotorway != mw) onMotorway = mw
+        if ((mwRun >= 3 || onMotorway == null) && onMotorway != mw) {
+            onMotorway = mw
+            // "Match road signs" may wear another colour on the motorway: repaint a following pill now
+            refreshRoadPillColour()
+        }
     }
 
     private fun onPosition(p: Fix, force: Boolean) {
@@ -10001,6 +10005,20 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** The current-road pill text as the main screen shows it (name, town under it), for the driver's display to mirror. */
     val roadPill: String get() = roadShown
 
+    /**
+     * The main screen road-name pill's fill: the usual blue until "Follow the turn card"
+     * is picked, then the turn card's effective colour (signs included). Called whenever
+     * the road, the card colour, this choice or the motorway state changes; the setter
+     * itself ignores an unchanged colour, so this never redraws for nothing. The
+     * driver's display keeps its own style colour either way.
+     */
+    fun refreshRoadPillColour() {
+        try {
+            map.setRoadPillColour(if (prefs.roadPillFollowsCard())
+                turnCardColourInt(prefs, detectedCountry, onMotorway) else null)
+        } catch (e: Exception) { }
+    }
+
     private var limitRoadAt = 0L
     private var limitRoadHead = -1.0
     private var roadCandidate = ""
@@ -10040,6 +10058,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      * where the name changed without a turn it stayed on the old road until the next turn (GitHub #35, #36).
      */
     private fun refreshRoad() {
+        refreshRoadPillColour()
         // the map-data name is dropped once it's 45 seconds old (lookups that kept failing used to leave the last road up)
         val mapRoad = if (System.currentTimeMillis() - limitRoadAt < 45_000L) limitRoad else ""
         val drawn = if (fix != null && (fix?.speed ?: 0.0) > 1.0) drawnRoadNow() else drawnRoad
