@@ -4799,7 +4799,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     private fun pushAll() {
         pushLive(); pushRadar(); pushSatFallback(); pushTurn()
-        pushRoute(); pushDest(); pushFlags(); pushMe(); pushHazards(); pushCams(); pushSignals()
+        pushRoute(); pushDone(); pushDest(); pushFlags(); pushMe(); pushHazards(); pushCams(); pushSignals()
     }
 
     private var cams: List<LL> = emptyList()
@@ -6726,10 +6726,19 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     fun setMaxFps(n: Int) { try { mapView.setMaximumFps(n.coerceIn(5, 60)) } catch (e: Exception) { } }
 
     private var doneEmpty = true
+    private var donePts: List<LL> = emptyList()
 
-    /** The driven stretch of the route (a short trail behind the car), drawn in grey. */
+    /** The driven stretch of the route (a short trail behind the car), two tones darker
+     *  than the route colour. Remembered, so a style reload (day to night, a source
+     *  switch) puts it back instead of leaving the source empty until it next moves. */
     fun setDone(pts: List<LL>) {
+        donePts = pts
+        pushDone()
+    }
+
+    private fun pushDone() {
         val s = src("dl-done") ?: return
+        val pts = donePts
         if (pts.size < 2) { if (!doneEmpty) { s.featureCollection(empty()); doneEmpty = true }; return }
         doneEmpty = false
         s.feature(line(pts))

@@ -239,7 +239,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             styleSet = ""
             // the car model / arrow is applied in follow(), as its switch changes: applied only here, turning the
             // car model off left nothing in its place until a reconnect (the arrow never came back)
-            locatorApplied = null; hudSet = null; hudCardSet = null; pitchNow = -1.0; destShown = null; turnArrowShown = null; laneMarksShown = null; laneSignShown = null; routeShiftShown = null
+            locatorApplied = null; hudSet = null; hudCardSet = null; pitchNow = -1.0; destShown = null; turnArrowShown = null; laneMarksShown = null; laneSignShown = null; routeShiftShown = null; doneShown = null
             sunSet = null; clusterStoppedSince = 0L; clusterLastDrivingAt = 0L
             camBearing = Double.NaN; orbitBearing = Double.NaN; orbitAt = 0L; orbitReturn = false
             padNow = -1.0; sidePadNow = Double.NaN; lastMeSent = null; lastCamSent = null
@@ -1286,6 +1286,15 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             routeShiftShown = routeShift
             try { m.setRouteShift(routeShift) } catch (x: Exception) { }
         }
+        // the driven stretch, mirrored from the main screen's engine the same way: this
+        // display's map has the same dl-done layers (two tones darker since the driven
+        // stretch was recoloured), but nobody ever fed their source here, so behind the
+        // car the route stayed at full strength while the head unit darkened it
+        val done = e?.clusterDone ?: emptyList()
+        if (done !== doneShown && !(done.isEmpty() && doneShown?.isEmpty() == true)) {
+            doneShown = done
+            try { m.setDone(done) } catch (x: Exception) { }
+        }
         // further out than before (it was too close to be much use, GitHub), a little closer with a route for the next turn, easing out
         // at speed so there's more road ahead, and Closer / Further from the car's settings
         val kmh = (e?.fix?.speed ?: 0.0) * 3.6
@@ -2244,6 +2253,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var laneMarksShown: List<MapBinding.LaneMark>? = null
     private var laneSignShown: Pair<LL, List<Pair<List<Pair<String, Boolean>>, Boolean>>>? = null
     private var routeShiftShown: List<LL>? = null
+    private var doneShown: List<LL>? = null
     private var turnColSet = 0
     private var zoomNow = -1.0
     /** The locator and camera as last sent to the map, for the idle guard in follow(). */

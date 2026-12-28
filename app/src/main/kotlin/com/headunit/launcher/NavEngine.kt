@@ -4345,7 +4345,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         try { refreshRoad() } catch (e: Exception) { }
         departMin = 0; departAtMs = 0L
         fuelSuggestion = null; parkingNear = emptyList(); parkingFor = null
-        turnArrowKey = -1; clusterTurnArrow = emptyList(); map.setTurnArrow(emptyList())
+        turnArrowKey = -1; clusterTurnArrow = emptyList(); map.setTurnArrow(emptyList()); clusterDone = emptyList(); map.setDone(emptyList()); doneShown = false
         clearLiveAlts(); liveSaid.clear(); radar = emptyList(); radarSig = 0; bendsFor = null; bends = emptyList()
         flushRoads()
         sessionAvoid.clear(); closuresAvoided.clear(); altListOpen = false; nextLimit = null; map.setSpeedChange(null, null); routeZones = emptyList(); avgInfo = null; avgIn = null; avgInId = 0L; avgInRoute = null; servicesAhead = emptyList(); barEvents = emptyList()
@@ -5785,8 +5785,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // background, stingone #463. The first frame back in front catches up)
         if (appVisible) map.setMe(gp, gHead, 0, standing)
         if (glideOnRoute && r != null && !previewing) {
-            if (appVisible && now - gDoneAt >= (if (following) 350L else 1500L)) { gDoneAt = now; updateDone(r, gProg) }
-        } else if (doneShown) { map.setDone(emptyList()); doneShown = false }
+            // (not gated on appVisible: in the car the phone app sits behind Android Auto,
+            // and the driver's display mirrors this stretch from clusterDone)
+            if (now - gDoneAt >= (if (following) 350L else 1500L)) { gDoneAt = now; updateDone(r, gProg) }
+        } else if (doneShown) { map.setDone(emptyList()); clusterDone = emptyList(); doneShown = false }
 
         // guidance (distance to the next turn, lane info, spoken prompts) follows the glided position, a few times a second
         // (only while the glide is on the route being followed: its distance means nothing on another one)
@@ -8562,6 +8564,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     @Volatile var clusterTurnArrow: List<LL> = emptyList()
         private set
 
+    /** The driven stretch as drawn on the main screen, for the driver's display to mirror
+     *  (empty: none). Without this the display's own dl-done source stayed empty for ever,
+     *  so its route read at full strength behind the car in every style. */
+    @Volatile var clusterDone: List<LL> = emptyList()
+        private set
+
     /** The lane guidance as drawn on the main screen's map, for the driver's display to mirror: the arrows
      *  painted on the road, the lane strips and dividers, the overhead lane sign (its place and lanes, or
      *  null) and the route line's move into the lane to use. Empty/null: none, as on the main screen. */
@@ -10477,6 +10485,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     private var gDoneAt = 0L
     private var doneShown = false
+    private var doneMainStale = false
     private var doneRoute: Route? = null
     private var doneProg = 0.0
     private var doneStart = 0.0
@@ -10485,17 +10494,22 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // grey right back to where the blue line starts (it's drawn from a little behind the car), so no blue shows behind you;
         // with the whole route on screen (map moved by hand), the whole driven part is grey
         val start = if (!following) 0.0 else max(0.0, min(prog - 800.0, lastDrawProg - 950.0))
-        if (prog - start < 2.0) { if (doneShown) { map.setDone(emptyList()); doneShown = false }; return }
+        if (prog - start < 2.0) { if (doneShown) { map.setDone(emptyList()); clusterDone = emptyList(); doneShown = false }; return }
         // nothing moved (standing still): the line isn't sent to the map again, which re-parsed its tiles about three times a second
         // (stingone #463)
-        if (doneShown && r === doneRoute && abs(prog - doneProg) < 1.0 && abs(start - doneStart) < 1.0) return
+        if (doneShown && r === doneRoute && abs(prog - doneProg) < 1.0 && abs(start - doneStart) < 1.0) {
+            // the main map was behind another app while this was computed: catch it up once
+            if (doneMainStale && appVisible) { map.setDone(clusterDone); doneMainStale = false }
+            return
+        }
         doneRoute = r; doneProg = prog; doneStart = start
         val pts = ArrayList<LL>()
         pts += pointAt(r, start).first
         var i = idxAt(r, start) + 1
         while (i < r.pts.size && r.cum[i] < prog) { pts += r.pts[i]; i++ }
         pts += pointAt(r, prog).first
-        map.setDone(pts); doneShown = true
+        clusterDone = pts; doneShown = true
+        if (appVisible) { map.setDone(pts); doneMainStale = false } else doneMainStale = true
     }
 
     private fun pointAt(r: Route, d: Double): Pair<LL, Double> {
