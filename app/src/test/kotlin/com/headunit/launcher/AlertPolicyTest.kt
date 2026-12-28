@@ -138,6 +138,31 @@ class AlertPolicyTest {
         assertTrue(AlertPolicy.expired(waiting, dist, 180_000L))
     }
 
+    @Test fun cameraPassedSurvivesTheNinetyMetreStep() {
+        // the reported freeze: last fix 90 m before the camera, next fix already past
+        // it (the demo at 4x moves up to 108 m between fixes), so the nearest-camera
+        // reading vanishes or jumps to the next camera 1.8 km away. Both count as
+        // passed; the old 80 m bound counted neither and the banner hung at 90 m.
+        assertTrue(AlertPolicy.cameraPassed(90.0, null))
+        assertTrue(AlertPolicy.cameraPassed(90.0, 1800.0))
+        assertTrue(AlertPolicy.cameraPassed(160.0, null))
+        // still approaching the same camera, or never got close: not passed
+        assertFalse(AlertPolicy.cameraPassed(90.0, 100.0))
+        assertFalse(AlertPolicy.cameraPassed(161.0, null))
+        assertFalse(AlertPolicy.cameraPassed(500.0, 1800.0))
+        assertFalse(AlertPolicy.cameraPassed(null, null))
+    }
+
+    @Test fun signedAheadCrossesZeroAtTheCameraPlane() {
+        // straight ahead, then 20 m past the plane: the pass margin fires from here
+        assertEquals(90.0, AlertPolicy.signedAhead(90.0, 40.0, 40.0), 0.001)
+        assertEquals(-20.0, AlertPolicy.signedAhead(20.0, 220.0, 40.0), 0.001)
+        // beside the road: the plane is crossed at the camera, not at closest approach
+        assertEquals(0.0, AlertPolicy.signedAhead(30.0, 130.0, 40.0), 0.001)
+        // heading wrap does not flip the sign
+        assertEquals(46.985, AlertPolicy.signedAhead(50.0, 10.0, 350.0), 0.001)
+    }
+
     @Test fun pileShowsThreeNearestFirstAndCountsTheRest() {
         val items = listOf(
             item(1, distNow = 400.0), item(2, distNow = 100.0), item(3, kind = "rain"),

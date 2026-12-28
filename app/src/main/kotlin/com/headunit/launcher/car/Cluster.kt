@@ -1923,10 +1923,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             fit = alertFitCount(left, top, visW, visH, desired.size)
             badge = alertHiddenShown + desired.size - fit
         }
-        // the dark fill at the card transparency slider's alpha (its old 85% until the
-        // slider is first moved); only the fill fades, the writing, edge and bar stay
-        // solid, as the pill's writing did
-        val alpha = glassAlpha(PreferenceKeys.CLUSTER_CARD_ALPHA).let { if (it >= 0) it else 0xD9 }
+        // the app banner's own dark fill, at its own alpha (0xF2) on every surface:
+        // the card transparency slider washed this banner pale grey over a light map
+        // while the multimedia banner stayed dark, so the same warning read as two
+        // different ones. The slider still governs the card, timeline and mini map.
+        val alpha = 0xF2
         for ((i, v) in alertViews.withIndex()) {
             if (i < fit) {
                 val a = desired[i]
@@ -3701,7 +3702,7 @@ class ClusterAlertBannerView(ctx: android.content.Context) : android.view.View(c
 
     /** The road sign for [kind] in the box at ([x], [y]) of side [s], following the
      *  app banner's signs: a limit roundel, a bend chevron, warning triangles, a
-     *  camera plate, and a coloured disc for the rest. */
+     *  camera in its warning triangle, and a coloured disc for the rest. */
     private fun drawSign(canvas: android.graphics.Canvas, x: Float, y: Float, s: Float) {
         val cx = x + s / 2f; val cy = y + s / 2f
         paint.clearShadowLayer()
@@ -3747,34 +3748,39 @@ class ClusterAlertBannerView(ctx: android.content.Context) : android.view.View(c
                 glyph(n, if (n.length >= 3) 0.30f else 0.40f, 0xFF111111.toInt())
             }
             "bend", "bend-l" -> {
-                triangle(0xFFFACC15.toInt(), 0xFFFACC15.toInt())
+                // the app banner's chevron sign: a yellow rounded square, not a triangle
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = 0xFFFACC15.toInt()
+                canvas.drawRoundRect(x, y, x + s, y + s, s * 0.14f, s * 0.14f, paint)
                 val right = kind == "bend"
                 val p = android.graphics.Path().apply {
                     if (right) {
-                        moveTo(x + s * 0.38f, y + s * 0.42f); lineTo(x + s * 0.62f, y + s * 0.62f)
-                        lineTo(x + s * 0.38f, y + s * 0.82f)
+                        moveTo(x + s * 0.36f, y + s * 0.24f); lineTo(x + s * 0.64f, y + s * 0.50f)
+                        lineTo(x + s * 0.36f, y + s * 0.76f)
                     } else {
-                        moveTo(x + s * 0.62f, y + s * 0.42f); lineTo(x + s * 0.38f, y + s * 0.62f)
-                        lineTo(x + s * 0.62f, y + s * 0.82f)
+                        moveTo(x + s * 0.64f, y + s * 0.24f); lineTo(x + s * 0.36f, y + s * 0.50f)
+                        lineTo(x + s * 0.64f, y + s * 0.76f)
                     }
                 }
                 paint.style = android.graphics.Paint.Style.STROKE
-                paint.strokeWidth = s * 0.11f
+                paint.strokeWidth = s * 0.13f
                 paint.strokeJoin = android.graphics.Paint.Join.MITER
                 paint.color = android.graphics.Color.BLACK; canvas.drawPath(p, paint)
             }
             "camera" -> {
-                // the camera plate: white, rounded, a lens looking out of it
+                // the app banner's sign: the white warning triangle with its red edge
+                // and a camera in it, not the separate camera plate this display drew
+                triangle(android.graphics.Color.WHITE, 0xFFD91B1B.toInt())
                 paint.style = android.graphics.Paint.Style.FILL
+                paint.color = android.graphics.Color.BLACK
+                canvas.drawRoundRect(cx - s * 0.17f, cy + s * 0.02f, cx + s * 0.17f, cy + s * 0.30f,
+                    s * 0.05f, s * 0.05f, paint)
+                canvas.drawRoundRect(cx - s * 0.08f, cy - s * 0.05f, cx + s * 0.08f, cy + s * 0.04f,
+                    s * 0.03f, s * 0.03f, paint)
                 paint.color = android.graphics.Color.WHITE
-                canvas.drawRoundRect(x + s * 0.04f, y + s * 0.04f, x + s * 0.96f, y + s * 0.96f,
-                    s * 0.18f, s * 0.18f, paint)
-                paint.style = android.graphics.Paint.Style.STROKE
-                paint.strokeWidth = s * 0.09f; paint.color = android.graphics.Color.BLACK
-                canvas.drawCircle(cx, cy, s * 0.24f, paint)
-                paint.style = android.graphics.Paint.Style.FILL
-                canvas.drawCircle(cx, cy, s * 0.10f, paint)
-                canvas.drawCircle(x + s * 0.78f, y + s * 0.22f, s * 0.055f, paint)
+                canvas.drawCircle(cx, cy + s * 0.16f, s * 0.085f, paint)
+                paint.color = android.graphics.Color.BLACK
+                canvas.drawCircle(cx, cy + s * 0.16f, s * 0.045f, paint)
             }
             "wrongway" -> {
                 paint.style = android.graphics.Paint.Style.FILL

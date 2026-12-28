@@ -1118,25 +1118,38 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      * or only inside a chosen distance), read from the preferences on every tick. An alert with a place on the
      * route passes it as [targetAt] (and [passAt] when "passed" is further on, a bend's end); one without a
      * place on the route can still pass how far away it was as [startDist] (a camera), and the engine keeps
-     * its live distance from there.
+     * its live distance from there. A camera also passes its own point as [targetPoint] (and the route its
+     * [targetAt] belongs to as [targetRoute]), so its live distance is always to that camera, never to
+     * whichever camera happens to be nearest now.
      */
     fun raiseAlert(kind: String, text: String, ms: Long = 5000, force: Boolean = false, voteId: String = "", sub: String = "",
-        targetAt: Double? = null, passAt: Double? = null, startDist: Double? = null) {
+        targetAt: Double? = null, passAt: Double? = null, startDist: Double? = null,
+        targetPoint: LL? = null, targetRoute: Route? = null) {
         // ([force]: other drivers' reports always pop up, so their Still there / Gone buttons can be reached)
         if (!force && !popupAllowed(kind)) return
         // (on foot or on a bike the driving warnings, cameras and speed limits, aren't for you)
         if (walk != null && !isCar) return
         // (the waiting list is only touched on the main thread)
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
-            scope.launch { raiseAlert(kind, text, ms, force, voteId, sub, targetAt, passAt, startDist) }; return
+            scope.launch { raiseAlert(kind, text, ms, force, voteId, sub, targetAt, passAt, startDist, targetPoint, targetRoute) }; return
         }
         val now = System.currentTimeMillis()
         val start = startDist ?: targetAt?.let { it - curProgress }
-        val entry = AlertEntry(AlertInfo(kind, text, ms, voteId, sub, targetAt, passAt, start), ++alertSeq, now)
+        val entry = AlertEntry(AlertInfo(kind, text, ms, voteId, sub, targetAt, passAt, start), ++alertSeq, now,
+            targetPoint, targetRoute)
         // a fresh warning of a kind replaces the one of that kind already here, showing or waiting,
-        // and keeps its place on screen if it had one
-        if (alertEntries.any { it.info.kind == kind && it.visibleSince != null }) entry.visibleSince = now
-        alertEntries.removeAll { it.info.kind == kind }
+        // and keeps its place on screen if it had one. A camera for a different point is a different
+        // warning, though: it queues (or piles) behind the one showing instead of silently taking
+        // its banner over, so passing one camera at 90 m cannot morph the same banner into the
+        // next camera 1.8 km away without the first one going away at its point.
+        fun sameCamera(e: AlertEntry): Boolean {
+            if (kind != "camera" || e.info.kind != "camera") return e.info.kind == kind
+            val a = e.targetPoint; val b = targetPoint
+            if (a == null || b == null) return true
+            return kotlin.math.abs(a.lat - b.lat) < 1e-5 && kotlin.math.abs(a.lon - b.lon) < 1e-5
+        }
+        if (alertEntries.any { sameCamera(it) && it.visibleSince != null }) entry.visibleSince = now
+        alertEntries.removeAll { sameCamera(it) }
         alertEntries.add(entry)
         reevaluateAlerts(now)
         ensureAlertTick()
@@ -1145,7 +1158,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         kind == "camera" || kind.startsWith("bend") || kind == "jam" || kind == "limit" || kind == "wrongway" || prefs.b(PreferenceKeys.ALL_POPUPS, false)
 
     /** One live pop-up and the bookkeeping the rules need; the banner itself is [info]. */
-    private class AlertEntry(val info: AlertInfo, val seq: Long, var raisedAt: Long) {
+    private class AlertEntry(val info: AlertInfo, val seq: Long, var raisedAt: Long,
+        /** The identified point warned about (a camera), when it has one. */
+        val targetPoint: LL? = null,
+        /** The route [AlertInfo.targetAt] was measured on, when it was measured on one. */
+        val targetRoute: Route? = null) {
         var visibleSince: Long? = null
         var readySince: Long? = null
         var lastApproachAt: Long = raisedAt
@@ -1188,19 +1205,28 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** Keeps one pop-up's live distance (and when it last got nearer) up to date. */
     private fun updateAlertDist(e: AlertEntry, now: Long) {
         val a = e.info
-        val target = a.targetAt
+        // a route offset only means anything on the route it was measured on: after a
+        // reroute the identified point below takes over instead of a stale offset
+        val target = a.targetAt?.takeIf { e.targetRoute == null || e.targetRoute === route }
+        val point = e.targetPoint
         when {
             target != null -> {
                 a.distNow = target - curProgress
                 e.passDistNow = (a.passAt ?: target) - curProgress
             }
-            // a camera with no place on the route: the engine's own nearest-camera distance is its live one
+            // an identified camera off the route (or off its old route): its own signed
+            // distance along the heading, crossing zero at its plane and -10 m just past
+            // it, whatever the next camera ahead is doing
+            a.kind == "camera" && point != null -> fix?.let { f ->
+                val d = AlertPolicy.signedAhead(Geo.dist(f.pos, point), Geo.bearing(f.pos, point), f.heading)
+                a.distNow = d; e.passDistNow = d
+            }
+            // a camera with no identified point: the engine's own nearest-camera distance
+            // is its live one, with the passed rule sized for a second between fixes
             a.kind == "camera" && a.startDist != null -> {
                 val cd = cameraDist?.toDouble()
-                val best = e.bestPassDist ?: Double.MAX_VALUE
                 when {
-                    // it was close and now there is no camera (or only a much further one): that one is behind us
-                    best < 80.0 && (cd == null || cd > best + 150.0) -> { a.distNow = -11.0; e.passDistNow = -11.0 }
+                    AlertPolicy.cameraPassed(e.bestPassDist, cd) -> { a.distNow = -11.0; e.passDistNow = -11.0 }
                     cd != null -> { a.distNow = cd; e.passDistNow = cd }
                     // no reading right now: keep the last one; the no-approach rule takes it away if it never returns
                 }
@@ -4787,6 +4813,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (now - camsMergedAt > 4000L) { camsMergedAt = now; mergeCams() }
         var best: LL? = null
         var bestD = 1e9
+        var bestOff: Double? = null
         // warned in good time: at least 500 m, or about 18 seconds ahead at speed
         val warnAt = max(500.0, p.speed * 18.0)
         val rc = routeCams
@@ -4803,7 +4830,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 if (ahead < -15.0 || ahead > warnAt || ahead >= bestD) continue
                 if (!camFacesUs(c, p.heading)) continue
                 if (zones.any { off >= it.start - 150.0 && off <= it.end + 150.0 }) continue
-                best = c; bestD = max(0.0, ahead)
+                best = c; bestD = max(0.0, ahead); bestOff = off
             }
             }
         } else if (p.speed > 3.0) {
@@ -4823,7 +4850,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 val side = d * kotlin.math.sin(Math.toRadians(signed))
                 val known = Overpass.camDir[Overpass.camKey(c)] != null
                 val leftRoom = if (known) -30.0 else -12.0
-                if (diff < 80.0 && side > leftRoom && side < (if (d < 150.0) 40.0 else 30.0) && camFacesUs(c, p.heading)) { best = c; bestD = d }
+                if (diff < 80.0 && side > leftRoom && side < (if (d < 150.0) 40.0 else 30.0) && camFacesUs(c, p.heading)) { best = c; bestD = d; bestOff = null }
             }
         }
         cameraDist = if (best != null) bestD.toInt() else null
@@ -4837,7 +4864,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (camAlerted.add(best)) {
                 if (camChime) chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
                 val ahead = L.t(if (red) "Red-light camera ahead" else "Speed camera ahead")
-                if (prefs.b(PreferenceKeys.CAM_POPUP, true)) raiseAlert("camera", ahead, startDist = bestD)
+                if (prefs.b(PreferenceKeys.CAM_POPUP, true)) raiseAlert("camera", ahead,
+                    targetAt = bestOff, startDist = bestD, targetPoint = best,
+                    targetRoute = if (bestOff != null) route else null)
                 if (how == "both" || how == "voice") speak(ahead, true)
                 // first seen already close (just joined the road): the spoken warning is enough, no beep straight after it
                 if (bestD <= max(80.0, p.speed * 4.0)) camNearBeeped.add(best) }
@@ -6986,7 +7015,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val from = if (r.source == "user") L.t("From another driver · {0}", ago) else ago
         // (shown 9 s rather than 5, to leave time for the buttons; a report you've already voted on gets none)
         raiseAlert(if (kind == "mobilecam") "camera" else if (kind == "traffic") "jam" else "report", text, 9000, force = true,
-            voteId = if (r.id in sharedVoted) "" else r.id, sub = from)
+            voteId = if (r.id in sharedVoted) "" else r.id, sub = from,
+            startDist = if (kind == "mobilecam") Geo.dist(p.pos, LL(r.lat, r.lon)) else null,
+            targetPoint = if (kind == "mobilecam") LL(r.lat, r.lon) else null)
         speak(text, true)
     }
 
@@ -7154,7 +7185,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val side = d * kotlin.math.sin(Math.toRadians(signed))
             if (diff < 50 && side > -35.0 && side < 35.0 && policeAlerted.add(r.t)) {
                 chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
-                raiseAlert(if (r.kind == "mobilecam") "camera" else if (r.kind == "traffic") "jam" else "report", L.t("{0} reported ahead", L.t(reportName(r.kind))))
+                raiseAlert(if (r.kind == "mobilecam") "camera" else if (r.kind == "traffic") "jam" else "report", L.t("{0} reported ahead", L.t(reportName(r.kind))),
+                    startDist = if (r.kind == "mobilecam") d else null,
+                    targetPoint = if (r.kind == "mobilecam") r.pos else null)
                 speak(L.t("{0} reported ahead", L.t(reportName(r.kind))), true)
             }
         }
@@ -8122,6 +8155,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     private fun updateGuidance(progress: Double, light: Boolean = false) {
         val r = route ?: return
+        // the live route progress on every call, light ones included: alert distances
+        // count down from it between full guidance passes, and a progress only refreshed
+        // on the full pass froze a camera banner at its last full-pass distance
+        curProgress = progress
         val rem = max(0.0, r.len - progress)
         val frac = if (r.len > 0) rem / r.len else 0.0
         if (!light) {
@@ -8135,7 +8172,6 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 if (near || passed) { toast(L.t("Stop reached: {0}", via[0].name), 3000); via = via.drop(1) }
             }
             if (via.isEmpty()) checkParking(r, rem)
-            curProgress = progress
             // time left = what the rest of the road takes with no traffic + the delays that are still ahead of you
             val ahead = if (r.delays.isEmpty()) r.delay * frac else r.delays.sumOf { d ->
                 val span = max(1.0, d.end - d.off)

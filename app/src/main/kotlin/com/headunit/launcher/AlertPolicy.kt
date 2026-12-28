@@ -91,6 +91,31 @@ internal object AlertPolicy {
     fun passed(item: Item): Boolean = item.hasTarget && (item.passDistNow ?: Double.MAX_VALUE) <= -PASS_MARGIN_M
 
     /**
+     * A camera with no identified point of its own, judged from the nearest-camera
+     * distance alone: it counts as passed once that reading vanishes or jumps to a
+     * much further camera after this one was already close. The close bound is
+     * 160 m, not 80: positions can arrive a second apart, and the demo drive at
+     * 4x moves up to 108 m between fixes, so the last reading before the point
+     * can be 90 m and the next one already past it. An 80 m bound never fired
+     * then, leaving the banner frozen at 90 m (or morphing into the next camera
+     * 1.8 km away) instead of going away 10 m past the point.
+     */
+    fun cameraPassed(bestDist: Double?, liveDist: Double?): Boolean =
+        bestDist != null && bestDist <= 160.0 &&
+            (liveDist == null || liveDist > bestDist + 150.0)
+
+    /**
+     * Signed metres to a point along the heading: positive while it is ahead,
+     * negative once its plane is behind, however far to the side it stands.
+     * This is an identified camera's own distance off the route, so the next
+     * camera ahead can never be mistaken for this one.
+     */
+    fun signedAhead(distance: Double, bearing: Double, heading: Double): Double {
+        val diff = ((bearing - heading + 540.0) % 360.0) - 180.0
+        return distance * kotlin.math.cos(Math.toRadians(diff))
+    }
+
+    /**
      * Whether this pop-up is finished at [now], showing or waiting. A showing one goes when
      * its time is up, when its point is passed, or by the safety rules in the target modes.
      * A waiting one goes stale, or (outside the legacy defaults) is dropped unseen once passed.

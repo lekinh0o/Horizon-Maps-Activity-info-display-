@@ -4931,10 +4931,9 @@ private fun DriverDisplayPreview(engine: NavEngine, prefs: Prefs, heightDp: Int,
                 val f = if (lum > 0.75f) 0.5f else if (lum > 0.55f) 0.68f else 0.88f
                 Color(a.red * f, a.green * f, a.blue * f)
             }
-            val alertAlpha = if (hud || arrowHud) (100 - prefs.clusterHudAlpha()) / 100f
-                else if (prefs.has(PreferenceKeys.CLUSTER_CARD_ALPHA))
-                (100 - prefs.i(PreferenceKeys.CLUSTER_CARD_ALPHA, 20).coerceIn(0, 70)) / 100f
-                else 0.85f
+            // the app banner's own dark fill at its own alpha, as on the display:
+            // the card transparency no longer washes the alert banner pale
+            val alertAlpha = 0xF2 / 255f
             val alWH = if (hud || arrowHud) prefs.clusterHudAlertWH() else prefs.clusterAlertWH()
             val alertContent = kotlin.math.sqrt(
                 alWH.let { it.first.coerceIn(10, 200) * it.second.coerceIn(10, 200) / 10000f })
