@@ -1884,7 +1884,7 @@ private fun AndroidAutoSection(prefs: Prefs) {
         var carAdvanced by rememberSaveable { mutableStateOf(false) }
         SItem(L.t("Advanced car-screen sizes"), L.t("Fine-tune individual elements independently")) {
             // (in the app's colour with the number it opens: plain grey it looked like a label and was missed, by email)
-            SButton(if (carAdvanced) L.t("Hide") else L.t("Show {0} more", 9), primary = !carAdvanced, icon = androidx.compose.material.icons.Icons.Rounded.Tune) { carAdvanced = !carAdvanced }
+            SButton(if (carAdvanced) L.t("Hide") else L.t("Show {0} more", 8), primary = !carAdvanced, icon = androidx.compose.material.icons.Icons.Rounded.Tune) { carAdvanced = !carAdvanced }
         }
         if (carAdvanced) {
             SSlider(L.t("Card size"), prefs.i(PreferenceKeys.CAR_CARD_SIZE, 100).toFloat(), 70f..150f, "%", sub = L.t("Turn, trip and route cards"), steps = 16, reset = 100f) { prefs.put(PreferenceKeys.CAR_CARD_SIZE, it) }
@@ -1896,7 +1896,6 @@ private fun AndroidAutoSection(prefs: Prefs) {
             SSlider(L.t("Button size"), prefs.i(PreferenceKeys.CAR_BUTTON_SIZE, 100).toFloat(), 70f..150f, "%", sub = L.t("Round controls and tappable buttons"), steps = 16, reset = 100f) { prefs.put(PreferenceKeys.CAR_BUTTON_SIZE, it) }
             SSlider(L.t("Bar height"), prefs.i(PreferenceKeys.CAR_BAR_HEIGHT, 100).toFloat(), 70f..100f, "%", sub = L.t("The search bar at the top, slimmer to leave more map"), steps = 5, reset = 100f) { prefs.put(PreferenceKeys.CAR_BAR_HEIGHT, it) }
             SSlider(L.t("Text size"), prefs.i(PreferenceKeys.CAR_TEXT_SIZE, 100).toFloat(), 70f..200f, "%", sub = L.t("Independent of card and button sizing"), steps = 25, reset = 100f) { prefs.put(PreferenceKeys.CAR_TEXT_SIZE, it) }
-            SSlider(L.t("Navigation arrow size"), prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).toFloat(), 30f..180f, "%", reset = 100f) { prefs.put(PreferenceKeys.CAR_ARROW_SIZE, it) }
             SSlider(L.t("Road name size"), prefs.i(PreferenceKeys.CAR_ROAD_NAME_SIZE, 100).toFloat(), 70f..200f, "%", sub = L.t("The name of the road you're on, under your arrow"), steps = 12, reset = 100f) { prefs.put(PreferenceKeys.CAR_ROAD_NAME_SIZE, it) }
         }
     }
@@ -1948,7 +1947,10 @@ private fun driverTabFor(title: String): String? = when (title) {
     "Convenience stores", "Shopping centres", "Pharmacies", "Brand logos",
     "Sun in its real place", "Flatten the map to 2D at turns", "Tilt with speed",
     "Circle the car when stopped", "Traffic overview when stopped",
-    "Car left/right", "Car up/down",
+    "Car left/right", "Car up/down", "Car and arrow size",
+    "Far away · zoom 13 or less", "Far · zoom 14", "Medium · zoom 15",
+    "Close · zoom 16", "Very close · zoom 17 or more",
+    "Navigation arrow size",
     "Custom dimensions", "Map width", "Map height" -> "map"
     "Arrow width", "Arrow height", "Arrow position", "Arrow tilt",
     "Distance width", "Distance height", "Distance position",
@@ -2116,9 +2118,7 @@ private fun VehicleSection(prefs: Prefs) {
             when {
                 h in setOf("Vehicle size", "Vehicle breathing size", "Vehicle view angle",
                     "Vehicle camera height", "Vehicle position", "Car left/right",
-                    "Car up/down", "Car and arrow size", "Far away · zoom 13 or less",
-                    "Far · zoom 14", "Medium · zoom 15", "Close · zoom 16",
-                    "Very close · zoom 17 or more") -> vehicleAdvancedOpen = true
+                    "Car up/down") -> vehicleAdvancedOpen = true
                 h in setOf("Download lighting template", "Vehicle lighting profile",
                     "Vehicle lights breathing") ||
                     LightId.ALL.any { it.label == h } ||
@@ -2514,12 +2514,6 @@ private fun VehicleSection(prefs: Prefs) {
             reset = -16f) {
             prefs.put(PreferenceKeys.CLUSTER_CAR_Y_PX,
                 it.coerceIn(-80, carMaxY * 8)) }
-        SItem(L.t("Car and arrow size"), L.t("Arrow size in pixels, by map zoom"))
-        DriverPxStepper("Far away · zoom 13 or less", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200), 64, minPct = 30, resetPct = 55) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
-        DriverPxStepper("Far · zoom 14", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200), 64, minPct = 30, resetPct = 70) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
-        DriverPxStepper("Medium · zoom 15", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200), 64, minPct = 30, resetPct = 85) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
-        DriverPxStepper("Close · zoom 16", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200), 64, minPct = 30, resetPct = 100) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
-        DriverPxStepper("Very close · zoom 17 or more", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200), 64, minPct = 30, resetPct = 115) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
     }
     }
 }
@@ -2674,7 +2668,10 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 "Trees", "Street lamps", "Map details", "Zoom", "Tilt", "Show places",
                 "Fuel stations", "Fast food", "Bakeries", "Convenience stores",
                 "Shopping centres", "Pharmacies", "Brand logos", "Sun in its real place",
-                "Card transparency", "Timeline transparency", "Mini map transparency" ->
+                "Card transparency", "Timeline transparency", "Mini map transparency",
+                "Car and arrow size", "Far away · zoom 13 or less", "Far · zoom 14",
+                "Medium · zoom 15", "Close · zoom 16", "Very close · zoom 17 or more",
+                "Navigation arrow size" ->
                     if (editing != "classic") onEditing("classic")
                 "Arrow width", "Arrow height", "Arrow position", "Arrow tilt",
                 "Distance width", "Distance height", "Distance position",
@@ -3024,6 +3021,19 @@ private fun DriverDisplaySection(prefs: Prefs, editing: String, onEditing: (Stri
                 reset = -16f) {
                 prefs.put(PreferenceKeys.CLUSTER_CAR_Y_PX,
                     it.coerceIn(-80, panelCarMaxY * 8)) }
+        }
+        // the Classic locator size, moved here from Vehicle > Advanced
+        // and the general navigation arrow size from the car-screen
+        // sizes: same preferences, defaults and resets, so nothing
+        // jumps; Immersive keeps its fixed scale and shows none of it
+        if (editClassic) SGroup(L.t("Car and arrow size"),
+            footer = L.t("Arrow size in pixels, by map zoom")) {
+            DriverPxStepper("Far away · zoom 13 or less", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z13, 55).coerceIn(30, 200), 64, minPct = 30, resetPct = 55) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z13, it) }
+            DriverPxStepper("Far · zoom 14", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z14, 70).coerceIn(30, 200), 64, minPct = 30, resetPct = 70) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z14, it) }
+            DriverPxStepper("Medium · zoom 15", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z15, 85).coerceIn(30, 200), 64, minPct = 30, resetPct = 85) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z15, it) }
+            DriverPxStepper("Close · zoom 16", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z16, 100).coerceIn(30, 200), 64, minPct = 30, resetPct = 100) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z16, it) }
+            DriverPxStepper("Very close · zoom 17 or more", prefs.i(PreferenceKeys.CLUSTER_ARROW_Z17, 115).coerceIn(30, 200), 64, minPct = 30, resetPct = 115) { prefs.put(PreferenceKeys.CLUSTER_ARROW_Z17, it) }
+            SSlider(L.t("Navigation arrow size"), prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).toFloat(), 30f..180f, "%", reset = 100f) { prefs.put(PreferenceKeys.CAR_ARROW_SIZE, it) }
         }
         // places from OpenStreetMap as generic icons on this display's map, each kind its own switch;
         // petrol starts off because the map already draws its own petrol-station icons there.

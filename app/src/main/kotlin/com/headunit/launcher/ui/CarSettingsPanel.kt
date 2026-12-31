@@ -422,7 +422,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     (cardTextPct + 5).coerceIn(70, 150)) }) }
                         }
                         // car/arrow displacement, same preferences and 4 px step
-                        // as the phone (Vehicle and Panel > On the map)
+                        // as the phone (Panel > On the map)
                         if (cluster && editStyle != "arrow") {
                             val carPitch = if ("hud" in prefs.clusterStylesInUse()) prefs.clusterHudPitch()
                                 else prefs.i(PreferenceKeys.CLUSTER_PITCH, 40).coerceIn(0, 75)
@@ -441,6 +441,42 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                                     (carY - 4).coerceIn(-80, carMaxY * 8)) },
                                 plus = { prefs.put(PreferenceKeys.CLUSTER_CAR_Y_PX,
                                     (carY + 4).coerceIn(-80, carMaxY * 8)) }) }
+                        }
+                        // Classic locator size by zoom and the general
+                        // navigation arrow size, same preferences and
+                        // defaults as the phone Panel; Immersive keeps
+                        // its fixed scale and shows none of it. The px
+                        // shown is the 64 px base at 100%, 4 px a step
+                        if (cluster && editStyle == "classic") {
+                            val zoomSizes = listOf(
+                                Triple("st-cluarrowz13", "Far away · zoom 13 or less",
+                                    PreferenceKeys.CLUSTER_ARROW_Z13 to 55),
+                                Triple("st-cluarrowz14", "Far · zoom 14",
+                                    PreferenceKeys.CLUSTER_ARROW_Z14 to 70),
+                                Triple("st-cluarrowz15", "Medium · zoom 15",
+                                    PreferenceKeys.CLUSTER_ARROW_Z15 to 85),
+                                Triple("st-cluarrowz16", "Close · zoom 16",
+                                    PreferenceKeys.CLUSTER_ARROW_Z16 to 100),
+                                Triple("st-cluarrowz17", "Very close · zoom 17 or more",
+                                    PreferenceKeys.CLUSTER_ARROW_Z17 to 115))
+                            for ((id, title, keyDefault) in zoomSizes) {
+                                val (key, def) = keyDefault
+                                val pct = prefs.i(key, def).coerceIn(30, 200)
+                                item { SetStepper(id, L.t(title),
+                                    "${64 * pct / 100} px",
+                                    minus = { prefs.put(key,
+                                        (pct - 6).coerceIn(30, 200)) },
+                                    plus = { prefs.put(key,
+                                        (pct + 6).coerceIn(30, 200)) }) }
+                            }
+                            val arrowPct = prefs.i(
+                                PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180)
+                            item { SetStepper("st-cluarrowsize",
+                                L.t("Navigation arrow size"), "$arrowPct %",
+                                minus = { prefs.put(PreferenceKeys.CAR_ARROW_SIZE,
+                                    (arrowPct - 5).coerceIn(30, 180)) },
+                                plus = { prefs.put(PreferenceKeys.CAR_ARROW_SIZE,
+                                    (arrowPct + 5).coerceIn(30, 180)) }) }
                         }
                         if (cluster && editStyle != "arrow" && prefs.clusterCardSplit() &&
                             prefs.clusterCardTripOn(editStyle)) {
